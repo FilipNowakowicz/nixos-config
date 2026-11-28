@@ -1,4 +1,5 @@
-# Thermal and power-profile daemons, lid and idle suspend, and battery metrics.
+# Thermal and power-profile daemons, lid, idle and critical-battery suspend,
+# and battery metrics.
 _: {
   services = {
     # The battery, on top of the collectors every host gets; servers have none.
@@ -11,6 +12,25 @@ _: {
       HandleLidSwitch = "suspend";
       IdleAction = "suspend";
       IdleActionSec = "15min";
+    };
+
+    # Suspend at 5% so a flat battery doesn't cut power mid-session. Suspend
+    # is "risky" to UPower because deep sleep still drains the battery, but
+    # it buys an hour or more to plug in with the session intact, and running
+    # flat while asleep is no worse than running flat while awake. Hibernate
+    # was considered and dropped (#646): no disk swap, the initrd root
+    # rollback would need ordering against resume, and frequent rebuilds
+    # change the kernel under a saved image.
+    # Keep awake only inhibits idle and the lid switch, so this still fires.
+    # The levels must descend (low > critical > action) or UPower falls back
+    # to its defaults; quiet-shell's own banners (30/15/5%) are separate.
+    upower = {
+      enable = true;
+      percentageLow = 15;
+      percentageCritical = 10;
+      percentageAction = 5;
+      allowRiskyCriticalPowerAction = true;
+      criticalPowerAction = "Suspend";
     };
 
     hardened = {
