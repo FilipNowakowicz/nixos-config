@@ -30,7 +30,6 @@ PanelWindow {
         Region { item: win.fullscreenApp ? null : hotBottom }
         Region { item: Notify.shown && win.focused ? banner : null }
         Region { item: ring.visible ? ring : null }
-        Region { item: peek.visible && win.focused ? peek : null }
     }
 
     Item {
@@ -147,14 +146,6 @@ PanelWindow {
             opacity: Ui.panel === "agents" ? 1 : 0
             Behavior on x { NumberAnimation { duration: Theme.motion; easing.type: Easing.OutCubic } }
             Behavior on opacity { NumberAnimation { duration: Theme.motion } }
-        }
-
-        AgentPeek {
-            id: peek
-            visible: opacity > 0 && win.focused
-            anchors.right: parent.right
-            anchors.rightMargin: 8
-            y: 6
         }
 
         Menus { id: menus; anchors.fill: parent; visible: win.focused }

@@ -245,6 +245,13 @@ print(json.dumps([{{"tabs": [{{"windows": [
         {"state": "done", "detail": "**merged** the PR\nmore", "fan": [{"kind": "shell", "label": "sleep 600", "doneAt": 1}], "tokens": 5}))
     b = {s["id"]: s for s in run(home)["sessions"]}["b"]
     assert (b["state"], b["background"], b["job"]) == ("done", True, {"state": "done", "detail": "merged the PR", "tasks": [], "tokens": 5}), b
+    # Hooks name it by its transcript's id.
+    assert b["sid"] == "sess-b", b
+    # Finished a while ago, it is left out altogether.
+    (registry / f"{sleeper.pid}.json").write_text(json.dumps(
+        {"pid": sleeper.pid, "procStart": started(sleeper.pid), "status": "idle", "sessionId": "sess-b",
+         "kind": "bg", "jobId": "job1", "statusUpdatedAt": (NOW - 20 * 60) * 1000}))
+    assert "b" not in {s["id"] for s in run(home)["sessions"]}
     sleeper.kill()
 
     # The status line's limit history: 20% of the five-hour window in the last
@@ -255,7 +262,8 @@ print(json.dumps([{{"tabs": [{{"windows": [
     (usage / "claude-history.jsonl").write_text("\n".join(json.dumps(r) for r in [
         {"at": NOW - 3600, "five": 22, "week": 50}, {"at": NOW - 1800, "five": 32, "week": 50}, "junk"]) + "\n")
     limits = run(home)["claude"]
-    assert limits["five_hour"]["runs_out"] == NOW + int(58 / (20 / 3600)), limits
+    # 58% at 20% an hour is 2h54m away; said to the quarter hour, so it holds still.
+    assert limits["five_hour"]["runs_out"] == NOW + 3 * 3600, limits
     assert limits["week"]["runs_out"] is None, limits
 
     # A sign-in token refreshed after that session says the subscription ended.
@@ -284,6 +292,20 @@ print(json.dumps([{{"tabs": [{{"windows": [
     y = {s["id"]: s for s in run(home)["sessions"]}["y"]
     assert (y["name"], y["state"], y["prompt"], y["context"]) == ("Review the CV", "working", "Check the page", 20), y
     assert y["doing"]["text"] == "pdftoppm cv.pdf page" and y["doing"]["kind"] == "run", y["doing"]
+    # Quiet for an hour with no Codex open in its folder: it was closed.
+    touch(log, NOW - 3600)
+    assert "y" not in {s["id"] for s in run(home)["sessions"]}
+    # A Codex still open there keeps it, idle.
+    log.write_text(log.read_text().replace("/home/u/cv", str(home)))
+    touch(log, NOW - 3600)
+    opened = subprocess.Popen(["bash", "-c", "exec -a codex bash -c 'sleep 60; :'"], cwd=home, start_new_session=True)
+    while not pathlib.Path(f"/proc/{opened.pid}/cmdline").read_bytes().startswith(b"codex"):
+        pass
+    try:
+        y = {s["id"]: s for s in run(home)["sessions"]}["y"]
+        assert y["state"] == "idle", y
+    finally:
+        os.killpg(opened.pid, 9)
 
     signed("free", NOW - 86400)
     assert run(home)["codex"]["paid"] is False

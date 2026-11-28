@@ -190,13 +190,20 @@ in
               wait_for(check, call)
               session("quiet-shell-ipc close")
 
-      with subtest("the agents panel, card and peek show made-up sessions in each style"):
+      with subtest("the agents panel and card show made-up sessions in each style, and hooks notify"):
           machine.succeed("cp ${./quiet-shell-agents/sessions.json} /tmp/agents.json && chmod a+r /tmp/agents.json")
           # The bar's brief poll picks the sessions up within its interval.
           retry(lambda _: len(state()["agents"]) == 6, timeout=timedelta(seconds=30))
-          # Needs you, while the bar is hidden: the peek at the top right.
-          machine.sleep(timedelta(seconds=2))
-          machine.screenshot("agents-peek")
+          # Claude Code's hooks: a prompt open stays up under the session's title
+          # until it is answered; you looking at it already clears it.
+          session('quiet-shell-ipc agentEvent waiting s-wait /home/user/nix "Claude needs your permission to use Bash"')
+          wait_for(lambda s: s["banner"] and s["bannerBody"] == "Claude needs your permission to use Bash", "agents-notice")
+          session('quiet-shell-ipc agentEvent seen s-wait /home/user/nix ""')
+          retry(lambda _: not state()["banner"], timeout=timedelta(seconds=5))
+          session('quiet-shell-ipc agentEvent finished s-phone /home/user/nix "Backed up 214 photos."')
+          retry(lambda _: state()["bannerBody"] == "Backed up 214 photos.", timeout=timedelta(seconds=5))
+          session('quiet-shell-ipc agentEvent seen s-phone /home/user/nix ""')
+          retry(lambda _: not state()["banner"], timeout=timedelta(seconds=5))
           for style in ("compact", "detailed", "pets", "feed"):
               session(f"quiet-shell-ipc agentStyle {style}")
               session("quiet-shell-ipc agents")

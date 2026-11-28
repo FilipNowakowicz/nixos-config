@@ -24,22 +24,30 @@ with when they run out at the current pace. Three places show them:
 
 - the overview's card,
 - the agents panel (SUPER+A, or the agents button in the bar), and
-- the peek, a small pill at the top right while the bar is hidden, when one needs you
-  (or, if chosen, has just finished).
+- a notification when one needs you (it stays up until answered) or, if chosen, has
+  finished its turn, with a button that goes to its terminal.
 
 Each view comes in a style: Compact (a line each), Detailed (everything above, with
 subagents beneath their session), Pets (a little text creature per session whose face
 and words follow what it does) or Feed (every agent's last steps in one list). The
 panel's Customise button (or `c`) picks the panel's and the card's styles, what the
 bar shows (a dot, a count, the face of the session that matters most, or nothing),
-when the peek appears, and which lines to show. The choices are kept in
+when to notify, and which lines to show. The choices are kept in
 `$XDG_STATE_HOME/quiet-shell/agents.json`. In the panel, `s` cycles the style and
 1–9 go to that session's terminal.
 
 While a view is open it asks for everything every 4 seconds. Otherwise, while the
-indicator or the peek is on, it asks every 10 seconds for the brief version (states
-and titles, no transcripts or terminals). `QUIET_AGENTS` replaces the command, as
-the smoke test does with made-up sessions.
+indicator is on, it asks every 10 seconds for the brief version (states and titles,
+no transcripts or terminals). `QUIET_AGENTS` replaces the command, as the smoke test
+does with made-up sessions. A background job that finished shows for ten minutes,
+then goes. A Codex session shows while it writes to its log or a Codex still runs
+in its folder.
+
+The notifications do not wait for a poll. Claude Code's Stop and Notification hooks
+(`home/files/agents/claude-notify-hook.sh`, set up by `home/profiles/agent-usage.nix`)
+call `quiet-shell-ipc agentEvent` the moment a turn ends or a prompt opens, and say
+nothing when you are looking at that kitty window already. Claude Code's own
+terminal notifications are turned off, so each thing is said once.
 
 ## Agent requests
 

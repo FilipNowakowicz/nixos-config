@@ -5,10 +5,14 @@ import Quickshell.Hyprland
 import Quickshell.Io
 
 // Every running agent session and the tools' usage limits, from scripts/agents.py,
-// for the overview's card, the bar's agents panel, its indicator and the peek
-// that says when one needs you. While a view is open it asks for everything every
-// few seconds; otherwise, only if the indicator or the peek is on, it asks for the
-// brief version (states and titles, no transcripts) now and then.
+// for the overview's card, the bar's agents panel and its indicator, and the
+// notification when one finishes or needs you. While a view is open it asks for
+// everything every few seconds; otherwise, only if the indicator is on, it asks
+// for the brief version (states and titles, no transcripts) now and then.
+//
+// The notifications come from Claude Code's hooks (home/files/agents/
+// claude-notify-hook.sh, through `quiet-shell-ipc agentEvent`), the moment it
+// happens, instead of from polling.
 //
 // The views come in several styles to choose between (see AgentsCentre's
 // Customise): how each looks, what each shows, and what the bar does are kept in
@@ -27,20 +31,20 @@ Singleton {
         ["compact", "Compact"], ["detailed", "Detailed"], ["pets", "Pets"], ["feed", "Feed"]
     ]
     readonly property var indicators: [["off", "Off"], ["dot", "Dot"], ["count", "Count"], ["face", "Face"]]
-    readonly property var peeks: [["off", "Off"], ["waiting", "Needs you"], ["finished", "+ Finished"]]
+    readonly property var notifies: [["off", "Off"], ["waiting", "Needs you"], ["finished", "+ Finished"]]
     // Each `show` key is a piece of information the views can leave out.
     readonly property var shows: [
         ["activity", "Activity"], ["prompt", "Last prompt"], ["said", "Last reply"],
         ["subagents", "Subagents"], ["context", "Context"], ["cost", "Cost"],
-        ["meta", "Model · branch"], ["limits", "Limits"], ["finished", "Finished jobs"]
+        ["meta", "Model · branch"], ["limits", "Limits"]
     ]
     property var settings: ({
         style: "detailed",
         card: "compact",
         indicator: "face",
-        peek: "waiting",
+        notify: "finished",
         show: { activity: true, prompt: true, said: false, subagents: true, context: true,
-                cost: true, meta: true, limits: true, finished: false }
+                cost: true, meta: true, limits: true }
     })
     function set(key, value) {
         const next = Object.assign({}, settings);
@@ -78,9 +82,8 @@ Singleton {
 
     // ---- what the views read ----------------------------------------------
     readonly property var all: info ? info.sessions : []
-    // Background jobs that have finished are left out unless asked for.
-    readonly property var sessions: all.filter(s => s.state !== "done" || shown("finished"))
-    readonly property int finishedCount: all.filter(s => s.state === "done").length
+    // A background job that finished shows for a few minutes (agents.py), then goes.
+    readonly property var sessions: all
     readonly property var waitingSessions: all.filter(s => s.state === "waiting")
     readonly property int working: all.filter(s => s.state === "working").length
     readonly property int live: all.filter(s => s.state !== "done").length
@@ -89,24 +92,77 @@ Singleton {
     readonly property var tools: info ? [["Claude", "claude"], ["Codex", "codex"]].filter(t => hasLimits(info[t[1]])) : []
     function hasLimits(tool) { return !!tool && tool.paid !== false && (tool.five_hour !== null || tool.week !== null); }
 
-    // Sessions that went from working to idle a moment ago, for the peek.
-    property var finishedAt: ({})
-    property var lastStates: ({})
-    readonly property var justFinished: all.filter(s => finishedAt[s.id] && now - finishedAt[s.id] < 12)
+    // ---- notifications ------------------------------------------------------
+    // Session -> the notice up for it now, at most one each.
+    property var notices: ({})
+    // The session a hook names: by its transcript id, else the one in that folder.
+    function bySid(sid, cwd) {
+        return all.find(s => s.sid === sid || s.id === sid) ?? (cwd ? all.find(s => s.cwd === cwd && s.tool === "claude") : null) ?? null;
+    }
+    function settle(sid) {
+        const n = notices[sid];
+        if (!n)
+            return;
+        Notify.remove(n.entry);
+        const next = Object.assign({}, notices);
+        delete next[sid];
+        notices = next;
+    }
+    // `event` is "finished", "waiting", or "seen": the hook found you looking at
+    // that terminal, so there is nothing to say and what was said can go.
+    function hook(event, sid, cwd, text) {
+        const wanted = settings.notify === "finished" && event === "finished" || settings.notify !== "off" && event === "waiting";
+        const s = bySid(sid, cwd);
+        settle(sid);
+        // Background jobs finish turns all the time on their own; only say when one needs you.
+        if (!wanted || event === "finished" && s && s.background)
+            return;
+        const name = s ? title(s) : (cwd.split("/").filter(x => x).pop() || "An agent");
+        const go = { text: "Go to terminal", invoke: () => root.jumpTo(sid, cwd) };
+        const entry = event === "waiting"
+            ? Notify.post(name + " needs you", text || "", true, "", [go], "Agents")
+            : Notify.post(name + " finished", text || "", false, "", [go], "Agents");
+        // A question stays up until it is answered; a finished turn goes like any banner.
+        if (event === "waiting")
+            Notify.stick(entry);
+        const next = Object.assign({}, notices);
+        next[sid] = { entry, event, cwd, at: Date.now() };
+        notices = next;
+        refresh();
+    }
+    // Once the question is answered (the session is working again, or gone),
+    // its notice has done its job. The registry can lag the hook by a moment.
     onAllChanged: {
-        const states = {}, done = Object.assign({}, finishedAt);
-        for (const s of all) {
-            states[s.id] = s.state;
-            if (lastStates[s.id] === "working" && (s.state === "idle" || s.state === "done"))
-                done[s.id] = now;
+        for (const sid of Object.keys(notices)) {
+            const n = notices[sid];
+            if (n.event !== "waiting" || Date.now() - n.at < 8000)
+                continue;
+            const s = bySid(sid, n.cwd);
+            if (!s || s.state !== "waiting")
+                settle(sid);
         }
-        lastStates = states;
-        finishedAt = done;
+    }
+    // The brief answers know no terminals, so a click asks for the full one first.
+    property var jumpWanted: null
+    function jumpTo(sid, cwd) {
+        const s = bySid(sid, cwd);
+        if (s && s.terminal)
+            return jump(s);
+        jumpWanted = { sid, cwd };
+        refresh();
+    }
+    onInfoChanged: {
+        if (!jumpWanted || !probeFull)
+            return;
+        const s = bySid(jumpWanted.sid, jumpWanted.cwd);
+        jumpWanted = null;
+        if (s)
+            jump(s);
     }
 
     // ---- polling -----------------------------------------------------------
-    readonly property bool full: viewers > 0
-    readonly property bool wanted: full || settings.indicator !== "off" || settings.peek !== "off"
+    readonly property bool full: viewers > 0 || jumpWanted !== null
+    readonly property bool wanted: full || settings.indicator !== "off" || Object.keys(notices).length > 0
     readonly property var command: {
         const custom = Quickshell.env("QUIET_AGENTS");
         if (custom)
@@ -116,15 +172,24 @@ Singleton {
     }
     property string lastText: ""
     property real polled: 0
+    // Asked while an answer is on its way: ask again once it lands, since what
+    // is wanted (the full answer, say) may have changed meanwhile.
+    property bool again: false
+    property bool probeFull: false
     function refresh() {
         polled = Date.now();
         now = polled / 1000;
-        if (!probe.running)
-            probe.running = true;
+        if (probe.running) {
+            again = true;
+            return;
+        }
+        probeFull = full;
+        probe.running = true;
     }
     Process {
         id: probe
         command: root.command
+        onRunningChanged: if (!running && root.again) { root.again = false; Qt.callLater(root.refresh); }
         stdout: StdioCollector {
             onStreamFinished: {
                 // The same answer again changes nothing, so nothing is redrawn.
@@ -135,7 +200,7 @@ Singleton {
                     const next = JSON.parse(text);
                     // A brief answer knows nothing of activity; keep what the last
                     // full one said for each session rather than blanking it.
-                    if (!root.full && root.info) {
+                    if (!root.probeFull && root.info) {
                         const old = {};
                         for (const s of root.info.sessions) old[s.id] = s;
                         next.sessions = next.sessions.map(s => old[s.id] ? Object.assign({}, old[s.id], s, {
@@ -166,8 +231,7 @@ Singleton {
     // while a face is on screen, so the shell sleeps otherwise.
     property int frame: 0
     readonly property bool animating: !Theme.reducedMotion && (viewers > 0
-        || settings.indicator === "face" && Ui.topShown && live > 0
-        || settings.peek !== "off" && !Ui.topShown && (waitingSessions.length > 0 || justFinished.length > 0))
+        || settings.indicator === "face" && Ui.topShown && live > 0)
     Timer {
         interval: 700
         running: root.animating

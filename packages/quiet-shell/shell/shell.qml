@@ -58,6 +58,9 @@ ShellRoot {
         function agentStyle(style: string): void { AgentStatus.set("style", style); }
         function agentCard(style: string): void { AgentStatus.set("card", style); }
         function agentCustomise(): void { AgentStatus.customising = !AgentStatus.customising; }
+        // From Claude Code's hooks: a turn ended ("finished"), it needs you
+        // ("waiting"), or you were looking at it already ("seen").
+        function agentEvent(event: string, session: string, cwd: string, text: string): void { AgentStatus.hook(event, session, cwd, text); }
         function spotlight(): void { Ui.toggleSpotlight(); }
         function overview(): void { Ui.toggleOverview(); }
         function volume(step: int): void { Sys.nudgeVolume(step); }

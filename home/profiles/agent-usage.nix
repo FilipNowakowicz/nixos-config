@@ -16,17 +16,34 @@ let
     bashOptions = [ ];
     text = builtins.readFile ../files/agents/claude-statusline.sh;
   };
+
+  # Tells the quiet shell when a turn ends or Claude needs you, at that moment;
+  # the shell turns it into its one notification (packages/quiet-shell, AgentStatus).
+  notifyHook = pkgs.writeShellApplication {
+    name = "claude-notify-hook";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.gnugrep
+      pkgs.gnused
+      pkgs.jq
+    ];
+    bashOptions = [ ];
+    text = builtins.readFile ../files/agents/claude-notify-hook.sh;
+  };
 in
 {
   # Claude Code writes ~/.claude/settings.json itself, so Home Manager cannot own
-  # it; set just the status line in place and keep everything else.
+  # it; set just the status line and the notification hooks in place and keep
+  # everything else. Claude Code's own terminal notifications are turned off: the
+  # hooks say the same things sooner, through the shell. Earlier copies of the
+  # hooks are replaced, so this can run again and again.
   home.activation.claudeStatusLine = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     settings="$HOME/.claude/settings.json"
     mkdir -p "$(dirname "$settings")"
     [ -s "$settings" ] || printf '{}\n' >"$settings"
     tmp=$(mktemp "$settings.XXXXXX")
-    if ${lib.getExe pkgs.jq} --arg command ${lib.getExe statusline} \
-      '.statusLine = {type: "command", command: $command}' "$settings" >"$tmp"; then
+    if ${lib.getExe pkgs.jq} --arg command ${lib.getExe statusline} --arg hook ${lib.getExe notifyHook} \
+      -f ${../files/agents/claude-settings-usage.jq} "$settings" >"$tmp"; then
       chmod --reference="$settings" "$tmp"
       run mv "$tmp" "$settings"
     else

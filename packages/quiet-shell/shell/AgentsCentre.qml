@@ -101,7 +101,7 @@ ColumnLayout {
                 model: [
                     ["Overview card", "card", AgentStatus.styles],
                     ["Bar", "indicator", AgentStatus.indicators],
-                    ["Pop up when", "peek", AgentStatus.peeks]
+                    ["Notify when", "notify", AgentStatus.notifies]
                 ]
                 ColumnLayout {
                     id: group

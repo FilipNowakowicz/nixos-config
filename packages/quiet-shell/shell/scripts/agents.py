@@ -35,6 +35,7 @@ WORKING = 3 * 60
 SHOWN = 6 * 3600
 # A background job idle this long has finished, whatever its state file says.
 JOB_DONE = 3600
+JOB_SHOWN = 10 * 60
 # Subagents: a running one quiet this long has most likely died with its
 # parent's turn; a finished one stays on show for a moment.
 SUB_STALE = 30 * 60
@@ -90,6 +91,35 @@ def process_start(pid):
         return None
     # Fields after the parenthesised command name; the start time is field 22.
     return stat.rsplit(")", 1)[1].split()[19]
+
+
+def codex_processes():
+    """How many Codex CLIs run in each folder. A Codex log says nothing of
+    whether its program is still open, so this is what says a quiet session is
+    still there. The app server and its helpers are not sessions; a wrapper and
+    the program it starts count once."""
+    procs = {}
+    for d in pathlib.Path("/proc").glob("[0-9]*"):
+        try:
+            argv = (d / "cmdline").read_bytes().split(b"\0")
+            stat = (d / "stat").read_text()
+            cwd = os.readlink(d / "cwd")
+        except OSError:
+            continue
+        args = [a.decode(errors="replace") for a in argv if a]
+        if not args:
+            continue
+        names = [os.path.basename(a) for a in args[:2]]
+        if "codex" not in names and "codex.js" not in names:
+            continue
+        if "app-server" in args:
+            continue
+        procs[int(d.name)] = (int(stat.rsplit(")", 1)[1].split()[1]), cwd)
+    dirs = {}
+    for pid, (parent, cwd) in procs.items():
+        if parent not in procs:
+            dirs[cwd] = dirs.get(cwd, 0) + 1
+    return dirs
 
 
 def boot_id():
@@ -521,6 +551,10 @@ def claude(base, sessions_dir, now, projects=None, jobs=None, titles=None, brief
         if background and st == "idle" and (
                 (own_job and own_job["state"] in ("done", "stopped", "failed")) or now - since > JOB_DONE):
             st = "done"
+        # A finished job is said once, for a few minutes, then left out: it has
+        # nothing more to do and nobody is looking at it.
+        if st == "done" and now - since > JOB_SHOWN:
+            continue
         title, last_prompt = titles.get(log) if titles and log else ("", "")
         name = known.get("name") or ""
         # A derived name is Claude Code's placeholder (the folder and a few
@@ -537,6 +571,8 @@ def claude(base, sessions_dir, now, projects=None, jobs=None, titles=None, brief
         session = {
             "tool": "claude",
             "id": s.get("id") or path.stem,
+            # The transcript's id, which hooks name the session by.
+            "sid": known.get("sessionId") or s.get("id") or path.stem,
             "cwd": cwd,
             "project": os.path.basename((s.get("project") or cwd).rstrip("/")),
             "model": s.get("model") or "",
@@ -586,6 +622,7 @@ def history(path):
 
 
 # Too short a stretch says nothing about a pace.
+PACE_ROUND = 15 * 60
 PACE_SPAN = 15 * 60
 
 
@@ -602,7 +639,10 @@ def runs_out(win, samples, since, now):
     if rate <= 0:
         return None
     eta = now + (100 - win["used"]) / rate
-    return int(eta) if eta < win["resets"] else None
+    # To the quarter hour, so the time stays put while the pace wobbles; and
+    # only when it is clearly before the reset, so it does not come and go.
+    eta = round(eta / PACE_ROUND) * PACE_ROUND
+    return int(eta) if eta < win["resets"] - PACE_ROUND else None
 
 
 def project(limits, path, now):
@@ -736,6 +776,8 @@ def codex(root, auth_path, now, titles=None, brief_only=False):
     seen = None
     sessions = []
     names = titles or {}
+    # Folders with a Codex still open, each claiming its newest logs.
+    open_dirs = codex_processes()
     for path in codex_logs(root, now):
         at = mtime(path)
         lines = None
@@ -753,8 +795,8 @@ def codex(root, auth_path, now, titles=None, brief_only=False):
                     limits = found
                     seen = int(at)
                     break
+        meta = {}
         if now - at <= SHOWN:
-            meta = {}
             try:
                 with open(path) as f:
                     first = json.loads(f.readline())
@@ -762,7 +804,13 @@ def codex(root, auth_path, now, titles=None, brief_only=False):
                     meta = first.get("payload") or {}
             except (OSError, ValueError):
                 pass
-            cwd = meta.get("cwd") or ""
+        cwd = meta.get("cwd") or ""
+        # Still being written, or a Codex open in its folder that has not
+        # claimed a newer log. A closed Codex leaves only its log behind.
+        alive = now - at <= SHOWN and (now - at < WORKING or open_dirs.get(cwd, 0) > 0)
+        if alive and open_dirs.get(cwd, 0) > 0:
+            open_dirs[cwd] -= 1
+        if alive:
             sid = meta.get("id") or path.stem
             session = {
                 "tool": "codex",
@@ -791,7 +839,7 @@ def codex(root, auth_path, now, titles=None, brief_only=False):
                 if not session["name"]:
                     session["name"] = act["prompt"][:60]
             sessions.append(session)
-        elif limits is not None:
+        elif limits is not None and now - at > SHOWN:
             break
     limits = limits or {}
     # A session log names the plan its limits belong to, but only as of that
