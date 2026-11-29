@@ -2,13 +2,11 @@
   "claude": {
     "five_hour": {
       "used": 59,
-      "resets": 4800,
-      "runs_out": 3000
+      "resets": 4800
     },
     "week": {
       "used": 86,
-      "resets": 259200,
-      "runs_out": null
+      "resets": 259200
     },
     "seen": -30,
     "paid": null

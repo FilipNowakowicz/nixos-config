@@ -6,7 +6,7 @@ import json
 import pathlib
 import time
 
-TIMES = {"at", "since", "asked", "started", "resets", "runs_out", "limited", "seen"}
+TIMES = {"at", "since", "asked", "started", "resets", "limited", "seen"}
 now = int(time.time())
 
 

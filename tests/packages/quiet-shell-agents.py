@@ -24,12 +24,6 @@ def run(home, *flags):
     return json.loads(out.stdout)
 
 
-def plain(limits):
-    """A tool's limits without the run-out projections, checked on their own."""
-    return {k: ({w: v for w, v in win.items() if w != "runs_out"} if isinstance(win, dict) else win)
-            for k, win in limits.items()}
-
-
 def touch(path, at):
     os.utime(path, (at, at))
 
@@ -108,8 +102,8 @@ with tempfile.TemporaryDirectory() as tmp:
     # The log says plus and nothing newer disagrees.
     assert got["codex"]["paid"] is True, got["codex"]
     assert got["claude"]["paid"] is None, got["claude"]
-    assert plain(got["claude"])["five_hour"] == {"used": 0, "resets": None}, got["claude"]
-    assert plain(got["claude"])["week"] == {"used": 42, "resets": NOW + 3600}, got["claude"]
+    assert got["claude"]["five_hour"] == {"used": 0, "resets": None}, got["claude"]
+    assert got["claude"]["week"] == {"used": 42, "resets": NOW + 3600}, got["claude"]
     assert got["codex"]["five_hour"] == {"used": 0, "resets": None}, got["codex"]
     assert got["codex"]["week"] == {"used": 12, "resets": NOW + 86400}, got["codex"]
     # Newest first; only running Claude sessions, and not the old Codex log.
@@ -254,17 +248,6 @@ print(json.dumps([{{"tabs": [{{"windows": [
     assert "b" not in {s["id"] for s in run(home)["sessions"]}
     sleeper.kill()
 
-    # The status line's limit history: 20% of the five-hour window in the last
-    # hour leaves 58% to go, which at that pace runs out before the reset.
-    (usage / "claude.json").write_text(json.dumps({"at": NOW, "rate_limits": {
-        "five_hour": {"used_percentage": 42, "resets_at": NOW + 4 * 3600},
-        "seven_day": {"used_percentage": 50, "resets_at": NOW + 3 * 86400}}}))
-    (usage / "claude-history.jsonl").write_text("\n".join(json.dumps(r) for r in [
-        {"at": NOW - 3600, "five": 22, "week": 50}, {"at": NOW - 1800, "five": 32, "week": 50}, "junk"]) + "\n")
-    limits = run(home)["claude"]
-    # 58% at 20% an hour is 2h54m away; said to the quarter hour, so it holds still.
-    assert limits["five_hour"]["runs_out"] == NOW + 3 * 3600, limits
-    assert limits["week"]["runs_out"] is None, limits
 
     # A sign-in token refreshed after that session says the subscription ended.
     def signed(plan, refreshed):

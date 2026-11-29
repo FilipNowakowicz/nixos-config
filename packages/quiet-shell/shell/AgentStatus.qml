@@ -205,10 +205,6 @@ Singleton {
                         for (const s of root.info.sessions) old[s.id] = s;
                         next.sessions = next.sessions.map(s => old[s.id] ? Object.assign({}, old[s.id], s, {
                             subagents: old[s.id].subagents, terminal: old[s.id].terminal }) : s);
-                        for (const t of ["claude", "codex"])
-                            for (const w of ["five_hour", "week"])
-                                if (next[t][w] && root.info[t] && root.info[t][w])
-                                    next[t][w].runs_out = root.info[t][w].runs_out;
                     }
                     root.info = next;
                 } catch (e) {

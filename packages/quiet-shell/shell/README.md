@@ -20,7 +20,7 @@ until dismissed or the laptop starts charging. Only the latest warning is kept.
 `scripts/agents.py`: its state (working, idle, or waiting on you, from Claude Code's
 own registry), its title, what it is doing now, your last prompt and its last reply,
 the subagents it has running, how full its context is, its cost, and the usage limits
-with when they run out at the current pace. Three places show them:
+with when they reset. Three places show them:
 
 - the overview's card,
 - the agents panel (SUPER+A, or the agents button in the bar), and

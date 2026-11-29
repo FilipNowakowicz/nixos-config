@@ -609,55 +609,6 @@ def claude(base, sessions_dir, now, projects=None, jobs=None, titles=None, brief
     }, sessions
 
 
-def history(path):
-    """Claude's limit readings over time, oldest first, as the status line logs them."""
-    out = []
-    for line in tail(path, 512 * 1024):
-        try:
-            r = json.loads(line)
-            out.append((float(r["at"]), r.get("five"), r.get("week")))
-        except (ValueError, KeyError, TypeError):
-            continue
-    return out
-
-
-# Too short a stretch says nothing about a pace.
-PACE_ROUND = 15 * 60
-PACE_SPAN = 15 * 60
-
-
-def runs_out(win, samples, since, now):
-    """When a limit window fills at the pace since `since`, if before it resets.
-    The pace is the change from the first reading in that stretch to now."""
-    if not win or win["resets"] is None:
-        return None
-    readings = [(at, used) for at, used in samples if used is not None and at >= since]
-    if not readings or now - readings[0][0] < PACE_SPAN:
-        return None
-    first_at, first_used = readings[0]
-    rate = (win["used"] - float(first_used)) / (now - first_at)
-    if rate <= 0:
-        return None
-    eta = now + (100 - win["used"]) / rate
-    # To the quarter hour, so the time stays put while the pace wobbles; and
-    # only when it is clearly before the reset, so it does not come and go.
-    eta = round(eta / PACE_ROUND) * PACE_ROUND
-    return int(eta) if eta < win["resets"] - PACE_ROUND else None
-
-
-def project(limits, path, now):
-    """Add `runs_out` to Claude's windows: the five-hour one at its pace this
-    window, the week at its pace over the last day."""
-    samples = history(path)
-    five, week = limits["five_hour"], limits["week"]
-    if five:
-        start = five["resets"] - 5 * 3600 if five["resets"] else now
-        five["runs_out"] = runs_out(five, [(a, f) for a, f, _ in samples], start, now)
-    if week:
-        start = max(now - 86400, week["resets"] - 7 * 86400 if week["resets"] else now)
-        week["runs_out"] = runs_out(week, [(a, w) for a, _, w in samples], start, now)
-
-
 def codex_logs(root, now):
     """Session logs from the last week, newest first: the weekly limit outlives a quiet spell."""
     days = []
@@ -897,8 +848,6 @@ def main():
     codex_limits, codex_sessions = codex(
         codex_home / "sessions", codex_home / "auth.json", now,
         codex_titles(codex_home / "session_index.jsonl"), brief_only)
-    if not brief_only:
-        project(claude_limits, usage / "claude-history.jsonl", now)
     sessions = sorted(claude_sessions + codex_sessions,
                       key=lambda s: (ORDER.get(s["state"], 2), -s["at"]))[:SHOWN_SESSIONS]
     if brief_only:
