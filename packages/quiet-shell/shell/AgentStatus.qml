@@ -5,18 +5,14 @@ import Quickshell.Hyprland
 import Quickshell.Io
 
 // Every running agent session and the tools' usage limits, from scripts/agents.py,
-// for the overview's card, the bar's agents panel and its indicator, and the
+// for the overview's card, the bar's agents panel and its face, and the
 // notification when one finishes or needs you. While a view is open it asks for
-// everything every few seconds; otherwise, only if the indicator is on, it asks
-// for the brief version (states and titles, no transcripts) now and then.
+// everything every few seconds; otherwise it asks for the brief version (states,
+// titles, and what a busy one is doing; no transcripts or terminals) now and then.
 //
 // The notifications come from Claude Code's hooks (home/files/agents/
 // claude-notify-hook.sh, through `quiet-shell-ipc agentEvent`), the moment it
 // happens, instead of from polling.
-//
-// The views come in several styles to choose between (see AgentsCentre's
-// Customise): how each looks, what each shows, and what the bar does are kept in
-// $XDG_STATE_HOME/quiet-shell/agents.json.
 Singleton {
     id: root
 
@@ -25,60 +21,6 @@ Singleton {
     // Views on screen that want the full detail.
     property int viewers: 0
     function watch(on) { viewers = Math.max(0, viewers + (on ? 1 : -1)); if (on) refresh(); }
-
-    // ---- settings ----------------------------------------------------------
-    readonly property var styles: [
-        ["compact", "Compact"], ["detailed", "Detailed"], ["pets", "Pets"], ["feed", "Feed"]
-    ]
-    readonly property var indicators: [["off", "Off"], ["dot", "Dot"], ["count", "Count"], ["face", "Face"]]
-    readonly property var notifies: [["off", "Off"], ["waiting", "Needs you"], ["finished", "+ Finished"]]
-    // Each `show` key is a piece of information the views can leave out.
-    readonly property var shows: [
-        ["activity", "Activity"], ["prompt", "Last prompt"], ["said", "Last reply"],
-        ["subagents", "Subagents"], ["context", "Context"], ["cost", "Cost"],
-        ["meta", "Model · branch"], ["limits", "Limits"]
-    ]
-    property var settings: ({
-        style: "detailed",
-        card: "detailed",
-        indicator: "face",
-        notify: "finished",
-        show: { activity: true, prompt: false, said: false, subagents: true, context: true,
-                cost: true, meta: true, limits: true }
-    })
-    function set(key, value) {
-        const next = Object.assign({}, settings);
-        next[key] = value;
-        settings = next;
-        save();
-    }
-    function shown(key) { return !!settings.show && settings.show[key] === true; }
-    function toggleShow(key) {
-        const show = Object.assign({}, settings.show);
-        show[key] = !show[key];
-        set("show", show);
-    }
-    function cycleStyle() {
-        const keys = styles.map(s => s[0]);
-        set("style", keys[(keys.indexOf(settings.style) + 1) % keys.length]);
-    }
-    function save() { if (settingsFile.loaded) settingsFile.setText(JSON.stringify(settings) + "\n"); }
-    FileView {
-        id: settingsFile
-        property bool loaded: false
-        path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/quiet-shell/agents.json"
-        printErrors: false
-        onLoaded: {
-            try {
-                const saved = JSON.parse(text());
-                const next = Object.assign({}, root.settings, saved);
-                next.show = Object.assign({}, root.settings.show, saved.show || {});
-                root.settings = next;
-            } catch (e) {}
-            loaded = true;
-        }
-        onLoadFailed: loaded = true
-    }
 
     // ---- what the views read ----------------------------------------------
     readonly property var all: info ? info.sessions : []
@@ -111,11 +53,10 @@ Singleton {
     // `event` is "finished", "waiting", or "seen": the hook found you looking at
     // that terminal, so there is nothing to say and what was said can go.
     function hook(event, sid, cwd, text) {
-        const wanted = settings.notify === "finished" && event === "finished" || settings.notify !== "off" && event === "waiting";
         const s = bySid(sid, cwd);
         settle(sid);
         // Background jobs finish turns all the time on their own; only say when one needs you.
-        if (!wanted || event === "finished" && s && s.background)
+        if (event !== "finished" && event !== "waiting" || event === "finished" && s && s.background)
             return;
         const name = s ? title(s) : (cwd.split("/").filter(x => x).pop() || "An agent");
         const go = { text: "Go to terminal", invoke: () => root.jumpTo(sid, cwd) };
@@ -162,7 +103,6 @@ Singleton {
 
     // ---- polling -----------------------------------------------------------
     readonly property bool full: viewers > 0 || jumpWanted !== null
-    readonly property bool wanted: full || settings.indicator !== "off" || Object.keys(notices).length > 0
     readonly property var command: {
         const custom = Quickshell.env("QUIET_AGENTS");
         if (custom)
@@ -220,14 +160,13 @@ Singleton {
         interval: 2000
         running: true
         repeat: true
-        onTriggered: if (root.wanted && Date.now() - root.polled >= (root.full ? 3900 : 9900)) root.refresh()
+        onTriggered: if (Date.now() - root.polled >= (root.full ? 3900 : 9900)) root.refresh()
     }
-    Component.onCompleted: if (wanted) refresh()
-    // Faces blink and working ones fidget; one clock for all of them, running only
-    // while a face is on screen, so the shell sleeps otherwise.
+    Component.onCompleted: refresh()
+    // The bar's face blinks and fidgets while it works; its clock runs only while
+    // the bar shows it, so the shell sleeps otherwise.
     property int frame: 0
-    readonly property bool animating: !Theme.reducedMotion && (viewers > 0
-        || settings.indicator === "face" && Ui.topShown && live > 0)
+    readonly property bool animating: !Theme.reducedMotion && Ui.topShown && live > 0
     Timer {
         interval: 700
         running: root.animating
@@ -262,9 +201,6 @@ Singleton {
         soon.restart();
     }
     Timer { id: soon; interval: 1500; onTriggered: root.refresh() }
-
-    // Customise in the agents panel is open; kept here so IPC can open it too.
-    property bool customising: false
 
     // ---- words ---------------------------------------------------------------
     // Claude Code's registry says why a session waits in its own words.
@@ -402,43 +338,11 @@ Singleton {
         }
         return now - (s.since || s.at) > 1800 ? "sleep" : "idle";
     }
-    function face(s, still) {
+    function face(s) {
         const c = creatures[hash(s.id || "") % creatures.length];
         const frames = faces[mood(s)] || faces.idle;
         // Each creature on its own beat, so a row of them doesn't move in step.
-        const f = still || Theme.reducedMotion ? 0 : (frame + hash(s.id || "")) % frames.length;
+        const f = Theme.reducedMotion ? 0 : (frame + hash(s.id || "")) % frames.length;
         return c[0] + frames[f] + c[1];
-    }
-    // What a creature would say, in a word or two after its name.
-    function narrate(s) {
-        switch (mood(s)) {
-        case "limited": return "is out of juice" + (s.limited ? " until " + clock(s.limited) : "");
-        case "waiting": return "needs you" + (s.waiting ? " · " + waitText(s) : "");
-        case "done": return "is done" + (s.job && s.job.detail ? ": " + s.job.detail : "");
-        case "sleep": return "is dozing · " + ago(s.since || s.at);
-        case "idle": return "is waiting for a prompt";
-        case "full": return "is stuffed (" + Math.round(s.context) + "% context)";
-        }
-        const d = s.doing;
-        const what = d && d.text ? d.text : "";
-        switch (d ? d.kind : "think") {
-        case "read": return "is reading " + what;
-        case "edit": return "is editing " + what;
-        case "run": return "is running " + what;
-        case "web": return "is looking online: " + what;
-        case "delegate": return "sent a helper: " + what;
-        case "plan": return "is making a plan";
-        case "ask": return "has a question";
-        case "skill": return "is using a skill " + what;
-        case "write": return "is writing";
-        case "tool": return "is using " + (d.tool || "a tool").replace(/^mcp__[^_]+(_[^_]+)*__/, "");
-        default: return "is thinking" + ".".repeat(1 + frame % 3);
-        }
-    }
-    // Context as a little bar of blocks, for a line of text.
-    function meter(percent, cells) {
-        const n = cells || 8;
-        const filled = Math.max(0, Math.min(n, Math.round((percent || 0) / 100 * n)));
-        return "▰".repeat(filled) + "▱".repeat(n - filled);
     }
 }

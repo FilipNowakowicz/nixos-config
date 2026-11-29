@@ -190,7 +190,7 @@ in
               wait_for(check, call)
               session("quiet-shell-ipc close")
 
-      with subtest("the agents panel and card show made-up sessions in each style, and hooks notify"):
+      with subtest("the agents panel and card show made-up sessions, and hooks notify"):
           machine.succeed("cp ${./quiet-shell-agents/sessions.json} /tmp/agents.json && chmod a+r /tmp/agents.json")
           # The bar's brief poll picks the sessions up within its interval.
           retry(lambda _: len(state()["agents"]) == 6, timeout=timedelta(seconds=30))
@@ -204,22 +204,12 @@ in
           retry(lambda _: state()["bannerBody"] == "Backed up 214 photos.", timeout=timedelta(seconds=5))
           session('quiet-shell-ipc agentEvent seen s-phone /home/user/nix ""')
           retry(lambda _: not state()["banner"], timeout=timedelta(seconds=5))
-          for style in ("compact", "detailed", "pets", "feed"):
-              session(f"quiet-shell-ipc agentStyle {style}")
-              session("quiet-shell-ipc agents")
-              wait_for(lambda s: s["panel"] == "agents" and s["agentStyle"] == style, f"agents-{style}")
-              session("quiet-shell-ipc close")
-          session("quiet-shell-ipc agentStyle detailed")
-          session("quiet-shell-ipc agentCustomise")
           session("quiet-shell-ipc agents")
-          wait_for(lambda s: s["panel"] == "agents", "agents-customise")
-          session("quiet-shell-ipc agentCustomise")
+          wait_for(lambda s: s["panel"] == "agents", "agents-panel")
           session("quiet-shell-ipc close")
-          for card in ("compact", "pets"):
-              session(f"quiet-shell-ipc agentCard {card}")
-              session("quiet-shell-ipc overview")
-              wait_for(lambda s: s["overview"], f"overview-agents-{card}")
-              session("quiet-shell-ipc close")
+          session("quiet-shell-ipc overview")
+          wait_for(lambda s: s["overview"], "overview-agents")
+          session("quiet-shell-ipc close")
           # Gone again, so the rest of the test sees a quiet shell.
           machine.succeed("rm /tmp/agents.json")
           try:

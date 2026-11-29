@@ -18,30 +18,27 @@ until dismissed or the laptop starts charging. Only the latest warning is kept.
 
 `AgentStatus.qml` reads every running Claude Code and Codex session from
 `scripts/agents.py`: its state (working, idle, or waiting on you, from Claude Code's
-own registry), its title, what it is doing now, your last prompt and its last reply,
-the subagents it has running, how full its context is, its cost, and the usage limits
-with when they reset. Three places show them:
+own registry), its title, folder, branch and model, how full its context is, its
+cost, what it is doing now, the subagents it has running, and the usage limits with
+when they reset. They show in:
 
-- the overview's card,
-- the agents panel (SUPER+A, or the agents button in the bar), and
-- a notification when one needs you (it stays up until answered) or, if chosen, has
-  finished its turn, with a button that goes to its terminal.
+- the overview's card and the agents panel (SUPER+A, or the face in the bar), both
+  with every session, its subagents beneath it, and the limits. A click on a session
+  goes to its terminal; in the panel, 1–9 do too. The timer switch on a Claude
+  session resumes it once a usage limit that stopped it resets (`scripts/resume.py`);
+- the bar, as the face of the session that matters most (one that needs you, else
+  one at work), which changes with what it does: reading, editing, running a
+  command, waiting on you, out of usage, and so on; and
+- a notification when one needs you (it stays up until answered) or has finished
+  its turn, with a button that goes to its terminal.
 
-Each view comes in a style: Compact (a line each), Detailed (everything above, with
-subagents beneath their session), Pets (a little text creature per session whose face
-and words follow what it does) or Feed (every agent's last steps in one list). The
-panel's Customise button (or `c`) picks the panel's and the card's styles, what the
-bar shows (a dot, a count, the face of the session that matters most, or nothing),
-when to notify, and which lines to show. The choices are kept in
-`$XDG_STATE_HOME/quiet-shell/agents.json`. In the panel, `s` cycles the style and
-1–9 go to that session's terminal.
-
-While a view is open it asks for everything every 4 seconds. Otherwise, while the
-indicator is on, it asks every 10 seconds for the brief version (states and titles,
-no transcripts or terminals). `QUIET_AGENTS` replaces the command, as the smoke test
-does with made-up sessions. A background job that finished shows for ten minutes,
-then goes. A Codex session shows while it writes to its log or a Codex still runs
-in its folder.
+While a view is open it asks for everything every 4 seconds. Otherwise it asks every
+10 seconds for the brief version: states, titles, and what a busy session is doing,
+from the end of its transcript, but no whole transcripts or terminals.
+`QUIET_AGENTS` replaces the command, as the smoke test does with made-up sessions. A
+session whose turn is over while a background task it started still runs counts as
+idle. A background job that finished shows for ten minutes, then goes. A Codex
+session shows while it writes to its log or a Codex still runs in its folder.
 
 The notifications do not wait for a poll. Claude Code's Stop and Notification hooks
 (`home/files/agents/claude-notify-hook.sh`, set up by `home/profiles/agent-usage.nix`)

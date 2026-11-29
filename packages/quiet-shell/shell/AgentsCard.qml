@@ -1,9 +1,8 @@
 import QtQuick
 import QtQuick.Layouts
 
-// The overview's agents card: the usage limits, then the running sessions in the
-// style chosen for it (Customise in the agents panel). The button in its corner
-// opens that panel. It exists only while the overview is open, and asks for the
+// The overview's agents card: the usage limits, then the running sessions. The
+// button in its corner opens the agents panel. It exists only while the overview is open, and asks for the
 // full detail only then.
 Item {
     id: root
@@ -40,12 +39,10 @@ Item {
                 Icon { anchors.centerIn: parent; name: "layout-grid"; size: 12; color: Theme.dim }
             }
         }
-        AgentLimits { Layout.fillWidth: true; visible: AgentStatus.shown("limits") && AgentStatus.tools.length > 0 }
+        AgentLimits { Layout.fillWidth: true }
         AgentList {
             Layout.fillWidth: true
             visible: AgentStatus.all.length > 0
-            style: AgentStatus.settings.card
-            feedRows: 6
         }
     }
 }

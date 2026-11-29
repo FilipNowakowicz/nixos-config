@@ -1,27 +1,18 @@
 import QtQuick
 import QtQuick.Layouts
 
-// One running agent session, in one of AgentStatus's styles:
-//   compact   a line: its state, its title, how it stands
-//   detailed  that, plus model and branch, context and cost, what it is doing,
-//             your last prompt, its last reply, and its subagents beneath
-//   pets      a little creature whose face and words say what it is up to
-// Which of the detailed lines show is AgentStatus's `show`. A click jumps to its
-// terminal, found through kitty's remote-control socket. A Claude session also has
-// a switch to carry on by itself after a usage limit: scripts/resume.py types into
-// it once the limit resets.
+// One running agent session: its state, title, folder, branch and model, how full
+// its context is and what it has cost, what it is doing now, and its subagents
+// beneath. A click jumps to its terminal, found through kitty's remote-control
+// socket. A Claude session also has a switch to carry on by itself after a usage
+// limit: scripts/resume.py types into it once the limit resets.
 ColumnLayout {
     id: root
     required property var session
-    property string style: "compact"
     readonly property var s: session
     readonly property bool reachable: !!s.terminal
     readonly property bool working: s.state === "working"
     readonly property bool waiting: s.state === "waiting"
-    readonly property bool limited: s.limited !== null && s.limited !== undefined
-    readonly property bool pets: style === "pets"
-    readonly property bool detailed: style === "detailed"
-    readonly property var subs: AgentStatus.shown("subagents") ? (s.subagents || []) : []
     // A click shows at once; the next poll rebuilds the row from the switch's file.
     property var pending: null
     readonly property bool resumes: pending !== null ? pending : !!s.resume
@@ -36,11 +27,10 @@ ColumnLayout {
 
         // The state: a dot that breathes while working and rings while it waits.
         Item {
-            visible: !root.pets
             implicitWidth: 10
             implicitHeight: 10
-            Layout.alignment: root.detailed ? Qt.AlignTop : Qt.AlignVCenter
-            Layout.topMargin: root.detailed ? 7 : 0
+            Layout.alignment: Qt.AlignTop
+            Layout.topMargin: 7
             Rectangle {
                 anchors.centerIn: parent
                 width: root.waiting ? 8 : 6
@@ -66,17 +56,6 @@ ColumnLayout {
                 border.color: Theme.dim
             }
         }
-        Label {
-            visible: root.pets
-            Layout.alignment: Qt.AlignTop
-            Layout.topMargin: 3
-            Layout.preferredWidth: 58
-            text: AgentStatus.face(root.s)
-            font.family: "monospace"
-            font.pixelSize: 13
-            elide: Text.ElideNone
-            color: root.waiting ? Theme.text : root.working ? Theme.text : Theme.dim
-        }
 
         Press {
             Layout.fillWidth: true
@@ -98,18 +77,9 @@ ColumnLayout {
                         Layout.fillWidth: true
                         text: AgentStatus.title(root.s) + (root.s.tool === "codex" ? "  ·  Codex" : "")
                         font.pixelSize: 12
-                        font.weight: root.detailed || root.pets ? Font.Medium : Font.Normal
-                    }
-                    // Compact rows count the subagents still at work.
-                    Label {
-                        readonly property int running: root.subs.filter(a => a.state !== "done").length
-                        visible: !root.detailed && !root.pets && running > 0
-                        text: "+" + running
-                        font.pixelSize: 10
-                        color: Theme.dim
+                        font.weight: Font.Medium
                     }
                     Label {
-                        visible: !root.pets
                         text: AgentStatus.stateText(root.s)
                         font.pixelSize: 10
                         font.features: { "tnum": 1 }
@@ -117,45 +87,22 @@ ColumnLayout {
                         color: root.waiting ? Theme.text : Theme.faint
                     }
                 }
-                // Pets: what the creature is doing, in its own words.
                 Label {
-                    visible: root.pets
-                    Layout.fillWidth: true
-                    text: AgentStatus.narrate(root.s)
-                    font.pixelSize: 11
-                    wrapMode: Text.Wrap
-                    maximumLineCount: 2
-                    color: root.waiting ? Theme.text : Theme.dim
-                }
-                Label {
-                    visible: root.pets && text !== ""
+                    visible: text !== ""
                     Layout.fillWidth: true
                     text: root.line(
-                        AgentStatus.shown("context") && root.s.context !== null && root.s.context !== undefined
-                            ? AgentStatus.meter(root.s.context) + " " + Math.round(root.s.context) + "%" : "",
-                        AgentStatus.shown("cost") ? AgentStatus.money(root.s.cost) : "",
-                        root.working && root.s.asked ? "for " + AgentStatus.ago(root.s.asked) : "")
-                    font.pixelSize: 10
-                    font.features: { "tnum": 1 }
-                    color: Theme.faint
-                }
-                // Detailed: model and branch, context and cost.
-                Label {
-                    visible: root.detailed && text !== ""
-                    Layout.fillWidth: true
-                    text: root.line(
-                        AgentStatus.shown("meta") ? root.line(root.s.project !== AgentStatus.title(root.s) ? root.s.project : "",
-                                                              root.s.branch && root.s.branch !== "main" ? root.s.branch : "",
-                                                              root.s.model) : "",
+                        root.s.project !== AgentStatus.title(root.s) ? root.s.project : "",
+                        root.s.branch && root.s.branch !== "main" ? root.s.branch : "",
+                        root.s.model,
                         root.s.background ? "background" : "",
-                        AgentStatus.shown("context") ? AgentStatus.contextText(root.s) : "",
-                        AgentStatus.shown("cost") ? AgentStatus.money(root.s.cost) : "")
+                        AgentStatus.contextText(root.s),
+                        AgentStatus.money(root.s.cost))
                     font.pixelSize: 10
                     font.features: { "tnum": 1 }
                     color: Theme.faint
                 }
                 RowLayout {
-                    visible: root.detailed && AgentStatus.shown("activity") && activity.text !== ""
+                    visible: activity.text !== ""
                     Layout.fillWidth: true
                     spacing: 5
                     Icon { name: AgentStatus.kindIcon(root.s); size: 11; color: root.waiting ? Theme.text : Theme.dim }
@@ -168,22 +115,7 @@ ColumnLayout {
                     }
                 }
                 Label {
-                    visible: root.detailed && AgentStatus.shown("prompt") && !!root.s.prompt
-                    Layout.fillWidth: true
-                    text: "› " + (root.s.prompt || "")
-                    font.pixelSize: 10
-                    color: Theme.faint
-                }
-                Label {
-                    visible: root.detailed && AgentStatus.shown("said") && !!root.s.said
-                    Layout.fillWidth: true
-                    text: "“" + (root.s.said || "") + "”"
-                    font.pixelSize: 10
-                    font.italic: true
-                    color: Theme.faint
-                }
-                Label {
-                    visible: root.detailed && !!root.s.job && root.s.job.tasks.length > 0
+                    visible: !!root.s.job && root.s.job.tasks.length > 0
                     Layout.fillWidth: true
                     text: root.s.job ? root.s.job.tasks.length + (root.s.job.tasks.length === 1 ? " task: " : " tasks: ")
                         + root.s.job.tasks.map(t => t.label).join(", ") : ""
@@ -213,24 +145,18 @@ ColumnLayout {
         }
     }
 
-    // Subagents, beneath the session that started them. Compact rows only count them.
+    // Subagents, beneath the session that started them.
     Repeater {
-        model: root.detailed || root.pets ? root.subs : []
+        model: root.s.subagents || []
         RowLayout {
             id: sub
             required property var modelData
             readonly property var a: modelData
             Layout.fillWidth: true
-            Layout.leftMargin: root.pets ? 30 : 18
+            Layout.leftMargin: 18
             spacing: 6
             opacity: a.state === "done" ? 0.55 : 1
-            Label {
-                text: root.pets ? AgentStatus.face(sub.a) : "↳"
-                font.family: root.pets ? "monospace" : Theme.font
-                font.pixelSize: root.pets ? 10 : 11
-                elide: Text.ElideNone
-                color: Theme.faint
-            }
+            Label { text: "↳"; font.pixelSize: 11; color: Theme.faint }
             Label {
                 Layout.fillWidth: true
                 text: root.line(sub.a.title,
