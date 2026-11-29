@@ -40,10 +40,10 @@ Singleton {
     ]
     property var settings: ({
         style: "detailed",
-        card: "compact",
+        card: "detailed",
         indicator: "face",
         notify: "finished",
-        show: { activity: true, prompt: true, said: false, subagents: true, context: true,
+        show: { activity: true, prompt: false, said: false, subagents: true, context: true,
                 cost: true, meta: true, limits: true }
     })
     function set(key, value) {
