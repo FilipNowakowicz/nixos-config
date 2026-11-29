@@ -562,7 +562,8 @@ def claude(base, sessions_dir, now, projects=None, jobs=None, titles=None, brief
         # The registry's own word for it, then the time since the status line ran.
         st = {"busy": "working", "idle": "idle", "waiting": "waiting"}.get(status) or state(now, at)
         end = activity(entries_end) if entries_end else None
-        behind = st == "working" and bool(end and end["ended"])
+        # "shell": its turn is over and only a background shell runs on.
+        behind = status == "shell" or st == "working" and bool(end and end["ended"])
         if behind:
             st = "idle"
         since = (known.get("statusUpdatedAt") or 0) / 1000 or at

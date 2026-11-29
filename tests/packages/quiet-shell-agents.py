@@ -243,6 +243,12 @@ print(json.dumps([{{"tabs": [{{"windows": [
     for flags in ((), ("--brief",)):
         a = {s["id"]: s for s in run(home, *flags)["sessions"]}["a"]
         assert (a["state"], a["behind"]) == ("idle", True), (flags, a)
+    # Claude Code's own word for a turn over with a background shell still running.
+    reg = json.loads((registry / f"{me}.json").read_text())
+    (registry / f"{me}.json").write_text(json.dumps({**reg, "status": "shell"}))
+    a = {s["id"]: s for s in run(home, "--brief")["sessions"]}["a"]
+    assert (a["state"], a["behind"]) == ("idle", True), a
+    (registry / f"{me}.json").write_text(json.dumps(reg))
     # A background task reporting back opens a new turn.
     with log_a.open("a") as f:
         f.write(json.dumps({"type": "user", "origin": {"kind": "task-notification"},
