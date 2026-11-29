@@ -335,6 +335,8 @@ Singleton {
             return s.waiting ? "Waiting on " + waitText(s) : "Waiting for you";
         if (s.background && s.job && s.job.detail && s.state !== "working")
             return s.job.detail;
+        if (s.behind)
+            return "Done · a background task still runs";
         const d = s.doing;
         if (!d)
             return "";

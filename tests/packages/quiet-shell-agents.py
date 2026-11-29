@@ -229,6 +229,27 @@ print(json.dumps([{{"tabs": [{{"windows": [
     (registry / f"{me}.json").write_text(json.dumps(
         {"pid": me, "procStart": started(me), "status": "busy", "sessionId": "sess-a", "name": "mine", "nameSource": "user"}))
     assert {s["id"]: s for s in run(home)["sessions"]}["a"]["name"] == "mine"
+    # Busy by the registry, but its last reply ended the turn: only a background
+    # task runs on, so it waits for you. Both a full and a brief look see it.
+    # A brief look at a busy session still says what it is doing, for the bar's face.
+    quick = {s["id"]: s for s in run(home, "--brief")["sessions"]}["a"]
+    assert (quick["state"], quick["doing"]["kind"]) == ("working", "run"), quick
+    log_a = projects / "-home-u-nix/sess-a.jsonl"
+    before = log_a.read_text()
+    with log_a.open("a") as f:
+        f.write(json.dumps({"type": "user", "message": {"content": [{"type": "tool_result", "content": "ok"}]}}) + "\n")
+        f.write(json.dumps({"type": "assistant", "timestamp": at(-5), "message": {
+            "stop_reason": "end_turn", "content": [{"type": "text", "text": "Built it."}]}}) + "\n")
+    for flags in ((), ("--brief",)):
+        a = {s["id"]: s for s in run(home, *flags)["sessions"]}["a"]
+        assert (a["state"], a["behind"]) == ("idle", True), (flags, a)
+    # A background task reporting back opens a new turn.
+    with log_a.open("a") as f:
+        f.write(json.dumps({"type": "user", "origin": {"kind": "task-notification"},
+                            "message": {"content": "<task-notification>done</task-notification>"}}) + "\n")
+    a = {s["id"]: s for s in run(home)["sessions"]}["a"]
+    assert (a["state"], a["behind"]) == ("working", False), a
+    log_a.write_text(before)
 
     # A background job its state file calls done is finished, though its process lives on.
     (registry / f"{sleeper.pid}.json").write_text(json.dumps(

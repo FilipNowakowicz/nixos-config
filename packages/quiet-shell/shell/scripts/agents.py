@@ -36,6 +36,8 @@ SHOWN = 6 * 3600
 # A background job idle this long has finished, whatever its state file says.
 JOB_DONE = 3600
 JOB_SHOWN = 10 * 60
+# How much of a transcript's end a brief look reads, to see whether a turn ended.
+END_BYTES = 64 * 1024
 # Subagents: a running one quiet this long has most likely died with its
 # parent's turn; a finished one stays on show for a moment.
 SUB_STALE = 30 * 60
@@ -344,7 +346,7 @@ def activity(entries, sidechain=False):
     context was at the last reply. `sidechain` reads a subagent's own file, where
     every record is one."""
     found = {"prompt": "", "asked": None, "said": "", "recent": [], "steps": 0,
-             "doing": None, "branch": "", "tokens": None}
+             "doing": None, "branch": "", "tokens": None, "ended": False}
     last = None
     for r in entries:
         if r.get("isSidechain") and not sidechain:
@@ -357,12 +359,18 @@ def activity(entries, sidechain=False):
         if r.get("type") == "user":
             if isinstance(content, list) and any(isinstance(c, dict) and c.get("type") == "tool_result" for c in content):
                 last = "result"
+                found["ended"] = False
                 continue
+            # Anything said to it, even a background task reporting back, opens a turn.
+            if content and not r.get("isMeta"):
+                found["ended"] = False
             words = said(content)
             if words and not automatic(r):
-                found.update(prompt=line_of(words, 300), asked=at, steps=0, said="")
+                found.update(prompt=line_of(words, 300), asked=at, steps=0, said="", ended=False)
                 last = "prompt"
         elif r.get("type") == "assistant" and isinstance(content, list):
+            # The reply that closes a turn says so; anything after it opens another.
+            found["ended"] = message.get("stop_reason") == "end_turn"
             usage = message.get("usage") or {}
             if usage:
                 found["tokens"] = sum(int(usage.get(k) or 0) for k in
@@ -541,10 +549,22 @@ def claude(base, sessions_dir, now, projects=None, jobs=None, titles=None, brief
         key = process_key(s["pid"], s["started"])
         log = transcript(projects, known.get("sessionId") or s.get("id")) if projects else None
         entries = records(log) if log and not brief_only else []
+        # Claude Code stays busy while work it started in the background runs on,
+        # though its turn is over and it waits for you; the transcript's last
+        # reply says so. A brief look reads only the transcript's end, which also
+        # says what a busy session is doing, for the bar's face.
+        if log and brief_only and (live.get(s["pid"]) or {}).get("status") == "busy":
+            entries_end = records(log, END_BYTES)
+        else:
+            entries_end = entries
         limit = stopped(entries)
         status = known.get("status")
         # The registry's own word for it, then the time since the status line ran.
         st = {"busy": "working", "idle": "idle", "waiting": "waiting"}.get(status) or state(now, at)
+        end = activity(entries_end) if entries_end else None
+        behind = st == "working" and bool(end and end["ended"])
+        if behind:
+            st = "idle"
         since = (known.get("statusUpdatedAt") or 0) / 1000 or at
         background = known.get("kind") == "bg"
         own_job = job(jobs, known.get("jobId")) if jobs and background else None
@@ -587,6 +607,8 @@ def claude(base, sessions_dir, now, projects=None, jobs=None, titles=None, brief
             "state": st,
             "waiting": (known.get("waitingFor") or "") if st == "waiting" else "",
             "background": background,
+            # Its turn is over, but something it started in the background still runs.
+            "behind": behind,
             "job": own_job,
             "name": name,
             "pid": s["pid"],
@@ -599,6 +621,8 @@ def claude(base, sessions_dir, now, projects=None, jobs=None, titles=None, brief
         }
         if seen:
             session.update({k: seen[k] for k in ("prompt", "asked", "said", "recent", "steps", "doing", "branch")})
+        elif end:
+            session["doing"] = end["doing"]
         sessions.append(session)
     return {
         "five_hour": window(five.get("used_percentage"), five.get("resets_at"), now),
