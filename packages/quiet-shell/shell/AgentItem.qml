@@ -193,7 +193,7 @@ ColumnLayout {
             }
         }
         Press {
-            visible: root.reachable && root.s.tool === "claude" && !!root.s.key && (root.limited || root.resumes)
+            visible: root.reachable && root.s.tool === "claude" && !!root.s.key
             Layout.alignment: Qt.AlignTop
             implicitWidth: 24
             implicitHeight: 24
