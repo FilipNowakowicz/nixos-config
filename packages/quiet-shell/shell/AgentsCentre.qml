@@ -37,7 +37,7 @@ ColumnLayout {
                        AgentStatus.working ? AgentStatus.working + " working" : "",
                        AgentStatus.live - AgentStatus.working - AgentStatus.waitingSessions.length > 0
                            ? (AgentStatus.live - AgentStatus.working - AgentStatus.waitingSessions.length) + " idle" : ""]
-                    .filter(x => x).join(" · ") || "none running"
+                    .filter(x => x).join(" · ")
                 font.pixelSize: 11
                 color: Theme.dim
             }

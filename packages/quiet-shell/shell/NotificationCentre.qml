@@ -6,6 +6,9 @@ ColumnLayout {
     width: 340
     spacing: 8
     property bool compact: false
+    // The height the panel has on screen: the cards scroll in what the rest leaves
+    // of it. 0 shows them all, for a holder that scrolls itself, as the overview does.
+    property real maxHeight: 0
 
     // Read on opening, because the shell stays up across midnight.
     property date now: new Date()
@@ -13,7 +16,13 @@ ColumnLayout {
     // what's next.
     property date shown: new Date(now.getFullYear(), now.getMonth(), 1)
     property var picked: null
-    onVisibleChanged: if (visible) { now = new Date(); toToday(); Sys.refreshWeather(); Sys.refreshAgenda(); }
+    onVisibleChanged: if (visible) { now = new Date(); toToday(); cards.contentY = 0; Sys.refreshWeather(); Sys.refreshAgenda(); }
+    Binding {
+        target: Ui
+        property: "noticeScroll"
+        value: ({ offset: Math.round(cards.contentY), height: Math.round(cards.height), content: Math.round(cards.contentHeight), bottom: Math.round(root.y + cards.y + cards.height) })
+        when: !root.compact && root.visible
+    }
     function toToday() {
         shown = new Date(now.getFullYear(), now.getMonth(), 1);
         picked = null;
@@ -259,25 +268,42 @@ ColumnLayout {
             Label { anchors.centerIn: parent; text: "Clear all"; font.pixelSize: 11 }
         }
     }
-    Repeater {
-        // The limit counts apps, not cards: an opened app shows every one of its
-        // notifications instead of losing the ones past the limit.
-        model: {
-            const limit = root.compact ? 3 : 6;
-            const apps = [];
-            return Notify.groups.filter(group => {
-                if (!apps.includes(group.entry.app))
-                    apps.push(group.entry.app);
-                return apps.indexOf(group.entry.app) < limit;
-            });
-        }
-        NoticeCard {
-            required property var modelData
-            entry: modelData.entry
-            more: modelData.more
-            fold: modelData.fold
-            Layout.fillWidth: true
-            onShowMore: Notify.toggleApp(modelData.entry.app)
+    Flickable {
+        id: cards
+        visible: Notify.items.length > 0
+        Layout.fillWidth: true
+        Layout.preferredHeight: root.maxHeight > 0 ? Math.min(list.implicitHeight, Math.max(160, root.maxHeight - y)) : list.implicitHeight
+        contentHeight: list.implicitHeight
+        interactive: contentHeight > height
+        boundsBehavior: Flickable.StopAtBounds
+        clip: true
+        ColumnLayout {
+            id: list
+            width: cards.width
+            spacing: root.spacing
+            Repeater {
+                // The overview shows three apps. The limit counts apps, not cards: an
+                // opened app shows every one of its notifications instead of losing
+                // the ones past the limit.
+                model: {
+                    if (!root.compact)
+                        return Notify.groups;
+                    const apps = [];
+                    return Notify.groups.filter(group => {
+                        if (!apps.includes(group.entry.app))
+                            apps.push(group.entry.app);
+                        return apps.indexOf(group.entry.app) < 3;
+                    });
+                }
+                NoticeCard {
+                    required property var modelData
+                    entry: modelData.entry
+                    more: modelData.more
+                    fold: modelData.fold
+                    Layout.fillWidth: true
+                    onShowMore: Notify.toggleApp(modelData.entry.app)
+                }
+            }
         }
     }
     Item {

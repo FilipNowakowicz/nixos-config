@@ -14,6 +14,12 @@ Icons: Lucide 0.469 (ISC).
 itself and Focus silences it. The 15% and 5% banners show even in Focus and stay
 until dismissed or the laptop starts charging. Only the latest warning is kept.
 
+## Notifications and Spotlight
+
+The notification panel (SUPER+N) lists a card for every app and scrolls them under
+the weather and calendar. In Spotlight, choosing an app whose windows are all
+minimised brings back the last one used; Ctrl+Enter starts the app anyway.
+
 ## Agents
 
 `AgentStatus.qml` reads every running Claude Code and Codex session from
