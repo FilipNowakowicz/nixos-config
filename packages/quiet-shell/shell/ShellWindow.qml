@@ -51,6 +51,8 @@ PanelWindow {
                 event.accepted = menus.pressLetter(event.text.toLowerCase());
             else if (Ui.panel === "notifications")
                 event.accepted = notifications.pressKey(event.text);
+            else if (Ui.panel === "agents")
+                event.accepted = agents.pressKey(event.text);
         }
         Keys.onReturnPressed: event => {
             if (Ui.switcher) Ui.commitSwitcher();
@@ -132,6 +134,16 @@ PanelWindow {
             x: parent.width - width - 8 + (Ui.panel === "notifications" ? 0 : 20)
             y: 42
             opacity: Ui.panel === "notifications" ? 1 : 0
+            Behavior on x { NumberAnimation { duration: Theme.motion; easing.type: Easing.OutCubic } }
+            Behavior on opacity { NumberAnimation { duration: Theme.motion } }
+        }
+
+        AgentsCentre {
+            id: agents
+            visible: (Ui.panel === "agents" || opacity > 0) && win.focused
+            x: parent.width - width - 8 + (Ui.panel === "agents" ? 0 : 20)
+            y: 42
+            opacity: Ui.panel === "agents" ? 1 : 0
             Behavior on x { NumberAnimation { duration: Theme.motion; easing.type: Easing.OutCubic } }
             Behavior on opacity { NumberAnimation { duration: Theme.motion } }
         }

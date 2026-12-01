@@ -189,7 +189,7 @@ def run(home, state_home, runtime, now, clock=time.time, pause=time.sleep):
         session = live.get(pid) or {}
         name = session.get("name") or armed.name
         path = agents.transcript(home / ".claude/projects", session.get("sessionId"))
-        limit = agents.stopped(path)
+        limit = agents.stopped(agents.records(path))
         if not limit:
             note(usage, armed.name, name, "not stopped by a usage limit")
             continue

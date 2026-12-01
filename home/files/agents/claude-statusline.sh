@@ -3,8 +3,9 @@
 #
 # Claude Code hands its usage limits only to the status line, so this also
 # records them for the quiet shell's agents card: the account's limits in
-# claude.json, and one small file per session naming the process that runs it,
-# which the card lists while that process is alive.
+# claude.json, and one small
+# file per session naming the process that runs it, which the card lists while
+# that process is alive.
 # Writing is best effort; the status line never fails because of it.
 
 input=$(cat)
@@ -48,6 +49,7 @@ record() {
       project: (.workspace.project_dir // ""),
       model: (.model.display_name // ""),
       context: (.context_window.used_percentage // null),
+      context_size: (.context_window.context_window_size // null),
       cost: (.cost.total_cost_usd // null),
       lines: ((.cost.total_lines_added // 0) + (.cost.total_lines_removed // 0))
     }' <<<"$input" >"$state/claude-sessions/$id.json.tmp" &&

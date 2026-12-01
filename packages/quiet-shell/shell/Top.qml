@@ -183,6 +183,26 @@ Item {
                         Label { anchors.verticalCenter: parent.verticalCenter; text: Sys.nextAlarm ? Qt.formatTime(new Date(Sys.nextAlarm.at), "HH:mm") : ""; font.features: { "tnum": 1 } }
                     }
                 }
+                // Running agents: the face of the one that matters most (one that
+                // needs you, else one at work), which says what it is up to. It
+                // opens the agents panel.
+                Press {
+                    visible: AgentStatus.live > 0 && AgentStatus.top !== null
+                    name: "Agents"
+                    width: agentFace.implicitWidth + 8
+                    height: 18
+                    radius: 9
+                    toggled: Ui.panel === "agents"
+                    onClicked: Ui.open("agents")
+                    Label {
+                        id: agentFace
+                        anchors.centerIn: parent
+                        text: AgentStatus.top ? AgentStatus.face(AgentStatus.top) : ""
+                        font.family: "monospace"
+                        font.pixelSize: 12
+                        elide: Text.ElideNone
+                    }
+                }
                 Press {
                     visible: Sys.failedCount > 0
                     name: "Show failed settings"

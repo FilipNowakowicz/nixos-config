@@ -14,6 +14,39 @@ Icons: Lucide 0.469 (ISC).
 itself and Focus silences it. The 15% and 5% banners show even in Focus and stay
 until dismissed or the laptop starts charging. Only the latest warning is kept.
 
+## Agents
+
+`AgentStatus.qml` reads every running Claude Code and Codex session from
+`scripts/agents.py`: its state (working, idle, or waiting on you, from Claude Code's
+own registry), its title, folder, branch and model, how full its context is, its
+cost, what it is doing now, the subagents it has running, and the usage limits with
+when they reset. They show in:
+
+- the overview's card and the agents panel (SUPER+A, or the face in the bar), both
+  with every session, its subagents beneath it, and the limits. A click on a session
+  goes to its terminal; in the panel, 1–9 do too. The timer switch on a Claude
+  session resumes it once a usage limit that stopped it resets (`scripts/resume.py`);
+- the bar, as the face of the session that matters most (one that needs you, else
+  one at work), which changes with what it does: reading, editing, running a
+  command, waiting on you, out of usage, and so on; and
+- a notification when one needs you (it stays up until answered) or has finished
+  its turn, with a button that goes to its terminal.
+
+While a view is open it asks for everything every 4 seconds. Otherwise it asks every
+10 seconds for the brief version: states, titles, usage-limit stops and what a busy
+session is doing, from the end of its transcript, but no whole transcripts or
+terminals.
+`QUIET_AGENTS` replaces the command, as the smoke test does with made-up sessions. A
+session whose turn is over while a background task it started still runs counts as
+idle. A background job that finished shows for ten minutes, then goes. A Codex
+session shows while it writes to its log or a Codex still runs in its folder.
+
+The notifications do not wait for a poll. Claude Code's Stop and Notification hooks
+(`home/files/agents/claude-notify-hook.sh`, set up by `home/profiles/agent-usage.nix`)
+call `quiet-shell-ipc agentEvent` the moment a turn ends or a prompt opens, and say
+nothing when you are looking at that kitty window already. Claude Code's own
+terminal notifications are turned off, so each thing is said once.
+
 ## Agent requests
 
 `Agents.qml` follows Agent Desktop's event stream (`agent-desktop events --follow`).
