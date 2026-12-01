@@ -3,10 +3,10 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 
-// The paired phone at a glance, over KDE Connect: whether it is in reach, its
-// battery, and the notifications waiting on it.
+// The paired phone and tablet at a glance, over KDE Connect: whether the phone is
+// in reach, each one's battery, and the notifications waiting on it.
 // scripts/phone.py asks KDE Connect's daemon; it is asked only while the card is on
-// screen, and without a paired phone the card stays away.
+// screen, and with nothing to list the card stays away.
 Item {
     id: root
     implicitHeight: body.implicitHeight + 24
@@ -71,7 +71,7 @@ Item {
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 8
-                    Icon { name: "smartphone"; size: 14; color: phone.modelData.reachable ? Theme.text : Theme.faint }
+                    Icon { name: phone.modelData.type === "tablet" ? "tablet" : "smartphone"; size: 14; color: phone.modelData.reachable ? Theme.text : Theme.faint }
                     Label {
                         Layout.fillWidth: true
                         text: phone.modelData.name

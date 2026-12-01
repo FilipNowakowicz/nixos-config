@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Print the paired phones as JSON: reachable or not, battery, signal and the
-notifications waiting on them.
+"""Print the paired phones and tablets as JSON: reachable or not, battery, signal
+and the notifications waiting on them.
 
 Everything comes from KDE Connect's daemon on the session bus (see
 home/profiles/phone.nix), asked through busctl so tests can fake it like any
@@ -131,6 +131,8 @@ def main():
             resync(id_)
         return
     phones = [p for p in (device(i) for i in paired()) if p]
+    # A phone out of reach is worth saying; a tablet is mostly asleep.
+    phones = [p for p in phones if p["reachable"] or p["type"] != "tablet"]
     phones.sort(key=lambda p: (not p["reachable"], p["type"] != "phone", p["name"]))
     print(json.dumps({"phones": phones}))
 
