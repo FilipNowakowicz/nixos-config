@@ -57,9 +57,14 @@ the job finished, not merely that it started.
 ### 3. Periodic integrity check
 
 A weekly `restic-check-{local,b2}` service runs `restic check
---read-data-subset=1G` and stamps `restic_last_check_timestamp_seconds`. This
+--read-data-subset=300M` and stamps `restic_last_check_timestamp_seconds`. This
 verifies repository structure and re-reads a sampled slice of pack data, catching
 silent backend corruption that a successful _write_ would never reveal.
+
+All hosts share one B2 account, and using up its 1 GB daily download cap makes
+every read fail with 403 until 00:00 UTC. The sample size stays well under it,
+and each host checks on its own weekday (`backup.checkDay` in `lib/hosts.nix`,
+enforced by `invariants-registry-security`). See `lib/backup-check.nix`.
 
 ### 4. Restore canary (the actual restore proof)
 

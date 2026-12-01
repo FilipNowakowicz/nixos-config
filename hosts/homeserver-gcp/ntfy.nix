@@ -28,7 +28,8 @@ let
   templates = pkgs.writeTextDir "fleet-alert.yml" (
     builtins.toJSON {
       title = lib.concatStrings [
-        "[{{ .status | upper }}] {{ .commonLabels.alertname | default (index .alerts 0).labels.alertname }}"
+        # A rule's `title` annotation names the subject, such as the failed unit.
+        "[{{ .status | upper }}] {{ (index .alerts 0).annotations.title | default .commonLabels.alertname | default (index .alerts 0).labels.alertname }}"
         ''{{ with (index .alerts 0).labels }} on {{ .host | default .instance | default "the fleet" }}{{ end }}''
         "{{ if gt (len .alerts) 1 }} (+{{ sub (len .alerts) 1 }} more){{ end }}"
       ];

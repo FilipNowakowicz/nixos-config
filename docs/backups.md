@@ -63,8 +63,9 @@ VM images are deliberately not backed up. Whonix (`/var/lib/libvirt`) and the
 user-session Kali VM (`~/.local/share/kali-vm`) are near-default images that
 can be re-downloaded, so they persist locally only.
 
-**Verification:** `restic-check-local` runs weekly, persistent, with up to two
-hours of random delay, and checks repository structure plus a 1 GiB data sample.
+**Verification:** `restic-check-local` runs Thursdays from 00:00 UTC,
+persistent, with up to two hours of random delay, and checks repository
+structure plus a 300 MiB data sample.
 The backup and check emit success timestamps. No workstation file-restore canary
 or service-start restore drill is configured in this host module. Integrity
 checking is weaker evidence than a successful restore. The [manual drill](restore-drill.md)
@@ -142,8 +143,8 @@ WAL/SHM files, and staged AdGuard `data/querylog.json`. AdGuard staging avoids
 backing up only its public DynamicUser symlink; no service pause is configured
 for that rsync copy.
 
-**Verification:** weekly `restic-check-b2` checks a 1 GiB sample, persistent with
-up to two hours of random delay. A daily restore canary runs at 04:30, persistent
+**Verification:** `restic-check-b2` checks a 300 MiB sample Mondays from 00:00
+UTC, persistent with up to two hours of random delay. A daily restore canary runs at 04:30, persistent
 with up to 30 minutes of random delay: it reads the latest marker from B2 without
 cache, compares content, restores the Grafana SQLite copy, and requires
 `PRAGMA integrity_check` to return `ok`.

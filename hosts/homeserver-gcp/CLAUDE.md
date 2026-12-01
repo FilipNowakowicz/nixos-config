@@ -93,7 +93,8 @@ every notification that starts inside the tailnet, on one topic, `fleet`.
   backups and system (`main`'s failed units), phone backup
   (`phone-backup-stale-check`), on-worker (jobs) and deploys (GitHub).
 - **Alerts** — the `fleet-alert` template turns the Alertmanager payload into
-  `[FIRING] <alert> on <host>`, the summaries as body, and priority from
+  `[FIRING] <alert> on <host>` (a rule's `title` annotation replaces the alert
+  name, so a failed unit is named), the summaries as body, and priority from
   severity: critical 5, warning 3, resolved 2.
 - **Fallback** — when this host, nginx or ntfy is down, nothing can report
   through it. The public ntfy.sh topic (`ntfy_fallback_url`, `topic_url` in

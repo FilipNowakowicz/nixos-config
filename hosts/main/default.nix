@@ -17,6 +17,7 @@
     ./backups.nix
     ./bluetooth.nix
     ./boot.nix
+    ./btrfs-scrub.nix
     ./disko.nix
     ./gaming.nix
     ./impermanence.nix
