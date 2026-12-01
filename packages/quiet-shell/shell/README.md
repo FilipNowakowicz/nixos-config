@@ -33,8 +33,9 @@ when they reset. They show in:
   its turn, with a button that goes to its terminal.
 
 While a view is open it asks for everything every 4 seconds. Otherwise it asks every
-10 seconds for the brief version: states, titles, and what a busy session is doing,
-from the end of its transcript, but no whole transcripts or terminals.
+10 seconds for the brief version: states, titles, usage-limit stops and what a busy
+session is doing, from the end of its transcript, but no whole transcripts or
+terminals.
 `QUIET_AGENTS` replaces the command, as the smoke test does with made-up sessions. A
 session whose turn is over while a background task it started still runs counts as
 idle. A background job that finished shows for ten minutes, then goes. A Codex

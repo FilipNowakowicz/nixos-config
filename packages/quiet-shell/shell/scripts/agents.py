@@ -549,16 +549,15 @@ def claude(base, sessions_dir, now, projects=None, jobs=None, titles=None, brief
         key = process_key(s["pid"], s["started"])
         log = transcript(projects, known.get("sessionId") or s.get("id")) if projects else None
         entries = records(log) if log and not brief_only else []
+        status = known.get("status")
+        # A brief look reads only the transcript's end, for the bar's face: whether
+        # a usage limit stopped the session, and what a busy one is doing.
+        glance = records(log, END_BYTES) if log and brief_only else entries
         # Claude Code stays busy while work it started in the background runs on,
         # though its turn is over and it waits for you; the transcript's last
-        # reply says so. A brief look reads only the transcript's end, which also
-        # says what a busy session is doing, for the bar's face.
-        if log and brief_only and (live.get(s["pid"]) or {}).get("status") == "busy":
-            entries_end = records(log, END_BYTES)
-        else:
-            entries_end = entries
-        limit = stopped(entries)
-        status = known.get("status")
+        # reply says so.
+        entries_end = glance if not brief_only or status == "busy" else []
+        limit = stopped(glance)
         # The registry's own word for it, then the time since the status line ran.
         st = {"busy": "working", "idle": "idle", "waiting": "waiting"}.get(status) or state(now, at)
         end = activity(entries_end) if entries_end else None

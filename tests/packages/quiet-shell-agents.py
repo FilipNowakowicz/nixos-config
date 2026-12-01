@@ -171,6 +171,9 @@ print(json.dumps([{{"tabs": [{{"windows": [
     by = {s["id"]: s for s in run(home)["sessions"]}
     assert (by["a"]["limited"], by["a"]["resume"], by["a"]["key"]) == (NOW + 3600, True, key), by["a"]
     assert (by["b"]["limited"], by["b"]["resume"]) == (None, False), by["b"]
+    # The brief look the bar's face uses sees the same limits.
+    quick = {s["id"]: s for s in run(home, "--brief")["sessions"]}
+    assert (quick["a"]["limited"], quick["b"]["limited"]) == (NOW + 3600, None), quick
     # Past its reset, a limit still on the transcript's end reads as due now.
     transcript("-home-u-nix", "sess-a", [{"type": "user", "uuid": "u1"}, limit("l1", NOW - 30)])
     assert {s["id"]: s for s in run(home)["sessions"]}["a"]["limited"] == 0
