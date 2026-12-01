@@ -5,13 +5,18 @@ notifications waiting on them.
 Everything comes from KDE Connect's daemon on the session bus (see
 home/profiles/phone.nix), asked through busctl so tests can fake it like any
 other command. Without the daemon the list is simply empty.
+
+With --resync, print nothing: drop the daemon's notification lists and have the
+phones send theirs again.
 """
 
 import json
 import subprocess
+import sys
 
 SERVICE = "org.kde.kdeconnect"
 DEVICE = "org.kde.kdeconnect.device"
+NOTIFICATIONS = "kdeconnect_notifications"
 # The overview shows a few; the rest are counted.
 SHOWN = 4
 
@@ -61,9 +66,9 @@ def device(id_):
     battery = properties(f"{path}/battery", f"{DEVICE}.battery")
     if battery.get("hasBattery"):
         phone["battery"] = {"charge": battery.get("charge"), "charging": bool(battery.get("isCharging"))}
-    signal = properties(f"{path}/connectivity_report", f"{DEVICE}.connectivity_report")
-    if signal:
-        phone["signal"] = {"strength": signal.get("cellularNetworkStrength"), "type": signal.get("cellularNetworkType") or ""}
+    cellular = properties(f"{path}/connectivity_report", f"{DEVICE}.connectivity_report")
+    if cellular:
+        phone["signal"] = {"strength": cellular.get("cellularNetworkStrength"), "type": cellular.get("cellularNetworkType") or ""}
     ids = call(f"{path}/notifications", f"{DEVICE}.notifications", "activeNotifications") or []
     notes = []
     for nid in ids:
@@ -91,10 +96,41 @@ def one_line(value):
     return text if len(text) <= 200 else text[:199] + "…"
 
 
-def main():
-    # Paired phones, whether or not they are in reach right now.
+def paired():
+    """Ids of the paired phones, whether or not they are in reach right now."""
     ids = call("/modules/kdeconnect", "org.kde.kdeconnect.daemon", "devices", "bb", "false", "true") or []
-    phones = [p for p in (device(i) for i in ids if isinstance(i, str)) if p]
+    return [i for i in ids if isinstance(i, str)]
+
+
+def resync(id_):
+    """Replace the daemon's notification list with what the phone has now.
+
+    A dismissal on the phone is sent once. If the connection is silently dead at
+    that moment (the phone asleep, off the tailnet), it is lost, and reconnecting
+    only adds to the daemon's list, so the notification stays for good. KDE
+    Connect has no call to refresh the list, but switching its plugin off drops it
+    and switching it on asks the phone again, which answers without alerting.
+    """
+    path = f"/modules/kdeconnect/devices/{id_}"
+    if not properties(path, DEVICE).get("isReachable"):
+        return
+    # Switched off by hand stays off.
+    if call(path, DEVICE, "isPluginEnabled", "s", NOTIFICATIONS) is not True:
+        return
+    call(path, DEVICE, "setPluginEnabled", "sb", NOTIFICATIONS, "false")
+    # The setting is saved to disk, so make sure it does not stay off.
+    for _ in range(3):
+        call(path, DEVICE, "setPluginEnabled", "sb", NOTIFICATIONS, "true")
+        if call(path, DEVICE, "isPluginEnabled", "s", NOTIFICATIONS) is True:
+            break
+
+
+def main():
+    if sys.argv[1:] == ["--resync"]:
+        for id_ in paired():
+            resync(id_)
+        return
+    phones = [p for p in (device(i) for i in paired()) if p]
     phones.sort(key=lambda p: (not p["reachable"], p["type"] != "phone", p["name"]))
     print(json.dumps({"phones": phones}))
 

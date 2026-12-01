@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import Quickshell
 import Quickshell.Io
 
 // The paired phone at a glance, over KDE Connect: whether it is in reach, its
@@ -16,10 +17,17 @@ Item {
     readonly property int shown: 2
 
     property var info: null
+    readonly property string script: Qt.resolvedUrl("scripts/phone.py").toString().replace("file://", "")
+    property int probes: 0
+
+    // KDE Connect can hold on to notifications long dismissed on the phone, so
+    // each opening has them sent again. Detached: closing the overview midway must
+    // not leave the plugin switched off.
+    Component.onCompleted: Quickshell.execDetached(["python3", root.script, "--resync"])
 
     Process {
         id: probe
-        command: ["python3", Qt.resolvedUrl("scripts/phone.py").toString().replace("file://", "")]
+        command: ["python3", root.script]
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
@@ -31,12 +39,16 @@ Item {
         }
     }
     Timer {
-        interval: 20000
+        // Quick at first, to pick up the phone's answer to the resync.
+        interval: root.probes < 4 ? 2000 : 20000
         // The overview, and so this card, only exists while it is open.
         running: true
         repeat: true
         triggeredOnStart: true
-        onTriggered: if (!probe.running) probe.running = true
+        onTriggered: {
+            root.probes++;
+            if (!probe.running) probe.running = true;
+        }
     }
 
     Glass { anchors.fill: parent; radius: 22 }
