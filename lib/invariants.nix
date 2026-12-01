@@ -192,6 +192,19 @@ rec {
         check = _: checkSopsRecipientParity hostRegistry sopsYaml;
       }
       {
+        # Their checks share one daily B2 download cap (lib/backup-check.nix).
+        name = "backup hosts check their repositories on different days";
+        check =
+          _:
+          let
+            backupCheck = import ./backup-check.nix;
+            backedUp = lib.filterAttrs (_: m: (m.status or null) == "active" && m ? backup) hostRegistry;
+            byDay = lib.groupBy (name: backupCheck.dayFor backedUp.${name}) (builtins.attrNames backedUp);
+            shared = lib.filterAttrs (_: names: builtins.length names > 1) byDay;
+          in
+          mkResult (shared == { }) "hosts share a restic check day: ${builtins.toJSON shared}";
+      }
+      {
         name = "deploy targets have tailnet addresses";
         check = _: checkDeployTargetsHaveTailnetAddresses hostRegistry;
       }

@@ -304,6 +304,18 @@ in
                         };
                         annotations.summary = "Smoke alert summary";
                       }
+                      {
+                        alert = "SmokeTitled";
+                        expr = "vector(1)";
+                        labels = {
+                          severity = "critical";
+                          host = "smoke-host";
+                        };
+                        annotations = {
+                          title = "smoke.service failed";
+                          summary = "Smoke titled summary";
+                        };
+                      }
                     ];
                   }
                 ];
@@ -445,6 +457,7 @@ in
       "# Alerts arrive in ntfy formatted by the fleet-alert template, with the"
       "# priority taken from the severity and the source tags from the URL."
       "server.wait_until_succeeds(f\"{poll_main} | jq -se 'any(.[]; .title == \\\"[FIRING] SmokeNotification on smoke-host\\\" and .message == \\\"Smoke alert summary\\\" and .priority == 5 and (.tags | index(\\\"source-homeserver\\\")))'\", timeout=120)"
+      "server.wait_until_succeeds(f\"{poll_main} | jq -se 'any(.[]; .title == \\\"[FIRING] smoke.service failed on smoke-host\\\" and .message == \\\"Smoke titled summary\\\" and .priority == 5 and (.tags | index(\\\"source-homeserver\\\")))'\", timeout=120)"
       ""
       "# The stack scrapes its own components (Grafana under its sub-path)."
       "for job in (\"alertmanager\", \"grafana\", \"loki\", \"exporter-blackbox\"):"

@@ -87,8 +87,23 @@ let
         }}";
         inherit values;
       };
+      unitLabels = {
+        name = "restic-backups-b2.service";
+        state = "failed";
+        job = "node";
+        instance = "127.0.0.1:9100";
+        host = "homeserver-gcp";
+      };
     in
     [
+      # The notification title and body name the failed unit.
+      {
+        interval = "1m";
+        input_series = [ (series (unitLabels // { __name__ = "node_systemd_unit_state"; }) "1x10") ];
+        alert_rule_test = [
+          (alertTest "5m" "SystemdUnitFailed" [ (expectAlert "SystemdUnitFailed" { labels = unitLabels; }) ])
+        ];
+      }
       {
         # Failing DNS probe: DnsProbeFailed after 5 m, and the HTTP-oriented
         # BlackboxProbeFailed never claims the dns- job.

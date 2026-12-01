@@ -91,7 +91,9 @@ in
             for = "2m";
             labels.severity = "critical";
             annotations = {
-              summary = "Systemd unit failed on {{ $labels.instance }}";
+              # Replaces the alert name in the notification title.
+              title = "{{ $labels.name }} failed";
+              summary = "{{ $labels.name }} failed on {{ $labels.host }}";
               description = "Unit {{ $labels.name }} has been in a failed state for >2 minutes.";
             };
           }
@@ -265,8 +267,11 @@ in
   alertmanager = {
     route = {
       receiver = "null";
+      # Every host scrapes itself on the same instance address, so only
+      # `host` keeps two hosts' alerts out of one notification.
       group_by = [
         "alertname"
+        "host"
         "instance"
       ];
       group_wait = "30s";

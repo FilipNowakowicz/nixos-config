@@ -18,6 +18,7 @@ let
   # so an accidental reduction in retention fails evaluation.
   pruneOptsByClass = import ../../../lib/backup-policy.nix;
   evidence = (import ../../../lib/backup-evidence.nix).metrics;
+  check = import ../../../lib/backup-check.nix;
 
   # Success stamps go to the durable directory. If a reboot erased them, the
   # *Stale alerts would have no series to age and could never fire.
@@ -77,7 +78,7 @@ lib.mkIf (backupClass != null) {
         environment.RESTIC_PASSWORD_FILE = secrets.restic_password.path;
         serviceConfig = {
           Type = "oneshot";
-          ExecStart = "${pkgs.restic}/bin/restic check --repository-file=${secrets.restic_repository.path} --read-data-subset=1G";
+          ExecStart = "${pkgs.restic}/bin/restic check --repository-file=${secrets.restic_repository.path} --read-data-subset=${check.readDataSubset}";
           ExecStartPost = mkPromScript (
             timestampMetric "restic_check.prom" evidence.check
               "Unix timestamp of last successful restic integrity check"
@@ -90,7 +91,8 @@ lib.mkIf (backupClass != null) {
     timers."restic-check-${backupName}" = {
       wantedBy = [ "timers.target" ];
       timerConfig = {
-        OnCalendar = "weekly";
+        # In UTC, the clock the B2 cap resets on.
+        OnCalendar = "${check.dayFor hostMeta} *-*-* 00:00:00 UTC";
         RandomizedDelaySec = "2h";
         Persistent = true;
       };

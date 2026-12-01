@@ -24,6 +24,8 @@
 #   backup      — drives modules/nixos/profiles/backup.nix retention policy
 #     .class    — "critical" (14d/8w/6m/2y) | "standard" (7d/4w/3m); absent = no backup module
 #     .name     — restic backup job name; defaults to "local"
+#     .checkDay — weekday of the weekly `restic check`; defaults to "Mon" and must
+#                 differ between active hosts (lib/backup-check.nix)
 #     .restoreTest  — host runs a restore canary that stamps its timestamp; defaults to false
 #     .restoreDrill — host runs a full-service restore drill that stamps its timestamp;
 #                     defaults to false
@@ -68,7 +70,10 @@ let
           phone = [ 1716 ] ++ builtins.genList (i: 1739 + i) 26;
         };
       };
-      backup.class = "standard";
+      backup = {
+        class = "standard";
+        checkDay = "Thu";
+      };
       hardware.diskById = "/dev/disk/by-id/nvme-eui.0025388401c2aa47";
     };
 
@@ -80,6 +85,7 @@ let
       backup = {
         class = "critical";
         name = "b2";
+        checkDay = "Mon";
         # hosts/homeserver-gcp/backups.nix (daily restore canary) and
         # restore-drill.nix (quarterly full-service drill).
         restoreTest = true;
