@@ -26,6 +26,7 @@
     ./nix-remote-build.nix
     ./power.nix
     ./services.nix
+    ./touchpad.nix
     ./usbguard.nix
     # Public modules by their exported names, so this host exercises the
     # same interface outside consumers import (flake/public-modules.nix).
