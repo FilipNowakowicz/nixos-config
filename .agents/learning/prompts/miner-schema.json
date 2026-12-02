@@ -1,7 +1,7 @@
 {
   "type": "object",
   "additionalProperties": false,
-  "required": ["candidates"],
+  "required": ["candidates", "other_repos"],
   "properties": {
     "candidates": {
       "type": "array",
@@ -11,6 +11,7 @@
         "additionalProperties": false,
         "required": [
           "slug",
+          "scope",
           "type",
           "route",
           "best_form",
@@ -22,7 +23,13 @@
           "targets"
         ],
         "properties": {
-          "slug": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+          "slug": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "scope": {
+            "enum": ["repo", "global"]
+          },
           "type": {
             "enum": [
               "behavior-upgrade",
@@ -53,12 +60,53 @@
               "doc"
             ]
           },
-          "dedupe_key": { "type": "string" },
-          "observation": { "type": "string" },
-          "proposed_upgrade": { "type": "string" },
-          "evidence": { "type": "array", "items": { "type": "string" } },
-          "cost": { "type": "string" },
-          "targets": { "type": "array", "items": { "type": "string" } }
+          "dedupe_key": {
+            "type": "string"
+          },
+          "observation": {
+            "type": "string"
+          },
+          "proposed_upgrade": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cost": {
+            "type": "string"
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "other_repos": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["repo", "lesson", "evidence"],
+        "properties": {
+          "repo": {
+            "type": "string"
+          },
+          "lesson": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
         }
       }
     }

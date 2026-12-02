@@ -5,9 +5,13 @@
 #   --dry-run      digest and miner only; candidates land in the inbox, no PR
 #   --review-only  skip the miner; review what is already in the inbox
 #
-# 1. digest.py condenses the week's Claude and Codex sessions in this repo.
+# 1. digest.py condenses the week's Claude and Codex sessions in every project
+#    (not /tmp scratch), grouped by project, this repo first.
 # 2. The miner (Codex by default, Claude Sonnet as fallback; no tools) turns the
-#    digest into candidates, which go into the inbox like any other.
+#    digest into candidates, which go into the inbox like any other: lessons for
+#    this repo and lessons for every repo (`scope: global`, which land in the
+#    global instruction file or a personal skill). Lessons for one other repo
+#    are kept as notes and listed in the next PR under "For other repos".
 # 3. The reviewer (Claude Opus, fresh context, its own worktree of origin/main)
 #    verifies candidates against the source and implements or rejects them.
 # 4. This script, not a model, archives the decided candidates, commits, pushes
@@ -52,6 +56,11 @@ inbox=$(learning_inbox)
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
 run=$state/runs/$stamp
 mkdir -p "$run" "$inbox" "$state/processed"
+# Lessons for one other repo, one JSON object per line, waiting for a PR body;
+# once listed there they move to other-repos-listed.jsonl, which the miner
+# reads so it does not repeat them.
+other_pending=$state/other-repos.jsonl
+other_listed=$state/other-repos-listed.jsonl
 # Keep the last 12 runs.
 find "$state/runs" -mindepth 1 -maxdepth 1 -type d | sort | head -n -12 | xargs -r rm -rf
 
@@ -101,6 +110,8 @@ if [[ $mode != review-only ]]; then
     printf '\n## KNOWN (open inbox and archive; do not re-propose)\n\n'
     bash "$script_dir/index-candidates.sh" "$inbox" "$(learning_archive)" |
       tail -n +2 | cut -f2,8 | sort -u | tail -n 300
+    printf '\n## OTHER REPOS (already noted; do not repeat)\n\n'
+    { cat "$other_pending" "$other_listed" 2>/dev/null || true; } | jq -r '"- \(.repo): \(.lesson | gsub("\n"; " "))"' | tail -n 100
     printf '\n## DIGEST\n\n'
     cat "$run/digest.md"
   } >"$run/miner-prompt.md"
@@ -134,7 +145,7 @@ if [[ $mode != review-only ]]; then
       printf 'schema: learning-candidate/v2\n'
       printf 'id: %s\ndate: %s\nexpires: %s\nstatus: open\n' "$id" "$today" "$expires"
       printf 'agent: miner-%s\n' "$agent"
-      for f in type route best_form dedupe_key cost observation proposed_upgrade; do
+      for f in scope type route best_form dedupe_key cost observation proposed_upgrade; do
         v=$(q ".$f")
         [[ -z $v ]] || printf '%s: %s\n' "$f" "$(jq -Rn --arg v "$v" '$v')"
       done
@@ -148,9 +159,12 @@ if [[ $mode != review-only ]]; then
       cp "$run/candidate.yml" "$run/invalid-$id.yml"
     fi
   done < <(jq -c '.candidates[]' "$run/miner.json")
+  jq -c --arg d "$today" '.other_repos[]? | . + {date: $d}' "$run/miner.json" >>"$other_pending"
   date +%s >"$state/last-mined"
-  log "miner ($agent) filed $filed candidates"
+  log "miner ($agent) filed $filed candidates and $(jq '.other_repos | length' "$run/miner.json") notes for other repos"
 fi
+
+other_count() { [[ -s $other_pending ]] && wc -l <"$other_pending" || echo 0; }
 
 if [[ $mode == dry-run ]]; then
   trap - EXIT
@@ -161,7 +175,7 @@ fi
 # ---------------------------------------------------------------- 3. reviewer
 if ! find "$inbox" -maxdepth 1 -name '*.yml' | grep -q .; then
   trap - EXIT
-  log "inbox empty; nothing to review"
+  log "inbox empty; nothing to review ($(other_count) notes for other repos wait for the next PR)"
   exit 0
 fi
 
@@ -188,6 +202,7 @@ cleanup_wt() {
   --output-format json --json-schema "$(cat "$prompts/reviewer-schema.json")" \
   <"$run/reviewer-prompt.md" 2>"$run/reviewer.log") >"$run/reviewer-raw.json"
 claude_structured <"$run/reviewer-raw.json" >"$run/reviewer.json"
+jq -c --arg d "$(date +%F)" '.other_repos[]? | . + {date: $d}' "$run/reviewer.json" >>"$other_pending"
 
 # ---------------------------------------------------------------- 4. wrapper
 archive=$wt/.agents/learning/candidates/archive
@@ -210,7 +225,7 @@ git -C "$wt" add -A
 if git -C "$wt" diff --cached --quiet; then
   cleanup_wt
   trap - EXIT
-  notify "Learning review: no changes" "${summary:-no decisions}"
+  notify "Learning review: no changes" "${summary:-no decisions}; $(other_count) notes for other repos wait for the next PR"
   exit 0
 fi
 
@@ -219,6 +234,10 @@ title=$(jq -r .pr_title "$run/reviewer.json")
   jq -r .pr_summary "$run/reviewer.json"
   printf '\n## Decisions\n\n| Candidate | Decision | Why |\n|---|---|---|\n'
   jq -r '.decisions[] | "| `\(.id)` | \(.decision) | \(.reason | gsub("[|\n]"; " ")) |"' "$run/reviewer.json"
+  if [[ -s $other_pending ]]; then
+    printf '\n## For other repos\n\nLessons that apply to one other repo only. This PR changes nothing for them; carry them over by hand.\n\n'
+    jq -r '"- **\(.repo)**: \(.lesson | gsub("\n"; " ")) (\(.evidence | join("; ")))"' "$other_pending"
+  fi
   printf '\nOpened by the weekly learning review, agent-learning-weekly.\n'
 } >"$run/pr-body.md"
 
@@ -239,8 +258,14 @@ else
   verdict="waiting for you${outside:+ (touches $(tr '\n' ' ' <<<"$outside"))}"
 fi
 
-# The PR now carries the decided candidates; drop them from the inbox.
+# The PR now carries the decided candidates and the notes; drop them from the
+# queues.
 for id in "${decided[@]}"; do mv "$inbox/$id.yml" "$state/processed/"; done
+if [[ -s $other_pending ]]; then
+  cat "$other_pending" >>"$other_listed"
+  tail -n 200 "$other_listed" >"$run/other-listed" && mv "$run/other-listed" "$other_listed"
+  : >"$other_pending"
+fi
 cleanup_wt
 trap - EXIT
 notify "Learning review: $summary" "$title. $verdict. $url"

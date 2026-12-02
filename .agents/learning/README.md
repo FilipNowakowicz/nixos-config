@@ -47,7 +47,28 @@ If a fact would help a teammate's agent as much as your own, it is a candidate.
     reviewer's triage: grouping, expiry, and whether the evidence already
     landed.
   - `validate-candidates.sh` and `index-candidates.sh` back the others.
-  - `digest.py` and `weekly.sh` run the weekly loop.
+  - `digest.py` and `weekly.sh` run the weekly loop. The flake check
+    `agent-scripts` runs `tests/home/agent-learning-digest.py` against fake
+    session stores: which sessions are read, how they are grouped, and the
+    size caps.
+
+## Scope: this repo, every repo, or another repo
+
+This repo also holds the agent setup for every project, so the miner sorts
+each lesson by where it applies:
+
+- **This repo** (`scope: repo`, or no scope): promoted here as below.
+- **Every repo** (`scope: global`): promoted into the global instruction file
+  both agents read everywhere,
+  [`home/files/agents/global-development.md`](../../home/files/agents/global-development.md),
+  or a personal skill under `home/files/agents/skills/`. Those paths are not
+  on the agent surface, so such a PR waits for the user.
+- **One other repo only**: not a candidate. The miner (or the reviewer, on
+  rejecting a candidate for this reason) writes a note to
+  `~/.local/state/agent-learning/other-repos.jsonl`, and the next weekly PR
+  lists the notes under "For other repos" for the user to carry over. Listed
+  notes move to `other-repos-listed.jsonl`, which the miner reads so it does
+  not repeat them.
 
 ## Schema v2
 
@@ -55,18 +76,26 @@ v2 adds the `tooling-wish` type: a skill, hook, check, script or subagent that
 would have made the work cheaper. `cost` (optional, any type) records what its
 absence cost, such as "4 failed calls in 3 sessions", so the reviewer can rank
 wishes. Routes gain `promote-subagent`, and forms gain `subagent`. v1 files
-still validate.
+still validate. The optional `scope` field (`repo` or `global`) says where the
+lesson applies.
 
 ## Capture
 
 Two sources feed the inbox:
 
 - **The weekly miner.** `digest.py` condenses the week's Claude and Codex
-  sessions in `~/nix` and its worktrees: user prompts and corrections, failed
+  sessions in every project (each directory under `~/.claude/projects`, and
+  every Codex session), not only `~/nix`: user prompts and corrections, failed
   tool calls, commands repeated three or more times, hook blocks, and session
-  size. The miner (Codex by default, Claude Sonnet as fallback, no tools) turns
-  that into at most 8 candidates, deduplicated against the inbox and archive.
-  It sees patterns across sessions that no single session can.
+  size. Sessions under `/tmp` (scratch and test runs, the `-tmp-*` project
+  directories) and in hidden directories of `~` are skipped. Each session is
+  filed under its git checkout, linked worktrees under their repo, and the
+  digest is grouped by project with this repo first. To keep it bounded, this
+  repo may fill 90k characters, any other project 30k, and the whole digest
+  160k (about 40k tokens), most friction first. The miner (Codex by default,
+  Claude Sonnet as fallback, no tools) turns that into at most 8 candidates,
+  deduplicated against the inbox and archive. It sees patterns across sessions
+  that no single session can.
 - **An agent in the moment**, through the `capture-learning-candidate` skill,
   when it holds evidence the transcript would not show well. This is optional;
   there is no Stop hook prompting for it any more. That hook used to fire in

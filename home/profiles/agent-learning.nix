@@ -1,7 +1,8 @@
 # The weekly learning loop (#650): once a week a miner model reads the past
-# week's Claude Code and Codex sessions in ~/nix and files learning candidates;
-# a separate reviewer model (fresh context, its own worktree of origin/main)
-# verifies them against the source and implements or rejects them in one PR.
+# week's Claude Code and Codex sessions in every project (not only ~/nix) and
+# files learning candidates; a separate reviewer model (fresh context, its own
+# worktree of origin/main) verifies them against the source and implements or
+# rejects them in one PR.
 # The PR auto-merges through merge-gate when it only touches the agent surface.
 # See .agents/learning/README.md.
 #

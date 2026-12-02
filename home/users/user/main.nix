@@ -30,7 +30,10 @@
       ];
       publicFeeds.holidays = "https://calendar.google.com/calendar/ical/pl.polish%23holiday%40group.v.calendar.google.com/public/basic.ics";
     };
-    ntfy.sopsFile = ./secrets/ntfy.yaml;
+    ntfy = {
+      sopsFile = ./secrets/ntfy.yaml;
+      investigate.enable = true;
+    };
   };
 
   workflowPacks = {

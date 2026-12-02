@@ -22,6 +22,8 @@ proposed_upgrade: terse-action-for-reviewer
 
 # Optional: fill only when they add routing signal. Omit the rest.
 # agent: claude|codex|miner
+# scope: repo|global (global: applies in every repo; promoted into
+#   home/files/agents/global-development.md or a personal skill)
 # type: behavior-upgrade|repo-fix|workflow-gotcha|policy-gap|tooling-wish
 # cost: what the missing check/skill/hook cost, e.g. "3 CI reruns, ~40 turns"
 # dedupe_key: area:short-normalized-problem

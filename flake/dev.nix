@@ -250,6 +250,12 @@ in
       phone-mount = import ../tests/home/phone-mount.nix {
         inherit nixpkgs system;
       };
+      fleet-investigate = import ../tests/home/fleet-investigate.nix {
+        inherit nixpkgs system;
+      };
+      agent-scripts = import ../tests/home/agent-scripts.nix {
+        inherit nixpkgs system;
+      };
       quiet-shell-status = import ../tests/packages/quiet-shell-status.nix {
         inherit nixpkgs system;
       };
