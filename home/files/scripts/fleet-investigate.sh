@@ -1,4 +1,5 @@
-# shellcheck shell=bash
+# shellcheck shell=bash disable=SC2154
+# (SC2154: repo, hosts and source_hosts are set by the Nix wrapper.)
 # The Investigate button on fleet alerts: offered on the desktop notification,
 # and only a click on it opens a terminal running `claude` in the repo, asked
 # to diagnose the alert with the host's runbook. Nothing starts on its own.
