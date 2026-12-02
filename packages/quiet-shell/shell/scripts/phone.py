@@ -73,7 +73,8 @@ def device(id_):
     notes = []
     for nid in ids:
         n = properties(f"{path}/notifications/{nid}", f"{DEVICE}.notifications.notification")
-        if not n:
+        # Silent ones (ongoing, no alert on the phone) are not worth a line here.
+        if not n or n.get("silent"):
             continue
         notes.append({
             "id": nid,
