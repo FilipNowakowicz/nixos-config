@@ -109,10 +109,13 @@ Singleton {
     // A focused field can disappear, which would leave the keyboard with nowhere to go.
     signal refocus
     onPanelChanged: refocus()
+    // Its field keeps the keyboard when hidden, so the next surface would hear nothing.
+    onSpotlightChanged: if (!spotlight) refocus()
     onDetailChanged: { detailCursor = ""; refocus(); }
 
     property bool clipboard: false       // Spotlight is showing clipboard history
     property var spotlightResults: []    // "Group: Title" of each row, for tests
+    property var noticeScroll: null      // Where the notification panel's cards are scrolled to, for tests
     property string spotlightQuery: ""   // what is typed, for tests
 
     // One path for these, so nothing can reach them without being asked.

@@ -133,6 +133,7 @@ PanelWindow {
             visible: (Ui.panel === "notifications" || opacity > 0) && win.focused
             x: parent.width - width - 8 + (Ui.panel === "notifications" ? 0 : 20)
             y: 42
+            maxHeight: parent.height - y - 8
             opacity: Ui.panel === "notifications" ? 1 : 0
             Behavior on x { NumberAnimation { duration: Theme.motion; easing.type: Easing.OutCubic } }
             Behavior on opacity { NumberAnimation { duration: Theme.motion } }

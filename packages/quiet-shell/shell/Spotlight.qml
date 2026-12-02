@@ -183,7 +183,10 @@ Item {
         const found = apps.map(a => ({ a, s: appScore(a, q) })).filter(x => x.s >= 0)
             .sort((x, y) => x.s - y.s || used("app:" + y.a.id) - used("app:" + x.a.id))
             .slice(0, 4)
-            .map(x => ({ group: "Applications", title: x.a.name, note: "Open", kind: "app", value: x.a, icon: x.a.icon, key: "app:" + x.a.id, match: x.s }));
+            .map(x => {
+                const minimised = Dockable.minimisedWindow(x.a);
+                return { group: "Applications", title: x.a.name, note: minimised ? "Restore" : "Open", kind: "app", value: x.a, minimised, icon: x.a.icon, key: "app:" + x.a.id, match: x.s };
+            });
         // An app's own actions, like a private window. The last word typed has to be
         // part of the action, so "firefox" alone lists the app and not all its actions.
         const last = q.split(/\s+/).pop();
@@ -219,6 +222,8 @@ Item {
             return { label: "Show in folder", run: () => Quickshell.execDetached(["xdg-open", item.value.slice(0, item.value.lastIndexOf("/")) || "/"]) };
         if (item.kind === "window")
             return { label: "Close window", run: () => item.value.close() };
+        if (item.kind === "app" && item.minimised)
+            return { label: "Open", run: () => item.value.execute() };
         if (item.kind === "command" && item.value)
             return { label: "Run in terminal", run: () => Quickshell.execDetached(["kitty", "--hold", "sh", "-c", item.value]) };
         return null;
@@ -331,7 +336,10 @@ Item {
     function launch(item) {
         if (!item) return;
         learn(item);
-        if (item.kind === "app") item.value.execute();
+        // Starting an app that is already running may do nothing, so one that is
+        // minimised comes back instead. Ctrl+Enter still starts it.
+        if (item.kind === "app" && item.minimised) Dockable.revealAfterClose(item.minimised);
+        else if (item.kind === "app") item.value.execute();
         if (item.kind === "window") Dockable.revealWayland(item.value);
         if (item.kind === "command" && item.value) Quickshell.execDetached(["sh", "-c", item.value]);
         if (item.kind === "copy") Quickshell.execDetached(["wl-copy", item.value]);

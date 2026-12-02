@@ -121,6 +121,8 @@ in
         # Its icon for the fake tray item, and with Neovim the notes window.
         pkgs.kitty
         pkgs.neovim
+        pkgs.libnotify
+        pkgs.wlrctl
         quietShell
         fakeMullvad
       ];
@@ -221,6 +223,77 @@ in
               print(machine.execute("tail -n 40 /tmp/shell.log")[1])
               raise
 
+      with subtest("the notification panel stays on screen and scrolls"):
+          session("quiet-shell-ipc agents")
+          wait_for(lambda s: s["panel"] == "agents", "agents-panel-empty")
+          session("quiet-shell-ipc close")
+          for i in range(12):
+              session(f"notify-send -a Sender{i} \"Notice {i}\" \"More than the panel can hold\"")
+          retry(lambda _: state()["notices"] >= 12, timeout=timedelta(seconds=20))
+          session("quiet-shell-ipc notifications")
+          wait_for(lambda s: s["panel"] == "notifications" and s["noticeScroll"], "notifications-top")
+          screen = json.loads(session("hyprctl -j monitors"))[0]
+          scroll = state()["noticeScroll"]
+          assert scroll["content"] > scroll["height"] and scroll["offset"] == 0, scroll
+          assert scroll["bottom"] <= screen["height"] / screen["scale"], (scroll, screen)
+          # The wheel, over the cards at the right edge.
+          session("wlrctl pointer move -10000 -10000")
+          session(f"wlrctl pointer move {int(screen['width'] / screen['scale']) - 180} {scroll['bottom'] - 60}")
+          def wheel(_):
+              session("wlrctl pointer scroll 10 0")
+              return state()["noticeScroll"]["offset"] > 0
+          retry(wheel, timeout=timedelta(seconds=20))
+          machine.sleep(timedelta(seconds=2))
+          machine.screenshot("notifications-scrolled")
+          # A newcomer must not throw the reader back to the top.
+          session("notify-send -a Latecomer \"One more\" \"While scrolled\"")
+          retry(lambda _: state()["notices"] >= 13, timeout=timedelta(seconds=10))
+          machine.sleep(timedelta(seconds=2))
+          assert state()["noticeScroll"]["offset"] > 0, state()["noticeScroll"]
+          session("quiet-shell-ipc close")
+          # Opening again starts at the newest, and clearing leaves the rest of the test quiet.
+          session("quiet-shell-ipc notifications")
+          retry(lambda _: (state()["noticeScroll"] or {}).get("offset") == 0, timeout=timedelta(seconds=20))
+          # Dvorak: c sits on the QWERTY i key.
+          machine.send_key("i")
+          retry(lambda _: state()["notices"] == 0, timeout=timedelta(seconds=10))
+          session("quiet-shell-ipc close")
+
+      with subtest("Spotlight brings back a minimised app"):
+          def feet():
+              return [c for c in json.loads(session("hyprctl -j clients")) if c["class"] == "foot"]
+
+          def pick_foot(note):
+              session("quiet-shell-ipc spotlight")
+              wait_for(lambda s: s["spotlight"], note)
+              machine.send_chars("foot")
+              # The second time round, what was chosen before leads as the Top Hit.
+              retry(lambda _: state()["results"][:1] in (["Applications: Foot"], ["Top Hit: Foot"]), timeout=timedelta(seconds=10))
+              machine.sleep(timedelta(seconds=2))
+              machine.screenshot(f"{note}-typed")
+              machine.send_key("ret")
+              retry(lambda _: not state()["spotlight"], timeout=timedelta(seconds=10))
+
+          # Type literally: switch the Dvorak layout to plain US while typing.
+          session("hyprctl eval \"hl.config({ input = { kb_variant = [[]] } })\"")
+          session("setsid foot sleep infinity >/dev/null 2>&1 &")
+          retry(lambda _: len(feet()) == 1, timeout=timedelta(seconds=30))
+          address = feet()[0]["address"]
+          session(f"hyprctl dispatch \"hl.dsp.window.move({{workspace=[[special:minimized]],window=[[address:{address}]],follow=false}})\"")
+          retry(lambda _: feet()[0]["workspace"]["name"] == "special:minimized", timeout=timedelta(seconds=10))
+          pick_foot("spotlight-restore")
+          retry(lambda _: feet()[0]["workspace"]["name"] != "special:minimized", timeout=timedelta(seconds=10))
+          machine.sleep(timedelta(seconds=2))
+          assert len(feet()) == 1, feet()
+          # With a window already in view, choosing the app starts another.
+          pick_foot("spotlight-open")
+          retry(lambda _: len(feet()) == 2, timeout=timedelta(seconds=30))
+          machine.succeed("pkill -u user -x foot")
+          retry(lambda _: not feet(), timeout=timedelta(seconds=10))
+          session("hyprctl eval \"hl.config({ input = { kb_variant = [[dvorak]] } })\"")
+
+      # Straight after Spotlight, so the picker's number key also proves the hidden
+      # search field handed the keyboard back.
       with subtest("a real key press reaches the shell through Hyprland"):
           # The config's layout is Dvorak, where S sits on the QWERTY semicolon key.
           machine.send_key("meta_l-shift-semicolon")

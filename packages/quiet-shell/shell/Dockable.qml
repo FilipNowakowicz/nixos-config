@@ -113,6 +113,15 @@ Singleton {
         if (t) revealAfterClose(t);
         else toplevel.activate();
     }
+    // The window to bring back when an application is asked for and all of its
+    // windows are minimised: the last focused one. Otherwise null.
+    function minimisedWindow(application) {
+        const own = recentWindows.filter(t => {
+            const e = t.wayland ? entry(t.wayland.appId) : null;
+            return !!e && e.id === application.id;
+        });
+        return own.length && own.every(isHidden) ? own[0] : null;
+    }
     function launch(app) {
         const e = entry(app.id);
         if (e) e.execute();
