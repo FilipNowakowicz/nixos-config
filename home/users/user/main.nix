@@ -53,6 +53,10 @@
     })
 
     galaxy-buds-client
+
+    # pdftotext, pdfinfo and pdftoppm: agents reach for these to read PDFs
+    # in any repository.
+    poppler-utils
   ];
 
   services.easyeffects = {
