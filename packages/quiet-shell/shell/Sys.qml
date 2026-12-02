@@ -476,22 +476,6 @@ Singleton {
         Quickshell.execDetached(["sh", touchpadScript, String(want)]);
     }
     readonly property string touchpadScript: Qt.resolvedUrl("scripts/touchpad.sh").toString().replace("file://", "")
-    // Closing the lid while kept awake sometimes leaves the touchpad dead on opening,
-    // until it is turned off and on again, which makes the kernel power it up again.
-    // So do that each time the lid opens, unless it was turned off on purpose.
-    Process {
-        id: lidWatch
-        running: true
-        command: ["gdbus", "monitor", "--system", "--dest", "org.freedesktop.login1", "--object-path", "/org/freedesktop/login1"]
-        stdout: SplitParser {
-            onRead: line => {
-                if (line.includes("'LidClosed': <false>") && root.touchpadOn)
-                    Quickshell.execDetached(["sh", "-c", "sh \"$0\" false; sleep 0.5; sh \"$0\" true", root.touchpadScript]);
-            }
-        }
-        onExited: lidRetry.restart()
-    }
-    Timer { id: lidRetry; interval: 30000; onTriggered: lidWatch.running = true }
     property var agenda: []
     // Called when the centre opens. This only reads the local copy, so it costs nothing.
     function refreshAgenda() { agendaRead.running = true; }

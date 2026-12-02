@@ -1,0 +1,62 @@
+# Revive the touchpad after the lid opens.
+#
+# The Yoga 9's EC switches the I2C touchpad off when the lid closes and on
+# again when it opens (it reports each change as an unknown atkbd scancode:
+# 0xf3 off, 0xf6 on). After a long close without suspend (Keep awake), that
+# first "on" sometimes does not take: the touchpad raises no interrupts at all,
+# and neither Hyprland's device toggle nor rebinding i2c_hid_acpi can reach it.
+# Another off/on cycle of the EC switch, which is what the touchpad key does,
+# brings it back. So run that cycle on every lid open.
+#
+# ideapad_laptop only exposes the EC switch with touchpad_ctrl_via_ec, which is
+# opt-in because it misbehaves on some Ideapads; it works on this one.
+{ lib, pkgs, ... }:
+let
+  attr = "/sys/bus/platform/devices/VPC2004:00/touchpad";
+  revive = pkgs.writeShellApplication {
+    name = "touchpad-lid-revive";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.glib
+    ];
+    text = ''
+      gdbus monitor --system --dest org.freedesktop.login1 --object-path /org/freedesktop/login1 |
+        while read -r line; do
+          case $line in
+            *"'LidClosed': <false>"*)
+              # Let the EC's own "on" land first, then cycle it.
+              sleep 2
+              if [ -w ${attr} ]; then
+                echo 0 >${attr}
+                sleep 1
+                echo 1 >${attr}
+                echo "lid opened: cycled the touchpad"
+              else
+                echo "lid opened: ${attr} missing, is touchpad_ctrl_via_ec set?" >&2
+              fi
+              ;;
+          esac
+        done
+    '';
+  };
+in
+{
+  boot.kernelParams = [ "ideapad_laptop.touchpad_ctrl_via_ec=1" ];
+
+  systemd.services.touchpad-lid-revive = {
+    description = "Cycle the touchpad's EC switch when the lid opens";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "systemd-logind.service" ];
+    serviceConfig = {
+      ExecStart = lib.getExe revive;
+      Restart = "always";
+      RestartSec = 5;
+    };
+  };
+
+  # Writes one sysfs attribute and listens on the system bus; nothing else.
+  services.hardened.touchpad-lid-revive = {
+    relaxBase = [ "ProtectKernelTunables" ];
+    extraConfig.RestrictAddressFamilies = [ "AF_UNIX" ];
+  };
+}
