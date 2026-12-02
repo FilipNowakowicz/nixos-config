@@ -1,14 +1,27 @@
-"""Digest recent Claude Code and Codex sessions in one repo for the miner.
+"""Digest recent Claude Code and Codex sessions across projects for the miner.
 
 usage: python3 -I digest.py --repo PATH [--worktrees DIR] [--since EPOCH]
-                           [--max-chars N] > digest.md
+                           [--max-chars N] [--repo-max-chars N]
+                           [--project-max-chars N] [--only-repo] > digest.md
+
+Sessions from every project the agents worked in are read: each project
+directory under ~/.claude/projects and every Codex session, except those
+started under /tmp (scratch and test sessions) or in a hidden directory of
+the home folder. Each session is filed under its project: the git checkout
+its working directory is in, with linked worktrees
+(~/.local/share/worktrees/<repo>/<name>) counted as their repo. --repo is
+this repo; its sessions and those in --worktrees are labelled with its name.
+--only-repo keeps only those, as the digest did before it read other projects.
 
 Per session it keeps only what a lesson can come from: what the user asked or
 corrected, tool calls that failed, commands repeated three or more times, hook
 blocks, and the size of the session (calls, output tokens). Assistant prose and
-successful tool output are left out, which keeps a week's digest near 40k
-tokens. Sessions with the most friction come first; the rest are cut at
---max-chars.
+successful tool output are left out. Sessions with the most friction come
+first. This repo may fill --repo-max-chars and any other project
+--project-max-chars, so one busy repo cannot crowd out the rest; the whole
+digest stops at --max-chars (near 40k tokens). The
+output is grouped by project, so the miner can tell a lesson for this repo
+from one for every repo or for another repo alone.
 
 Only the standard library is used, so the script runs with `python3 -I`.
 """
@@ -69,6 +82,7 @@ class Session:
     def __init__(self, agent, path):
         self.agent, self.path = agent, path
         self.cwd = ""
+        self.project = ""
         self.title = ""
         self.prompts, self.failures, self.hooks = [], [], []
         self.commands = collections.Counter()
@@ -147,14 +161,14 @@ def claude_session(path):
     return s
 
 
-def codex_session(path, roots):
+def codex_session(path, wanted):
     s = Session("codex", path)
     last = "?"
     for rec in read_jsonl(path):
         kind, p = rec.get("type"), rec.get("payload") or {}
         if kind == "session_meta":
             s.cwd = p.get("cwd", "")
-            if not any(s.cwd == r or s.cwd.startswith(r + "/") for r in roots):
+            if not wanted(s.cwd):
                 return None
         elif kind == "event_msg" and p.get("type") == "token_count":
             usage = ((p.get("info") or {}).get("total_token_usage") or {})
@@ -181,19 +195,84 @@ def codex_session(path, roots):
     return s if s.cwd else None
 
 
+def under(path, root):
+    return path == root or path.startswith(root + "/")
+
+
+class Projects:
+    """Names the project a working directory belongs to, or None to skip it."""
+
+    def __init__(self, home, repo, worktrees, only_repo):
+        self.home = home.rstrip("/")
+        self.repo = repo.rstrip("/")
+        self.worktrees = worktrees.rstrip("/")
+        self.only_repo = only_repo
+        self.repo_name = Path(self.repo).name
+        self.worktree_root = f"{self.home}/.local/share/worktrees"
+        self.cache = {}
+
+    def __call__(self, cwd):
+        cwd = (cwd or "").rstrip("/")
+        if cwd not in self.cache:
+            self.cache[cwd] = self.name(cwd)
+        return self.cache[cwd]
+
+    def name(self, cwd):
+        if not cwd:
+            return None
+        if under(cwd, self.repo) or (self.worktrees and under(cwd, self.worktrees)):
+            return self.repo_name
+        if self.only_repo:
+            return None
+        if under(cwd, self.worktree_root) and cwd != self.worktree_root:
+            return cwd[len(self.worktree_root) + 1 :].split("/")[0]
+        if not under(cwd, self.home):
+            return None if under(cwd, "/tmp") else cwd
+        if cwd == self.home:
+            return "~"
+        rel = cwd[len(self.home) + 1 :].split("/")
+        if rel[0].startswith("."):
+            return None
+        # The git checkout it is in, when the directory still exists.
+        for depth in range(len(rel), 0, -1):
+            if os.path.exists(os.path.join(self.home, *rel[:depth], ".git")):
+                return "/".join(rel[:depth])
+        # Gone: a directory of repos (~/academic) names the repo inside it.
+        if len(rel) > 1 and not os.path.exists(os.path.join(self.home, rel[0], ".git")):
+            return "/".join(rel[:2])
+        return rel[0]
+
+
+def select(sessions, cap, total_max):
+    """Most friction first, at most cap(project) characters per project."""
+    used, kept, left_out = collections.Counter(), [], collections.Counter()
+    total = 0
+    for s in sorted(sessions, key=Session.friction, reverse=True):
+        n = len(s.render()) + 1
+        if used[s.project] + n > cap(s.project) or total + n > total_max:
+            left_out[s.project] += 1
+            continue
+        used[s.project] += n
+        total += n
+        kept.append(s)
+    return kept, left_out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--repo", required=True)
     ap.add_argument("--worktrees", default="")
     ap.add_argument("--since", type=float, default=time.time() - 7 * 86400)
     ap.add_argument("--max-chars", type=int, default=160_000)
+    ap.add_argument("--repo-max-chars", type=int, default=90_000)
+    ap.add_argument("--project-max-chars", type=int, default=30_000)
+    ap.add_argument("--only-repo", action="store_true")
+    ap.add_argument("--home", default=os.path.expanduser("~"))
     ap.add_argument("--claude-projects", default=os.path.expanduser("~/.claude/projects"))
     ap.add_argument("--codex-sessions", default=os.path.expanduser("~/.codex/sessions"))
     args = ap.parse_args()
 
-    roots = [args.repo.rstrip("/")] + ([args.worktrees.rstrip("/")] if args.worktrees else [])
-    # Claude names a project directory after its path with / and . replaced by -.
-    prefixes = [re.sub(r"[/.]", "-", r) for r in roots]
+    project_of = Projects(args.home, args.repo, args.worktrees, args.only_repo)
 
     def recent(path):
         try:
@@ -204,34 +283,42 @@ def main():
     sessions = []
     projects = Path(args.claude_projects)
     if projects.is_dir():
-        for d in projects.iterdir():
-            if d.is_dir() and any(d.name == p or d.name.startswith(p + "-") for p in prefixes):
+        for d in sorted(projects.iterdir()):
+            # Claude names a project directory after its path with / and .
+            # replaced by -; scratch sessions under /tmp are not work.
+            if d.is_dir() and not d.name.startswith("-tmp-"):
                 sessions += [claude_session(f) for f in d.glob("*.jsonl") if recent(f)]
     codex = Path(args.codex_sessions)
     if codex.is_dir():
-        for f in codex.rglob("*.jsonl"):
+        for f in sorted(codex.rglob("*.jsonl")):
             if recent(f):
-                s = codex_session(f, roots)
+                s = codex_session(f, lambda cwd: project_of(cwd) is not None)
                 if s:
                     sessions.append(s)
 
-    sessions = [s for s in sessions if s.prompts or s.failures]
-    sessions.sort(key=Session.friction, reverse=True)
-    head = (
+    for s in sessions:
+        s.project = project_of(s.cwd)
+    sessions = [s for s in sessions if s.project and (s.prompts or s.failures)]
+    kept, left_out = select(
+        sessions,
+        lambda p: args.repo_max_chars if p == project_of.repo_name else args.project_max_chars,
+        args.max_chars,
+    )
+
+    counts = collections.Counter(s.project for s in sessions)
+    # This repo first, then the rest by how many sessions they had.
+    order = sorted(counts, key=lambda p: (p != project_of.repo_name, -counts[p], p))
+    out = [
         f"# Agent session digest since {time.strftime('%Y-%m-%d', time.localtime(args.since))}\n"
         f"{len(sessions)} sessions ({sum(s.agent == 'claude' for s in sessions)} Claude, "
-        f"{sum(s.agent == 'codex' for s in sessions)} Codex), most friction first.\n"
-    )
-    out, used, cut = [head], len(head), 0
-    for s in sessions:
-        block = s.render() + "\n"
-        if used + len(block) > args.max_chars:
-            cut += 1
-            continue
-        out.append(block)
-        used += len(block)
-    if cut:
-        out.append(f"({cut} lower-friction sessions left out for length.)\n")
+        f"{sum(s.agent == 'codex' for s in sessions)} Codex) in {len(counts)} projects; "
+        f"this repo is {project_of.repo_name}. Most friction first within each project.\n"
+    ]
+    for project in order:
+        mine = [s for s in kept if s.project == project]
+        note = f", {left_out[project]} lower-friction left out for length" if left_out[project] else ""
+        out.append(f"# Project {project} ({counts[project]} sessions{note})\n")
+        out += [s.render() + "\n" for s in mine]
     sys.stdout.write("\n".join(out))
 
 

@@ -6,6 +6,9 @@
 # under packages/quiet-shell/shell/assets/icons), so notifications read as coming
 # from their source, and the quiet shell groups them per source. The second tag
 # is an emoji shortcode, which the Android app shows in front of the title.
+# `host` is the host an alert from that source is about, unless its title
+# names another ("... on <host>"); the Investigate button opens that host's
+# runbook. Sources without one never offer the button.
 {
   hostRegistry ? import ./hosts.nix,
 }:
@@ -32,42 +35,51 @@ rec {
       appName = "Homeserver";
       glyph = "server";
       emoji = "cloud";
+      host = "homeserver-gcp";
     };
     builder = {
       appName = "Remote builder";
       glyph = "hammer";
       emoji = "hammer_and_wrench";
+      host = "gcp-builder";
     };
     backups = {
       appName = "Backups";
       glyph = "hard-drive";
       emoji = "floppy_disk";
+      host = "main";
     };
     phone-backup = {
       appName = "Phone backup";
       glyph = "smartphone";
       emoji = "iphone";
+      host = "main";
     };
     on-worker = {
       appName = "On-worker";
       glyph = "terminal";
       emoji = "gear";
+      # Jobs run code from other repos; their failures are not the fleet's.
+      host = null;
     };
     agents = {
       appName = "Agents";
       glyph = "notebook-pen";
       emoji = "brain";
+      host = "main";
     };
     deploys = {
       appName = "Deploys";
       glyph = "rocket";
       emoji = "rocket";
+      host = "homeserver-gcp";
     };
     # Failures of main's own system units that aren't backups.
     system = {
       appName = "System";
       glyph = "monitor";
       emoji = "computer";
+      host = "main";
     };
   };
 

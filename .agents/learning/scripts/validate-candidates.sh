@@ -19,6 +19,7 @@ id: a
 date: 2026-01-01
 expires: 2026-12-31
 status: open
+scope: global
 type: tooling-wish
 route: promote-subagent
 best_form: subagent
@@ -37,6 +38,12 @@ YAML
     exit 1
   fi
   rm "$tmp/archive/a.yml"
+  sed -i 's/^scope: .*/scope: trading/' "$tmp/inbox/a.yml"
+  if LEARNING_ARCHIVE="$tmp/archive" bash "$0" "$tmp/inbox" 2>/dev/null; then
+    echo "self-test: invalid scope accepted" >&2
+    exit 1
+  fi
+  sed -i 's/^scope: .*/scope: repo/' "$tmp/inbox/a.yml"
   sed -i 's/^route: .*/route: promote-everything/' "$tmp/inbox/a.yml"
   if LEARNING_ARCHIVE="$tmp/archive" bash "$0" "$tmp/inbox" 2>/dev/null; then
     echo "self-test: invalid route accepted" >&2
@@ -51,7 +58,7 @@ archive_dir=$(learning_archive)
 rc=0
 
 # Minimal set a reviewer needs to triage and reopen the source. Everything
-# else (agent, type, cost, dedupe_key, triggers, targets, risk) is optional and
+# else (agent, scope, type, cost, dedupe_key, triggers, targets, risk) is optional and
 # only improves routing when present; keep capture cheap.
 required_fields=(
   schema
@@ -73,6 +80,9 @@ allowed_type='^(behavior-upgrade|repo-fix|workflow-gotcha|policy-gap|tooling-wis
 allowed_route='^(implement-fix|promote-memory|promote-skill|promote-hook|promote-subagent|promote-doc|reject)$'
 allowed_best_form='^(invariant|test|ci-gate|hook|skill|subagent|doc|none)$'
 allowed_status='^(open|promoted|rejected|superseded|expired)$'
+# repo: this repo. global: every repo, promoted into the global instruction
+# file or a personal skill (home/files/agents/).
+allowed_scope='^(repo|global)$'
 
 [ -d "$candidate_dir" ] || exit 0
 
@@ -116,6 +126,10 @@ while IFS= read -r path; do
   if grep -Eq '^type:[[:space:]]*.+' "$path"; then
     value type "$path" | grep -Eq "$allowed_type" ||
       { printf '%s: invalid type\n' "$path" >&2 && rc=1; }
+  fi
+  if grep -Eq '^scope:[[:space:]]*.+' "$path"; then
+    value scope "$path" | grep -Eq "$allowed_scope" ||
+      { printf '%s: invalid scope\n' "$path" >&2 && rc=1; }
   fi
   value route "$path" | grep -Eq "$allowed_route" ||
     { printf '%s: invalid route\n' "$path" >&2 && rc=1; }

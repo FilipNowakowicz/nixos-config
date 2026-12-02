@@ -34,6 +34,25 @@ and `.agents/learning/README.md` first.
    changed. Fix what fails. If you cannot
    make it pass, revert that change and mark the candidate `deferred`.
 
+## Where a lesson lands
+
+A candidate's `scope` says where it applies (none means this repo). Check it:
+the miner can misjudge.
+
+- `repo`: this repo, as above.
+- `global`: every repo the user works in. Promote it into the global
+  instruction file both agents read everywhere,
+  `home/files/agents/global-development.md`, or a personal skill under
+  `home/files/agents/skills/<name>/SKILL.md` (every directory there is linked
+  into both agents' skill folders by `home/profiles/agent-skills.nix`). Prefer
+  a skill to prose here too. Never put a cross-repo lesson in this repo's
+  `CLAUDE.md` or `.agents/skills/`, and never put a lesson about this repo in
+  the global file. The global file counts toward the 6-line budget.
+- A candidate that turns out to apply to one other repo only: reject it here
+  and add it to `other_repos` (repo, one-sentence lesson, evidence). The
+  wrapper lists those in the PR body under "For other repos" for the user to
+  carry over; you cannot change other repos.
+
 ## Both agents
 
 Claude Code and Codex both work in this repo. Keep them in sync:
@@ -52,9 +71,10 @@ Claude Code and Codex both work in this repo. Keep them in sync:
 - Changes outside the agent surface (`.agents/`, `.claude/`, `.codex/`,
   `CLAUDE.md` files, `docs/`, `tests/`) are allowed when they are the right
   fix, but the PR then waits for the user. Prefer the agent surface when
-  equally good.
+  equally good. `global` promotions are outside it on purpose: they reach
+  every repo, so the user reads them first.
 - Do not edit the inbox; the wrapper archives what you decided.
 
 Return JSON matching the schema: one decision per picked candidate (its `id`),
-a PR title in the repo's style (a plain sentence saying what changes), and a
-short PR summary in plain language for the user.
+a PR title in the repo's style (a plain sentence saying what changes), a short
+PR summary in plain language for the user, and any `other_repos` notes.

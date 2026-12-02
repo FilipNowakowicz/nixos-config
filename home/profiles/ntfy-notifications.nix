@@ -11,6 +11,11 @@
 # Each message carries a `source-*` tag (lib/ntfy.nix). It picks the app name
 # and glyph, so a notification reads as coming from its source and the quiet
 # shell groups it with that source. ntfy priority maps to urgency.
+#
+# With fleet.ntfy.investigate.enable, firing alerts and failures carry an
+# Investigate button: a click opens kitty running `claude` in the repo, asked
+# to diagnose the alert with the host's runbook (home/files/scripts/
+# fleet-investigate.sh). Only a click starts it.
 {
   config,
   hostRegistry,
@@ -21,7 +26,13 @@
 let
   ntfy = import ../../lib/ntfy.nix { inherit hostRegistry; };
   inherit (config.sops) secrets;
+  cfg = config.fleet.ntfy;
   stateDir = "${config.xdg.stateHome}/ntfy-notifications";
+
+  investigate = import ../files/scripts/fleet-investigate.nix {
+    inherit hostRegistry lib pkgs;
+    inherit (cfg.investigate) repo;
+  };
 
   # Runs once per message with ntfy's NTFY_* environment, plus the
   # subscription's NOTIFY_DEFAULT_SOURCE and NOTIFY_STATE_FILE.
@@ -53,10 +64,32 @@ let
       *) urgency=normal ;;
       esac
 
-      notify-send --app-name="$app" --urgency="$urgency" \
-        --hint=string:x-quiet-shell-glyph:"$glyph" \
-        -- "''${NTFY_TITLE:-$app}" "''${NTFY_MESSAGE:-}" || true
-
+      show() {
+        notify-send --app-name="$app" --urgency="$urgency" \
+          --hint=string:x-quiet-shell-glyph:"$glyph" \
+          "$@" -- "''${NTFY_TITLE:-$app}" "''${NTFY_MESSAGE:-}"
+      }
+      ${
+        if cfg.investigate.enable then
+          ''
+            if host=$(${lib.getExe investigate} offer "$source" "''${NTFY_PRIORITY:-3}" "''${NTFY_TITLE:-}"); then
+              # A button needs notify-send to wait for the click, which can
+              # take days, so it waits in the background. It prints the action
+              # clicked, or nothing once the notification is dismissed.
+              (
+                if [[ $(show --action=investigate=Investigate) == investigate ]]; then
+                  ${lib.getExe investigate} open "$host" "$app" "''${NTFY_TITLE:-$app}" "''${NTFY_MESSAGE:-}"
+                fi
+              ) </dev/null >/dev/null 2>&1 &
+            else
+              show || true
+            fi
+          ''
+        else
+          ''
+            show || true
+          ''
+      }
       # Recorded after showing, so a crash repeats a message rather than losing it.
       mkdir -p "$(dirname "$NOTIFY_STATE_FILE")"
       printf '%s\n' "$NTFY_ID" >"$NOTIFY_STATE_FILE"
@@ -113,13 +146,28 @@ let
     };
 in
 {
-  options.fleet.ntfy.sopsFile = lib.mkOption {
-    type = lib.types.path;
-    description = ''
-      sops file holding the ntfy secrets: `token` (this user's access token on
-      the self-hosted server), `builder_token` (the builder's publish token,
-      which on-worker seeds) and `topic_url` (the public fallback topic URL).
-    '';
+  options.fleet.ntfy = {
+    sopsFile = lib.mkOption {
+      type = lib.types.path;
+      description = ''
+        sops file holding the ntfy secrets: `token` (this user's access token on
+        the self-hosted server), `builder_token` (the builder's publish token,
+        which on-worker seeds) and `topic_url` (the public fallback topic URL).
+      '';
+    };
+    investigate = {
+      enable = lib.mkEnableOption ''
+        an Investigate button on firing alerts and failures, which opens kitty
+        running `claude` in {option}`fleet.ntfy.investigate.repo` with the alert
+        and the host's runbook. Needs kitty and claude on the session's PATH
+      '';
+      repo = lib.mkOption {
+        type = lib.types.str;
+        default = "${config.home.homeDirectory}/nix";
+        defaultText = lib.literalExpression ''"''${config.home.homeDirectory}/nix"'';
+        description = "Checkout the investigating session starts in.";
+      };
+    };
   };
 
   config = {

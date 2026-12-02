@@ -10,15 +10,45 @@
         "additionalProperties": false,
         "required": ["id", "decision", "reason"],
         "properties": {
-          "id": { "type": "string" },
+          "id": {
+            "type": "string"
+          },
           "decision": {
             "enum": ["promoted", "rejected", "superseded", "deferred"]
           },
-          "reason": { "type": "string" }
+          "reason": {
+            "type": "string"
+          }
         }
       }
     },
-    "pr_title": { "type": "string" },
-    "pr_summary": { "type": "string" }
+    "pr_title": {
+      "type": "string"
+    },
+    "pr_summary": {
+      "type": "string"
+    },
+    "other_repos": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["repo", "lesson", "evidence"],
+        "properties": {
+          "repo": {
+            "type": "string"
+          },
+          "lesson": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
   }
 }
