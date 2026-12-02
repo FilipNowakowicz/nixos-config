@@ -214,18 +214,16 @@ Item {
 
     // What is going on, rather than every control: what is playing, the four
     // switches reached for most, notes, agents, the phone and the latest
-    // notifications. Everything else stays in the control centre (SUPER+C). It still
-    // scrolls if a tall notes card or many notifications outgrow the screen.
-    Flickable {
+    // notifications. Everything else stays in the control centre (SUPER+C). The
+    // cards stay put and only the notifications scroll, in what they leave of the
+    // screen, as they do in the notification centre.
+    Item {
         id: side
         anchors.right: parent.right
         anchors.rightMargin: 24
         y: 24
         width: 340
         height: parent.height - 48
-        contentHeight: sideColumn.implicitHeight
-        interactive: contentHeight > height
-        boundsBehavior: Flickable.StopAtBounds
         clip: true
 
         Column {
@@ -250,7 +248,7 @@ Item {
             AgentsCard { width: 340 }
             MouseCard { width: 340 }
             PhoneCard { width: 340 }
-            NotificationCentre { compact: true }
+            NotificationCentre { compact: true; maxHeight: side.height - y }
         }
     }
 }
