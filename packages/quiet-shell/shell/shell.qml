@@ -38,6 +38,10 @@ ShellRoot {
     GlobalShortcut { appid: "quiet-shell"; name: "volumeUp"; onPressed: Sys.nudgeVolume(5) }
     GlobalShortcut { appid: "quiet-shell"; name: "volumeDown"; onPressed: Sys.nudgeVolume(-5) }
     GlobalShortcut { appid: "quiet-shell"; name: "mute"; onPressed: Sys.nudgeMute() }
+    // The media keys, which the Buds' buttons send when they are connected.
+    GlobalShortcut { appid: "quiet-shell"; name: "mediaPlayPause"; onPressed: Sys.mediaCommand("play-pause") }
+    GlobalShortcut { appid: "quiet-shell"; name: "mediaNext"; onPressed: Sys.mediaCommand("next") }
+    GlobalShortcut { appid: "quiet-shell"; name: "mediaPrevious"; onPressed: Sys.mediaCommand("previous") }
     GlobalShortcut { appid: "quiet-shell"; name: "micMute"; onPressed: Sys.toggleMic() }
     GlobalShortcut { appid: "quiet-shell"; name: "touchpad"; onPressed: Sys.toggleTouchpad() }
 

@@ -77,9 +77,9 @@ assert [p["name"] for p in got] == ["Galaxy"], got
 galaxy = got[0]
 assert galaxy["battery"] == {"charge": 42, "charging": False}, galaxy
 assert galaxy["signal"] == {"strength": 3, "type": "5G"}, galaxy
-# Newest first, four shown and the rest counted; a silent one still counts.
+# Newest first, four shown and the rest counted; a silent one is left out.
 assert [n["title"] for n in galaxy["notifications"]] == ["Ana 6", "Ana 5", "Ana 4", "Ana 2"], galaxy
-assert galaxy["more"] == 1, galaxy
+assert galaxy["more"] == 0, galaxy
 assert galaxy["notifications"][0]["reply"] and not galaxy["notifications"][1]["reply"], galaxy
 # In reach, the tablet is listed after the phone; a phone out of reach stays, and
 # only its name is worth asking for.

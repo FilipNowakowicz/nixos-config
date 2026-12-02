@@ -247,6 +247,7 @@ Item {
             NotesCard { width: 340 }
             AgentsCard { width: 340 }
             MouseCard { width: 340 }
+            BudsLine { width: 340 }
             PhoneCard { width: 340 }
             NotificationCentre { compact: true; maxHeight: side.height - y }
         }
