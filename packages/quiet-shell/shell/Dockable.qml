@@ -9,9 +9,18 @@ import Quickshell.Wayland
 Singleton {
     id: root
     readonly property string hiddenWorkspace: "special:minimized"
+    // The scratch terminal (SUPER+grave) drops in on its own workspace; it has its
+    // own key, so the dock and the switcher leave it out.
+    readonly property string scratchWorkspace: "special:scratch"
+    function isScratch(t) {
+        return !!t.workspace && t.workspace.name === scratchWorkspace;
+    }
 
     // Windows the shell opens itself have no desktop entry to take these from.
-    readonly property var own: ({ "quiet-notes": { name: "Notes", glyph: "notebook-pen" } })
+    readonly property var own: ({
+        "quiet-notes": { name: "Notes", glyph: "notebook-pen" },
+        "scratch": { name: "Scratch terminal", glyph: "terminal" }
+    })
 
     function entry(id) {
         return DesktopEntries.heuristicLookup(id);
@@ -58,7 +67,7 @@ Singleton {
             const at = recent.indexOf(t.wayland);
             return at < 0 ? recent.length : at;
         };
-        return Hyprland.toplevels.values.slice().sort((a, b) => rank(a) - rank(b));
+        return Hyprland.toplevels.values.filter(t => !isScratch(t)).sort((a, b) => rank(a) - rank(b));
     }
 
     // Always ten, in the order of SUPER+1 to SUPER+0, so a dot's place means something.
@@ -148,7 +157,7 @@ Singleton {
         const out = [];
         for (const t of Hyprland.toplevels.values) {
             const id = t.wayland ? t.wayland.appId : "";
-            if (!id) continue;
+            if (!id || isScratch(t)) continue;
             let app = out.find(a => a.id === id.toLowerCase());
             if (!app) {
                 const e = entry(id);
