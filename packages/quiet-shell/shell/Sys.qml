@@ -549,9 +549,9 @@ Singleton {
                 if (result.path)
                     Notify.post("Screenshot saved", "Copied to the clipboard", false, result.path);
                 else if (result.text)
-                    Notify.post("Text copied", result.text.length > 120 ? result.text.slice(0, 120) + "…" : result.text, false);
+                    Notify.post("Text copied", result.text.length > 120 ? result.text.slice(0, 120) + "…" : result.text, false, "", [], "", true);
                 else
-                    Notify.post("No text found", "Nothing was copied.", false);
+                    Notify.post("No text found", "Nothing was copied.", false, "", [], "", true);
             }
         }
         onExited: code => { if (code !== 0) Notify.post("Screenshot failed", "Nothing was saved.", false); }

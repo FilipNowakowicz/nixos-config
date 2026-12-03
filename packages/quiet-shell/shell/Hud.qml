@@ -1,6 +1,7 @@
 import QtQuick
 
-// The volume and brightness pop-up, also used for the mic and touchpad switches.
+// The volume and brightness pop-up, also used for the mic and touchpad switches and
+// for a desktop's layout (an icon and a word).
 // It takes no input and leaves on its own.
 Item {
     id: root
@@ -24,13 +25,16 @@ Item {
         anchors.left: glyph.right
         anchors.leftMargin: 11
         anchors.verticalCenter: parent.verticalCenter
-        text: root.shown && root.shown.toggle ? root.toggles[root.shown.kind][2] + (root.shown.on ? " on" : " off") : ""
+        text: !root.shown || !root.shown.toggle ? ""
+            : root.shown.text ? root.shown.text
+            : root.toggles[root.shown.kind][2] + (root.shown.on ? " on" : " off")
     }
     Icon {
         id: glyph
         x: 14
         anchors.verticalCenter: parent.verticalCenter
         name: !root.shown ? "sun"
+            : root.shown.icon ? root.shown.icon
             : root.shown.toggle ? root.toggles[root.shown.kind][root.shown.on ? 0 : 1]
             : root.shown.kind === "brightness" ? "sun" : root.shown.muted ? "volume-x" : "volume-2"
         size: 16
