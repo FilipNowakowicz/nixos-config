@@ -1,0 +1,17 @@
+schema: learning-candidate/v1
+id: 2026-11-27-nixos-switch-main-builds-primary-checkout-only
+date: 2026-11-27
+expires: 2027-02-27
+status: promoted
+route: promote-doc
+best_form: doc
+evidence: [hosts/main/default.nix nixos-switch-main wrapper hardcodes flake=/home/user/nix, "2026-11-27 PR #569 preview: running sudo nixos-switch-main from ~/.local/share/worktrees/nix/mouse-battery-tray rebuilt main, not the branch; needed git checkout --detach origin/mouse-battery-tray in ~/nix"]
+observation: nixos-switch-main ignores cwd and always builds the primary ~/nix checkout; previewing a worktree PR branch requires detaching ~/nix onto it (shared with other agents) and switching back after
+proposed_upgrade: document in hosts/main/CLAUDE.md preview flow (detach primary onto PR head, switch, restore main + switch after merge); consider a wrapper flag for a branch/worktree path limited to ~/.local/share/worktrees/nix
+agent: claude
+type: workflow-gotcha
+dedupe_key: main-switch:wrapper-fixed-flake-path
+triggers: [sudo nixos-switch-main, preview PR branch, switch-before-merge]
+targets: [hosts/main/CLAUDE.md, hosts/main/default.nix]
+resolved: 2026-12-03
+resolution: "PR #670: nixos-switch-main takes --rev COMMIT (builds a repo commit without moving ~/nix) and refuses unknown arguments; CLAUDE.md and docs/operations.md describe it."

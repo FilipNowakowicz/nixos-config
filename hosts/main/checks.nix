@@ -581,6 +581,30 @@ let
   # code restic gives for a missing repository. Each deployed unit's first
   # ExecStartPre must be this same generated script, so a renamed no-op
   # cannot stand in for it.
+  # The passwordless switch must refuse what it does not understand before it
+  # builds anything: an ignored --help once performed a real switch.
+  switchMainRefusesBadArguments =
+    let
+      wrapper =
+        lib.findFirst (p: lib.getName p == "nixos-switch-main")
+          (throw "nixos-switch-main is not installed on main")
+          nixosConfigurations.main.config.environment.systemPackages;
+    in
+    pkgs.runCommand "nixos-switch-main-arguments" { } ''
+      export HOME=$PWD
+      refused() {
+        status=0
+        ${wrapper}/bin/nixos-switch-main "$@" 2> err || status=$?
+        [ "$status" = 2 ] || { echo "FAIL: nixos-switch-main $* exited $status, not 2" >&2; cat err >&2; exit 1; }
+      }
+      refused --help
+      refused --remote --bogus
+      refused --rev
+      refused --rev main
+      refused --rev 0123456789abcdef0123456789abcdef01234567
+      touch $out
+    '';
+
   resticWaitRepoBehaviour =
     let
       inherit (nixosConfigurations) main;
@@ -726,5 +750,6 @@ in
     main-backup-coverage = mainBackupCoverage;
     main-backup-persistence-cases = mainBackupPersistenceCases;
     restic-wait-repo-behaviour = resticWaitRepoBehaviour;
+    nixos-switch-main-arguments = switchMainRefusesBadArguments;
   };
 }
