@@ -199,6 +199,43 @@ fi
 use_claude_token
 
 # ---------------------------------------------------------------- 3. reviewers
+# The reviewer finished without its structured answer (on 2026-12-03 one ended on
+# a background task's wake-up turn with prose only, and its validated work went
+# with the worktree). Keep the work: commit whatever it changed to its branch and
+# open a draft PR with its last message, never auto-merged, and park the batch
+# for 7 days pointing at it, so the same candidates are not paid for twice.
+# Uses review_batch's locals.
+salvage() {
+  local note body
+  note="the reviewer did not return its decisions"
+  jq -r '.result // ""' "$run/reviewer-raw.json" >"$run/reviewer-result.md" 2>/dev/null || true
+  git -C "$wt" add -A
+  if ! git -C "$wt" diff --cached --quiet; then
+    git -C "$wt" commit -q --no-verify -m "Learning review batch $n (unfinished): decisions missing" \
+      -m "The reviewer's work, kept because its structured output was missing. Review before merging."
+    git -C "$wt" -c credential.helper='!gh auth git-credential' \
+      push -q "https://github.com/$(cd "$wt" && gh repo view --json nameWithOwner -q .nameWithOwner)" "$branch"
+    body=$(printf 'The learning reviewer for batch %s finished without its structured decisions, so nothing was archived. Its changes are on this branch; its last message is below. Candidates: %s\n\n---\n\n%s\n\nOpened by the learning review (agent-learning-review), refs #673.\n' \
+      "$n" "$batch_ids" "$(cat "$run/reviewer-result.md")")
+    url=$(cd "$wt" && gh pr create --draft --base main --head "$branch" \
+      --title "Learning review batch $n needs a look: decisions missing" --body "$body")
+    note="$note; its work is in $url"
+  fi
+  local id
+  for id in $batch_ids; do
+    [[ -f $inbox/$id.yml ]] || continue
+    sed -i '/^deferred_until:/d; /^deferred_reason:/d; s/^status:.*/status: deferred/' "$inbox/$id.yml"
+    printf 'deferred_until: %s\ndeferred_reason: %s\n' "$(date -d '+7 days' +%F)" "$(jq -Rn --arg v "$note" '$v')" >>"$inbox/$id.yml"
+  done
+  metric kind '"review"' batch "$n" candidates "$(wc -w <<<"$batch_ids")" decisions '{"unparsed":1}' \
+    tokens_in "$(jq '.usage | (.input_tokens + .cache_read_input_tokens + .cache_creation_input_tokens)' "$run/reviewer-raw.json" 2>/dev/null || echo null)" \
+    tokens_out "$(jq '.usage.output_tokens // null' "$run/reviewer-raw.json" 2>/dev/null || echo null)" \
+    cost_usd "$(jq '.total_cost_usd // null' "$run/reviewer-raw.json" 2>/dev/null || echo null)" \
+    seconds "$(($(date +%s) - started))" pr "$([[ -n ${url:-} ]] && printf '"%s"' "$url" || echo null)"
+  log "reviewer $n: $note"
+  notify "Learning reviewer needs a look" "Batch $n: $note" high
+}
+
 review_batch() { # $1=batch number, $2=space-separated ids
   local n=$1 batch_ids=$2 run started branch wt archive url title summary verdict outside
   local -a decided=()
@@ -230,7 +267,10 @@ review_batch() { # $1=batch number, $2=space-separated ids
     notify "Learning reviewer failed" "Batch $n. Run dir $run" high
     return 1
   }
-  claude_structured <"$run/reviewer-raw.json" >"$run/reviewer.json"
+  if ! claude_structured <"$run/reviewer-raw.json" >"$run/reviewer.json"; then
+    salvage
+    return 1
+  fi
   [[ $n -ne 1 ]] || jq -c --arg d "$(date +%F)" '.other_repos[]? | . + {date: $d}' "$run/reviewer.json" >>"$other_pending"
 
   # Archive what was decided; a deferred candidate stays in the inbox, marked,

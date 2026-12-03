@@ -159,6 +159,9 @@ same scripts by hand. Interactive Claude sign-ins expire, so the reviewer uses a
    surface (`.agents/`, `.claude/`, `.codex/`, `CLAUDE.md` files, `docs/`,
    `tests/`); `merge-gate` is then the gate. A PR that touches anything else
    waits for the user. ntfy (source "Agents") hears of each PR and of failures.
+   A reviewer that ends without its structured decisions is not thrown away:
+   its changes go to a draft PR (never auto-merged) with its last message, and
+   its batch is deferred for 7 days pointing at that PR.
 5. **Deferral.** A deferred candidate stays in the inbox with `status:
 deferred`, `deferred_until` (30 days) and `deferred_reason`, and is not
    reviewable, nor counted by the gate, before that date.
