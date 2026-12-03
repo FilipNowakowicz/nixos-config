@@ -76,6 +76,11 @@ Claude Code and Codex both work in this repo. Keep them in sync:
   every repo, so the user reads them first.
 - Do not edit the inbox; the wrapper archives what you decided.
 
-Return JSON matching the schema: one decision per picked candidate (its `id`),
+Run every command in the foreground and wait for it, validation included:
+never a background task. A background task ends your turn early, and the
+answer below is then lost along with your work (2026-12-03).
+
+End with the structured output, not a prose summary.
+Return JSON matching the schema: one decision per candidate in your batch (its `id`),
 a PR title in the repo's style (a plain sentence saying what changes), a short
 PR summary in plain language for the user, and any `other_repos` notes.
