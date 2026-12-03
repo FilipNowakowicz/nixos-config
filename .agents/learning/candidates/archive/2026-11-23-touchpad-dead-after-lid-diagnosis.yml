@@ -1,0 +1,16 @@
+schema: learning-candidate/v1
+id: 2026-11-23-touchpad-dead-after-lid-diagnosis
+date: 2026-11-23
+expires: 2027-02-23
+status: superseded
+route: implement-fix
+best_form: doc
+evidence: [packages/quiet-shell/shell/Sys.qml:465 lid-open toggle workaround, "$XDG_RUNTIME_DIR/hypr/*/hyprland.log showed 'palm detected (tool-palm)' for every event6 touch after lid-closed-awake", "/proc/interrupts MSFT0001:00 count flat at 122504 during user swipe after 16:17 resume; recovered after next lid close/open 23:14"]
+observation: dead-touchpad-on-main has two modes after lid-closed-while-awake; firmware tags all touches MT_TOOL_PALM (libinput drops them) or chip stops raising IRQs entirely; off/on toggle only fixes the first; diagnose without root via hyprland.log libinput lines + /proc/interrupts MSFT0001 counter (event6 is root:input, evtest needs sudo)
+proposed_upgrade: add diagnosis note to hosts/main/CLAUDE.md; evaluate libinput local-overrides.quirks AttrEventCode=-ABS_MT_TOOL_TYPE for 06CB:CD3E and an i2c_hid_acpi unbind/bind reset in the lid-open hook via narrow NOPASSWD wrapper
+type: workflow-gotcha
+dedupe_key: main:touchpad-dead-after-lid
+triggers: [touchpad not working, lid closed caffeinated]
+targets: [hosts/main/CLAUDE.md, packages/quiet-shell/shell/Sys.qml]
+resolved: 2026-12-03
+resolution: "PR #667 (hosts/main/touchpad.nix) later diagnosed the cause as the EC touchpad switch, documented it in the module header, and added touchpad-lid-revive cycling the EC switch on lid open. The palm-mode/quirk and i2c rebind ideas here were shown not to reach the EC."

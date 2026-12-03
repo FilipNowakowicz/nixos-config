@@ -50,6 +50,23 @@ packages, deploy wiring, secrets boundaries, or generated data in this repo.
   `nix develop -c <cmd>` through `tail`/`head` in the background for the same
   reason; run such commands in the foreground or redirect to a file instead.
 
+## Proving a refactor changes nothing
+
+A module move or import restructuring should leave each host's toplevel
+`drvPath` unchanged, but a plain comparison always differs:
+`system.configurationRevision` embeds the flake's (dirty) short revision
+(`flake/hosts.nix`). Force it to `null` on both sides and compare:
+
+```sh
+expr='c: (c.extendModules { modules = [ { system.configurationRevision = c.pkgs.lib.mkForce null; } ]; }).config.system.build.toplevel.drvPath'
+nix eval --raw "git+file://$PWD?rev=$(git rev-parse origin/main)#nixosConfigurations.main-ci" --apply "$expr"
+nix eval --raw ".#nixosConfigurations.main-ci" --apply "$expr"   # the worktree, dirty or not
+```
+
+Repeat per affected host. If they still differ, `nix shell nixpkgs#nix-diff -c
+nix-diff <old.drv> <new.drv>` names the residue (moving an import earlier can
+reorder `system-path` packages, a harmless difference you must still report).
+
 ## Static golden checks for heavy CLI contracts
 
 When a golden/contract check targets a CLI entrypoint that itself shells out
