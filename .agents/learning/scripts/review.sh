@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# runtime.sh (sourced below) sets the shared paths: repo, state, inbox, ...
+# shellcheck disable=SC1091,SC2154
 # Review gate and reviewers. Decides whether a review is due, splits the
 # reviewable candidates into batches, and runs a reviewer per batch, each in its
 # own worktree of origin/main with its own PR. See ../README.md.
@@ -73,6 +75,10 @@ if [[ ${1:-} == --self-test ]]; then
   [[ $(tr ' ' '\n' <<<"$out" | grep -c '^[sh][0-9]') == 13 ]] || fail "13 candidates not all batched: $out"
   [[ $(grep '^batch 1' <<<"$out") == *s1* && $(grep '^batch 1' <<<"$out") != *h1* ]] || fail "areas mixed: $out"
 
+  # While a mining pass holds its lock, the gate waits for it.
+  flock "$tmp/state/agent-learning/mine.lock" bash -c "[[ -z \$(bash '$0' --plan 2>/dev/null) ]]" ||
+    fail "the gate ran while mining held its lock"
+
   printf '{"at": %s, "rate_limits": {"five_hour": {"used_percentage": 75}}}' "$(date +%s)" >"$tmp/usage.json"
   [[ $(plan | wc -l) == 1 ]] || fail "75% usage: expected one reviewer"
   printf '{"at": %s, "rate_limits": {"five_hour": {"used_percentage": 95}}}' "$(date +%s)" >"$tmp/usage.json"
@@ -114,6 +120,12 @@ if ! flock -n 9; then
 fi
 
 # ---------------------------------------------------------------- 1. gate
+# The inbox watcher fires as soon as the miner files its first candidate; wait
+# for the whole pass instead. Its end starts the gate again (agent-learning-mine).
+if ! flock -n "$state/mine.lock" true; then
+  log "mining in progress; its end starts the gate"
+  exit 0
+fi
 mapfile -t ids < <(reviewable)
 last=$(cat "$state/last-reviewed" 2>/dev/null || echo 0)
 age=$((($(date +%s) - last) / 86400))

@@ -7,7 +7,7 @@
 #   AGENT_LEARNING_WORKTREES  where worktrees live (default ~/.local/share/worktrees/nix)
 #   AGENT_LEARNING_NTFY_URL, AGENT_LEARNING_NTFY_TOKEN_FILE, AGENT_LEARNING_NTFY_TAGS
 #   AGENT_LEARNING_CLAUDE_TOKEN_FILE  long-lived `claude setup-token` token
-# shellcheck source-path=SCRIPTDIR source=common.sh
+# shellcheck source-path=SCRIPTDIR source=common.sh disable=SC1091
 . "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
 
 # The scripts that source this file use these.
