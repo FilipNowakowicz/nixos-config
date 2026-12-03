@@ -1,0 +1,17 @@
+schema: learning-candidate/v1
+id: 2026-11-26-nixos-switch-main-ignores-unknown-args
+date: 2026-11-26
+expires: 2027-02-26
+status: promoted
+route: implement-fix
+best_form: test
+evidence: [hosts/main/default.nix:48-71, "`sudo nixos-switch-main --help` built main and set /nix/var/nix/profiles/system to system-313 (2026-11-26 05:16); activation cut short by a pipe to head, so profile and running system diverged"]
+observation: nixos-switch-main only checks $1 for --remote and treats any other argument (e.g. --help) as "switch now", so probing its usage performs a real privileged build, profile set and switch
+proposed_upgrade: make the wrapper reject any argument other than --remote (print usage, exit 2) and add a shellcheck-style or eval test asserting an unknown arg exits non-zero before nix build
+agent: claude
+type: repo-fix
+dedupe_key: main-switch:wrapper-unknown-args
+targets: [hosts/main/default.nix]
+risk: none; --remote path unchanged
+resolved: 2026-12-03
+resolution: "PR #670: nixos-switch-main takes --rev COMMIT (builds a repo commit without moving ~/nix) and refuses unknown arguments; CLAUDE.md and docs/operations.md describe it."
