@@ -112,6 +112,10 @@ reviewer_model=${AGENT_LEARNING_REVIEWER_MODEL:-opus}
 auto_merge=${AGENT_LEARNING_AUTO_MERGE:-1}
 usage_file=${AGENT_LEARNING_USAGE_FILE:-${XDG_STATE_HOME:-$HOME/.local/state}/agent-usage/claude.json}
 
+# systemd stops the unit with SIGTERM; exiting on it runs the EXIT traps, so
+# each batch removes its worktree and branch.
+trap 'exit 143' TERM INT
+
 # One review at a time; a second trigger while one runs has nothing to add.
 exec 9>"$state/review.lock"
 if ! flock -n 9; then
@@ -204,6 +208,7 @@ review_batch() { # $1=batch number, $2=space-separated ids
   wt=$worktrees/$branch
   git -C "$repo" worktree add -q -b "$branch" "$wt" origin/main
   # Each batch runs in its own background subshell, so its exit cleans up.
+  trap 'exit 143' TERM INT
   # shellcheck disable=SC2064 # expand now: each batch has its own worktree
   trap "git -C '$repo' worktree remove --force '$wt' 2>/dev/null; git -C '$repo' branch -D '$branch' >/dev/null 2>&1" EXIT
 
