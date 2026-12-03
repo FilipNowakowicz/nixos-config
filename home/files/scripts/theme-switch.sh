@@ -135,5 +135,6 @@ pkill -USR1 -u "$(id -u)" -x nvim 2>/dev/null || true
 # btop re-reads its config, and with it the relinked theme, on SIGUSR2.
 pkill -USR2 -u "$(id -u)" -x btop 2>/dev/null || true
 
-notify-send "Theme changed" "Switched to: $THEME" || true
+# Transient: the new look is the news, so the shell shows a banner and keeps nothing.
+notify-send --app-name=Theme --transient "Theme changed" "Switched to: $THEME" || true
 echo "✓ Theme switched to $THEME"

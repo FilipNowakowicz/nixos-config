@@ -82,9 +82,11 @@ Singleton {
 
     // For the shell's own messages. An urgent one still shows during Focus.
     // `actions` are buttons, each { text, invoke }; `app` names the sender.
-    function post(title, body, urgent, image, actions, app) {
+    // A transient one is only a banner and is not kept.
+    function post(title, body, urgent, image, actions, app, transient) {
         const entry = { key: ++lastKey, source: null, system: true, app: app || "System", title, body, at: new Date(), image: image || "", actions: actions || [] };
-        items = [entry].concat(items);
+        if (!transient)
+            items = [entry].concat(items);
         if (urgent || !Sys.focusMode) {
             banner = entry;
             timer.restart();
@@ -111,7 +113,10 @@ Singleton {
                 if (root.same(root.banner, entry))
                     root.banner = saved;
             });
-            root.items = [entry].concat(root.items);
+            // A sender marks a passing message transient (notify-send -e): a banner,
+            // never a card in the centre.
+            if (!n.transient)
+                root.items = [entry].concat(root.items);
             if (!Sys.focusMode || n.urgency === NotificationUrgency.Critical) {
                 root.banner = entry;
                 timer.restart();

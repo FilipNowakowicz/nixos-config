@@ -250,7 +250,8 @@ local function set_desktop(on)
 		f:write(on and "1" or "0")
 		f:close()
 	end
-	hl.exec_cmd("notify-send -t 1200 Windows '" .. (on and "Desktop: windows float" or "Tiling") .. "'")
+	-- Shown on the shell's HUD, like volume: a glance, not a notification to keep.
+	hl.exec_cmd("quiet-shell-ipc desktopMode " .. tostring(on))
 end
 local function desktop_on()
 	return desktop_rule:is_enabled()
@@ -347,7 +348,7 @@ hl.bind("SUPER + M", function()
 		end
 		f:close()
 	end
-	hl.exec_cmd("notify-send -t 1200 Layout '" .. next .. "'")
+	hl.exec_cmd("quiet-shell-ipc layout " .. next)
 end)
 -- Scrolling: step the column's width through 1/3, 1/2, 2/3 and full.
 -- Master: swap the focused window into the big spot.

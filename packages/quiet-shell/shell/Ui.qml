@@ -19,7 +19,7 @@ Singleton {
     property var confirm: null           // { title, body, action, command }
     property var auth: null              // polkit's request for a password
     onAuthChanged: refocus()
-    property var hud: null               // { kind, level, muted } or { kind, on, toggle }
+    property var hud: null               // { kind, level, muted }, { kind, on, toggle } or { kind: "label", icon, text, toggle }
     property var dockMenu: null          // { app, x }
     property int deskHud: 0
     Timer { id: deskTimer; interval: 900; onTriggered: root.deskHud = 0 }
@@ -142,6 +142,11 @@ Singleton {
     // A switch flipped by its own key, such as mic mute: an icon and a word, no level.
     function showToggle(kind, on) {
         hud = { kind, on, toggle: true };
+        hudTimer.restart();
+    }
+    // A change worth a glance and nothing more, such as a desktop's new layout.
+    function showLabel(icon, text) {
+        hud = { kind: "label", icon, text, toggle: true };
         hudTimer.restart();
     }
     Timer { id: hudTimer; interval: 1400; onTriggered: root.hud = null }
