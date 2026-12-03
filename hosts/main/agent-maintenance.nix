@@ -70,17 +70,42 @@ let
     export HOME=/root
     ${pkgs.git}/bin/git config --global --add safe.directory "$flake" || true
     # --remote does the builds on gcp-builder. The caller starts the VM first
-    # (`bash scripts/on-builder.sh true`). It takes no other argument, so this
-    # passwordless command still can only activate this checkout.
+    # (`bash scripts/on-builder.sh true`). Small switches build here.
+    # --rev COMMIT builds that commit of this repository instead of the working
+    # tree, so a branch in a linked worktree can be tried without moving the
+    # shared checkout. It reaches only commits already in this repository, which
+    # the caller could equally check out here, so it adds no privilege.
     remote_args=()
-    if [ "''${1:-}" = --remote ]; then
-      remote_args=(
-        --max-jobs 0
-        --builders ${lib.escapeShellArg builderSpec}
-      )
-    fi
+    source="$flake"
+    while [ $# -gt 0 ]; do
+      case "$1" in
+      --remote)
+        remote_args=(
+          --max-jobs 0
+          --builders ${lib.escapeShellArg builderSpec}
+        )
+        shift
+        ;;
+      --rev)
+        [[ ''${2:-} =~ ^[0-9a-f]{7,40}$ ]] || {
+          echo "nixos-switch-main: --rev takes a commit hash" >&2
+          exit 2
+        }
+        rev=$(${pkgs.git}/bin/git -C "$flake" rev-parse --verify --quiet "$2^{commit}") || {
+          echo "nixos-switch-main: no commit $2 in $flake" >&2
+          exit 2
+        }
+        source="git+file://$flake?rev=$rev"
+        shift 2
+        ;;
+      *)
+        echo "usage: nixos-switch-main [--remote] [--rev COMMIT]" >&2
+        exit 2
+        ;;
+      esac
+    done
     toplevel=$(${pkgs.nix}/bin/nix build --no-link --print-out-paths "''${remote_args[@]}" \
-      "$flake#nixosConfigurations.main.config.system.build.toplevel")
+      "$source#nixosConfigurations.main.config.system.build.toplevel")
     ${pkgs.nix}/bin/nix-env -p /nix/var/nix/profiles/system --set "$toplevel"
     exec "$toplevel/bin/switch-to-configuration" switch
   '';

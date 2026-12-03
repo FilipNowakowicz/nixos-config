@@ -31,9 +31,11 @@ debugging a host, read its runbook (Codex does not load these on its own):
 ## Deploy Commands
 
 - **`main`:** `nh os switch --hostname main .` (alias: `rebuild`) interactively.
-  Agents and other non-interactive sessions use `sudo nixos-switch-main`
-  (add `--remote` to build on `gcp-builder` after `bash scripts/on-builder.sh true`
-  starts it), a narrow NOPASSWD wrapper.
+  Agents and other non-interactive sessions use `sudo nixos-switch-main`, a
+  narrow NOPASSWD wrapper that builds here. `--rev <commit>` switches to any
+  commit in the repo, such as a worktree branch, without touching `~/nix`;
+  `--remote` builds on `gcp-builder` (after `bash scripts/on-builder.sh true`
+  starts it) and is only for big builds.
 - **`homeserver-gcp`:** every merge to `main` that changes its closure deploys
   it automatically (the `Deploy homeserver-gcp` workflow); do not also deploy by
   hand. `deploy '.#homeserver-gcp'` is for when that workflow cannot run; if
@@ -46,6 +48,8 @@ debugging a host, read its runbook (Codex does not load these on its own):
   Nix remote builder, not a service host — `scripts/validate.sh` runs on it
   automatically, `rebuild --remote` builds `main` on it, and it self-powers-off
   when idle. Use `bash scripts/on-builder.sh <command>` for other heavy commands.
+  The Bash guard sends a `nix build` there only when `scripts/nix-build-size.sh`
+  finds it large; a small one (config files, a script package) runs here.
 - **`on-worker` jobs** (long CPU-heavy work from any repo, `on-worker run -- CMD`)
   run on `gcp-builder` too, as its unprivileged `jobs` user, with builds at a
   lower CPU weight (#592); see the Batch jobs section of
@@ -150,11 +154,10 @@ See [`docs/security.md`](docs/security.md) for the full secrets/exposure model.
 - Large or structural changes route through an issue + PR rather than a live
   ask. One issue (and usually one PR) per problem; do not split related fixes
   into many issues.
-- UI changes (quiet shell, Hyprland): switch `main` from the branch and let the
-  user try it before merging. `nixos-switch-main` only builds `~/nix`, so with
-  that checkout clean, `git -C ~/nix checkout --detach <commit>`, run
-  `sudo -n nixos-switch-main`, and `git -C ~/nix checkout main` in the same
-  command. Build small switches locally; `--remote` is for big builds.
+- UI changes (quiet shell, Hyprland): switch `main` from the branch with
+  `sudo -n nixos-switch-main --rev <commit>` and let the user try it before
+  merging; after the merge, switch again from `main`. Hyprland settings can be
+  previewed live first, without a rebuild (`hosts/main/CLAUDE.md`).
 - Ask before using the user's real screen or changing TTY.
 - Prefer Home Manager for user-level config over system-level.
 - Keep things declarative — avoid imperative workarounds.

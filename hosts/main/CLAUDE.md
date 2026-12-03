@@ -15,6 +15,27 @@ journalctl -b -u rollback-root.service --no-pager
 sudo systemctl status btrbk-local.timer --no-pager
 ```
 
+## Trying Hyprland Changes Live
+
+Hyprland reads `~/.config/hypr/hyprland.lua` (from `home/files/hypr/`) and takes
+more Lua at runtime, so a setting can be tried on the live session before
+anything is committed. Ask the user first: it is their screen.
+
+- `hyprctl eval "dofile('/path/try.lua')"` runs a file of `hl.config`, `hl.bind`,
+  `hl.gesture`, … calls on top of the config. `hyprctl reload` drops all of it.
+  A bind to `hl.dsp.reload_config()` gives the user the same undo.
+- Binding a key that the config already binds adds a second bind; call
+  `hl.unbind("SUPER + M")` first to replace it.
+- `hyprctl eval` answers only `ok` or an error, never a value. To read one, have
+  the Lua write it to a file (`io.open(path, "w")`).
+- The API's types ship with Hyprland:
+  `$(dirname $(readlink -f $(which Hyprland)))/../share/hypr/stubs/hl.meta.lua`.
+  `hyprctl descriptions` lists every option with its default and allowed values,
+  and an invalid name passed to `hl.gesture` or `hl.animation` is rejected with
+  an error, which is a quick way to check one.
+- `Hyprland --verify-config -c home/files/hypr/hyprland.lua` checks the file
+  before a commit.
+
 ## Storage Model
 
 - **Disk layout**: `hosts/main/disko.nix` targets the stable NVMe by-id path and creates an ESP plus LUKS-encrypted Btrfs.

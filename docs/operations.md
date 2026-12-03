@@ -16,7 +16,9 @@ README high-level; put command-heavy procedures here.
 
 The per-host deploy commands are in the [README](../README.md#deployment).
 Agents and other non-interactive sessions switch `main` with
-`sudo nixos-switch-main [--remote]` instead of `nh os switch`.
+`sudo nixos-switch-main [--rev COMMIT] [--remote]` instead of `nh os switch`.
+`--rev` builds a commit of the repository (a branch in a linked worktree) without
+changing the `~/nix` checkout; `--remote` builds on `gcp-builder`.
 
 ## main Workstation Operations
 
