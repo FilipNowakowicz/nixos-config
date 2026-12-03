@@ -1,0 +1,17 @@
+schema: learning-candidate/v1
+id: 2026-11-25-prove-nix-refactor-noop-with-fixed-revision
+date: 2026-11-25
+expires: 2027-05-25
+status: promoted
+route: promote-skill
+best_form: skill
+evidence: [pr-#588, "main-ci drvPath differed between rev df5439a and dirty worktree only via system.configurationRevision until neutralised"]
+observation: comparing host toplevel drvPaths across a refactor always differs because configurationRevision embeds self.dirtyShortRev; neutralise it with (cfg.extendModules { modules = [ { system.configurationRevision = lib.mkForce null; } ]; }) on both sides, then nix-diff any residue (here only system-path package order changed after an import moved earlier)
+proposed_upgrade: add the extendModules + mkForce null recipe and nix-diff follow-up to nix-verification-loop as the way to prove a no-op module refactor
+agent: claude
+type: workflow-gotcha
+dedupe_key: validation:refactor-noop-drvpath-comparison
+triggers: [module refactor, import restructuring, "prove host unchanged"]
+targets: [.agents/skills/nix-verification-loop/SKILL.md]
+resolved: 2026-12-03
+resolution: "Verified: flake/hosts.nix sets system.configurationRevision from self.dirtyShortRev, so raw drvPaths differ across revisions; with extendModules + mkForce null, main-ci at HEAD and a dirty worktree evaluated to the same drvPath (unneutralised they differed). Added the recipe and nix-diff follow-up as a section in nix-verification-loop; module refactors are ongoing (#604/#606)."

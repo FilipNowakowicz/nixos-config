@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-03-classify-session-outcomes-before-mining
+date: 2026-12-03
+expires: 2027-03-03
+status: rejected
+agent: miner-codex
+scope: "repo"
+type: "repo-fix"
+route: "implement-fix"
+best_form: "test"
+dedupe_key: "learning-digest:successful-and-expected-probes-ranked-as-failures"
+cost: "At least two intentional probe sequences and a successful diagnostic compete with actual failures in this digest."
+observation: "The digest puts successful commands under “Failed tool calls” and counts deliberate notification and lint probes as friction. Conversely, an outer exit code of zero can hide a real failure."
+proposed_upgrade: "Add digest-classification fixtures for a successful nested command, a masked traceback, and an explicitly requested rejection probe. Keep outer status, inner error evidence, and probe intent distinct. Preserve ambiguous cases for review rather than ranking them as confirmed failures."
+evidence: ["36a2dfa0bdf4: `swapon --show; free -h` appears under failed calls with `status:\"fulfilled\"` and `exit_code:0`.","cccab24b13bd: `python3 tests/packages/quiet-shell-phone.py 2>&1 | tail -5; echo rc=$?` printed both `IndexError: list index out of range` and `rc=0`.","a9a6692e0544: the digest flags `4x ls /tmp`, but the user said “i'm testing notifications”.","2857bf81bd18: the user requested verbatim results from `git add benchmarks/_scratch_lint.py && git commit -m scratch`; the lint hook correctly rejected the fixture."]
+targets: [".agents/learning/scripts/"]
+resolved: 2026-12-03
+resolution: "digest.py's FAIL_RE is a deliberately cheap heuristic feeding an LLM miner that reads the context; the miner discounted these very cases itself. Probe intent (requested lint rejection, notification testing) cannot be classified mechanically, and the masked-traceback case argues for keeping the broad regex. The swapon example does not reproduce from the evidence given. Not worth the added complexity."
