@@ -856,9 +856,13 @@ rec {
             checkSvc = cfg.systemd.services."restic-check-${backupName}" or { };
             backupArgs = cfg.services.restic.backups.${backupName}.extraBackupArgs or [ ];
           in
-          lib.elem "${backupUnit}.service" (checkSvc.after or [ ])
-          && lib.hasInfix "--retry-lock" (toString (checkSvc.serviceConfig.ExecStart or ""))
-          && lib.any (lib.hasPrefix "--retry-lock") backupArgs;
+          # Only a host with a check job can race; a bare restic.backups job has
+          # nothing to collide with.
+          checkSvc == { }
+          ||
+            lib.elem "${backupUnit}.service" (checkSvc.after or [ ])
+            && lib.hasInfix "--retry-lock" (toString (checkSvc.serviceConfig.ExecStart or ""))
+            && lib.any (lib.hasPrefix "--retry-lock") backupArgs;
       }
     ]
     ++ lib.optionals ((hostMeta ? tailscale) || (hostMeta ? tailnetFQDN)) [
