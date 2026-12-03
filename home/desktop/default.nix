@@ -31,16 +31,6 @@ in
 
   home.packages = [
     (pkgs.writeShellApplication {
-      name = "hypr-layout-cycle";
-      runtimeInputs = with pkgs; [
-        gnused
-        hyprland
-        libnotify
-      ];
-      text = builtins.readFile ../files/scripts/hypr-layout-cycle.sh;
-    })
-
-    (pkgs.writeShellApplication {
       name = "hypr-spotify-autostart";
       runtimeInputs = [ pkgs.systemd ];
       text = builtins.readFile ../files/scripts/hypr-spotify-autostart.sh;

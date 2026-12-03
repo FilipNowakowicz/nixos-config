@@ -1492,7 +1492,7 @@ def shortcut_sheet_matches_real_binds():
     shot("shortcuts")
     binds = json.loads(sh("hyprctl", "-j", "binds").stdout)
     real = {(b["modmask"], b["key"].lower()) for b in binds}
-    masks = {"SUPER": 64, "SHIFT": 1, "CTRL": 4}
+    masks = {"SUPER": 64, "SHIFT": 1, "CTRL": 4, "ALT": 8}
     for entry in ui()["shortcuts"]:
         *mods, name = entry.split(" + ")
         wanted = (sum(masks[m] for m in mods), name.lower())

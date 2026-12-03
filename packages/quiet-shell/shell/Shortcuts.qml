@@ -8,7 +8,7 @@ Item {
     implicitWidth: 720
 
     function pretty(keys) {
-        const names = { SUPER: "Super", SHIFT: "⇧", CTRL: "Ctrl", apostrophe: "'", minus: "−", slash: "/", Return: "⏎", BackSpace: "⌫", Space: "Space", Tab: "Tab" };
+        const names = { SUPER: "Super", SHIFT: "⇧", CTRL: "Ctrl", ALT: "Alt", period: ".", grave: "`", apostrophe: "'", minus: "−", slash: "/", Return: "⏎", BackSpace: "⌫", Space: "Space", Tab: "Tab" };
         return keys.split(" + ").map(k => names[k] || k.toUpperCase()).join(" ");
     }
     implicitHeight: columns.implicitHeight + 40
