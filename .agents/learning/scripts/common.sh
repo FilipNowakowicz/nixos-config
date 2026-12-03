@@ -2,7 +2,7 @@
 # Shared paths for the learning-candidate scripts.
 #
 # The open queue (the inbox) lives outside git, so candidates never sit
-# uncommitted in a checkout that other agents share. The weekly review archives
+# uncommitted in a checkout that other agents share. The learning review archives
 # resolved candidates in the repo (see ../README.md).
 learning_inbox() {
   printf '%s\n' "${AGENT_LEARNING_INBOX:-${XDG_STATE_HOME:-$HOME/.local/state}/agent-learning/inbox}"

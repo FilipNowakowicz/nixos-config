@@ -104,10 +104,12 @@ shared profiles changed, build all affected hosts.
 ## Learning Candidates
 
 Lessons go to an inbox outside git (`~/.local/state/agent-learning/inbox/`).
-Each Friday `agent-learning-weekly` mines the week's Claude and Codex
-sessions for more (Codex), then a reviewer that did not write them (Claude
-Opus, fresh worktree) verifies and promotes or rejects them in one PR, which
-auto-merges via `merge-gate` when it only touches the agent surface. Promotion
+Daily, `agent-learning mine` mines the day's Claude and Codex sessions for
+more (Codex). Once 5 wait, or a week has passed, reviewers that did not write
+them (Claude Opus, fresh worktrees, up to 2 in parallel) verify and promote or
+reject them, one PR per batch, auto-merging via `merge-gate` when a PR only
+touches the agent surface. `agent-learning status` shows the queue and the
+cost of recent runs; the SessionStart hook lists open candidates. Promotion
 prefers assertion/test > hook > skill > subagent > prose. See
 [`.agents/learning/README.md`](.agents/learning/README.md).
 

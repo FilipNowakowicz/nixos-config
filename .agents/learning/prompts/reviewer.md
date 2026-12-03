@@ -14,15 +14,16 @@ and `.agents/learning/README.md` first.
 1. List the inbox (path below) with
    `bash .agents/learning/scripts/review-candidates.sh <inbox>` and
    `AGENT_LEARNING_INBOX=<inbox> bash .agents/learning/scripts/check-candidate-liveness.sh`.
-2. Pick at most 8 candidates: recurring and costly first, then oldest. Leave
-   the rest alone; they stay in the inbox for next week.
+2. Review exactly the candidates listed under "Batch" below, and no others:
+   the gate chose them, and another reviewer may hold the rest in parallel.
 3. For each picked candidate decide:
    - `rejected`: evidence does not reproduce, the lesson is wrong, too vague,
      one-off, or not worth its context cost.
    - `superseded`: already fixed or already encoded (check, hook, skill, doc).
    - `promoted`: you implemented it in this worktree.
    - `deferred`: real but too large or risky for an unattended change; say what
-     it needs. It stays in the inbox.
+     it needs (the user, a test on the laptop, another change first). It stays
+     in the inbox, marked, and comes back for review in 30 days.
 4. Promote in the strongest viable form: an assertion or test > a hook > a skill
    > a subagent > prose. When you add prose, look for stale or duplicated prose
    > nearby and delete it; net growth of all `CLAUDE.md` files together must stay

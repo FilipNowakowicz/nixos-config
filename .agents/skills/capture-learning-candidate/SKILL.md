@@ -6,10 +6,10 @@ description: Use when work surfaced a reusable lesson or a missing skill, hook, 
 # Capture Learning Candidate
 
 When work surfaces something a _future_ agent should know, or a tool it should
-have, file one compact candidate into the learning inbox. The weekly
-`agent-learning-weekly` run reviews the inbox with a different model and turns
+have, file one compact candidate into the learning inbox. The learning
+review (`agent-learning review`) reviews the inbox with a different model and turns
 good candidates into checks, hooks, skills or docs (see
-`.agents/learning/README.md`). It also mines the week's sessions on its own, so
+`.agents/learning/README.md`). It also mines every day's sessions on its own, so
 capturing is optional: do it when you hold evidence the transcript alone would
 not show well.
 

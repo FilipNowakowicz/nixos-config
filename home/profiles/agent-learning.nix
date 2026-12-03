@@ -1,10 +1,10 @@
-# The weekly learning loop (#650): once a week a miner model reads the past
-# week's Claude Code and Codex sessions in every project (not only ~/nix) and
-# files learning candidates; a separate reviewer model (fresh context, its own
-# worktree of origin/main) verifies them against the source and implements or
-# rejects them in one PR.
-# The PR auto-merges through merge-gate when it only touches the agent surface.
-# See .agents/learning/README.md.
+# The learning loop (#650, #673). Daily, a miner model reads the day's Claude
+# Code and Codex sessions in every project (not only ~/nix) and files learning
+# candidates. A review gate starts reviewers once enough candidates wait (or a
+# week has passed): each a separate model with fresh context in its own
+# worktree of origin/main, which verifies a batch against the source and
+# implements or rejects it in one PR. PRs auto-merge through merge-gate when
+# they only touch the agent surface. See .agents/learning/README.md.
 #
 # The miner runs on Codex and the reviewer on Claude, so the two subscriptions
 # share the load and the model that files a lesson never judges it.
@@ -29,8 +29,9 @@ let
     ];
   };
 
-  weekly = pkgs.writeShellApplication {
-    name = "agent-learning-weekly";
+  # `agent-learning mine|review|status`: the units below, and by hand.
+  cli = pkgs.writeShellApplication {
+    name = "agent-learning";
     # claude and codex come from the user profile on PATH; nix for the
     # reviewer's validation from the system.
     runtimeInputs = with pkgs; [
@@ -44,9 +45,20 @@ let
       gnused
       jq
       python3
+      util-linux
     ];
     text = ''
-      exec bash ${learning}/scripts/weekly.sh "$@"
+      case ''${1:-} in
+      mine | review | status)
+        command=$1
+        shift
+        exec bash ${learning}/scripts/"$command".sh "$@"
+        ;;
+      *)
+        echo "usage: agent-learning mine [--replay RUN_DIR] [--no-review] | review [--force] [--plan] | status [N]" >&2
+        exit 2
+        ;;
+      esac
     '';
   };
 in
@@ -65,11 +77,25 @@ in
       default = true;
       description = "Enable auto-merge on review PRs that only touch the agent surface.";
     };
-    schedule = lib.mkOption {
+    mineSchedule = lib.mkOption {
       type = lib.types.str;
-      # Friday, the day of the weekly flake.lock update (18:00 UTC).
-      default = "Fri *-*-* 10:00";
-      description = "systemd OnCalendar for the weekly run.";
+      default = "*-*-* 10:00";
+      description = "systemd OnCalendar for mining; each run reads the sessions since the last one.";
+    };
+    reviewAt = lib.mkOption {
+      type = lib.types.ints.positive;
+      default = 5;
+      description = "Start a review once this many candidates are reviewable.";
+    };
+    reviewDays = lib.mkOption {
+      type = lib.types.ints.positive;
+      default = 7;
+      description = "Review any reviewable candidate once this many days have passed since the last review.";
+    };
+    maxReviewers = lib.mkOption {
+      type = lib.types.ints.positive;
+      default = 2;
+      description = "Reviewers that may run at once, each on a batch of up to 8 candidates with its own PR.";
     };
     sopsFile = lib.mkOption {
       type = lib.types.nullOr lib.types.path;
@@ -91,44 +117,78 @@ in
       };
     };
 
-    home.packages = [ weekly ];
+    home.packages = [ cli ];
 
-    systemd.user = {
-      services.agent-learning-weekly = {
-        Unit = {
-          Description = "Weekly agent learning review (mine sessions, review, open a PR)";
+    systemd.user =
+      let
+        environment = [
+          "AGENT_LEARNING_REPO=${home}/nix"
+          "AGENT_LEARNING_WORKTREES=${home}/.local/share/worktrees/nix"
+          "LEARNING_ARCHIVE=${home}/nix/.agents/learning/candidates/archive"
+          "AGENT_LEARNING_MINER=${cfg.miner}"
+          "AGENT_LEARNING_AUTO_MERGE=${if cfg.autoMerge then "1" else "0"}"
+          "AGENT_LEARNING_REVIEW_AT=${toString cfg.reviewAt}"
+          "AGENT_LEARNING_REVIEW_DAYS=${toString cfg.reviewDays}"
+          "AGENT_LEARNING_MAX_REVIEWERS=${toString cfg.maxReviewers}"
+          "AGENT_LEARNING_NTFY_URL=${ntfy.topicUrl}"
+          "AGENT_LEARNING_NTFY_TOKEN_FILE=${config.sops.secrets.ntfy-token.path}"
+          "AGENT_LEARNING_NTFY_TAGS=${ntfy.tags "agents"}"
+        ]
+        ++ lib.optional (
+          cfg.sopsFile != null
+        ) "AGENT_LEARNING_CLAUDE_TOKEN_FILE=${config.sops.secrets.agent-learning-claude-token.path}";
+        unit = description: {
+          Description = description;
           After = [ "sops-nix.service" ];
           Wants = [ "sops-nix.service" ];
         };
-        Service = {
-          Type = "oneshot";
-          ExecStart = lib.getExe weekly;
-          Environment = [
-            "AGENT_LEARNING_REPO=${home}/nix"
-            "AGENT_LEARNING_WORKTREES=${home}/.local/share/worktrees/nix"
-            "LEARNING_ARCHIVE=${home}/nix/.agents/learning/candidates/archive"
-            "AGENT_LEARNING_MINER=${cfg.miner}"
-            "AGENT_LEARNING_AUTO_MERGE=${if cfg.autoMerge then "1" else "0"}"
-            "AGENT_LEARNING_NTFY_URL=${ntfy.topicUrl}"
-            "AGENT_LEARNING_NTFY_TOKEN_FILE=${config.sops.secrets.ntfy-token.path}"
-            "AGENT_LEARNING_NTFY_TAGS=${ntfy.tags "agents"}"
-          ]
-          ++ lib.optional (
-            cfg.sopsFile != null
-          ) "AGENT_LEARNING_CLAUDE_TOKEN_FILE=${config.sops.secrets.agent-learning-claude-token.path}";
-          TimeoutStartSec = "4h";
-          Nice = 10;
+        inbox = "${config.xdg.stateHome}/agent-learning/inbox";
+      in
+      {
+        services = {
+          agent-learning-mine = {
+            Unit = unit "Mine agent sessions for learning candidates";
+            Service = {
+              Type = "oneshot";
+              ExecStart = "${lib.getExe cli} mine --no-review";
+              # The gate runs in its own unit, so a review's log and timeout
+              # are its own, and it also runs on days with nothing to mine.
+              ExecStartPost = "${pkgs.systemd}/bin/systemctl --user start --no-block agent-learning-review.service";
+              Environment = environment;
+              TimeoutStartSec = "30m";
+              Nice = 10;
+            };
+          };
+          agent-learning-review = {
+            Unit = unit "Review learning candidates when enough are waiting";
+            Service = {
+              Type = "oneshot";
+              ExecStart = "${lib.getExe cli} review";
+              Environment = environment;
+              TimeoutStartSec = "4h";
+              Nice = 10;
+            };
+          };
+        };
+        timers.agent-learning-mine = {
+          Unit.Description = "Mine agent sessions daily";
+          Timer = {
+            OnCalendar = cfg.mineSchedule;
+            RandomizedDelaySec = "30m";
+            Persistent = true;
+          };
+          Install.WantedBy = [ "timers.target" ];
+        };
+        # A session that files a candidate wakes the gate; below the threshold it
+        # exits at once.
+        paths.agent-learning-review = {
+          Unit.Description = "Check the learning review gate when the inbox changes";
+          Path = {
+            PathChanged = inbox;
+            MakeDirectory = true;
+          };
+          Install.WantedBy = [ "paths.target" ];
         };
       };
-      timers.agent-learning-weekly = {
-        Unit.Description = "Run the agent learning review weekly";
-        Timer = {
-          OnCalendar = cfg.schedule;
-          RandomizedDelaySec = "30m";
-          Persistent = true;
-        };
-        Install.WantedBy = [ "timers.target" ];
-      };
-    };
   };
 }

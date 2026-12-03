@@ -1,13 +1,13 @@
 ---
 name: review-learning-candidates
-description: Use when reviewing the learning-candidate inbox by hand, deduplicating candidates, rejecting weak ones, or promoting strong ones into executable checks, hooks, skills, subagents or docs. The weekly agent-learning-weekly run does the same unattended.
+description: Use when reviewing the learning-candidate inbox by hand, deduplicating candidates, rejecting weak ones, or promoting strong ones into executable checks, hooks, skills, subagents or docs. The unattended learning review (agent-learning review) does the same.
 ---
 
 # Review Learning Candidates
 
 Review compact learning candidates in the inbox
 (`~/.local/state/agent-learning/inbox/`, outside git; see
-`.agents/learning/scripts/common.sh`). The weekly `agent-learning-weekly` run
+`.agents/learning/scripts/common.sh`). The learning review (`agent-learning review`)
 does this unattended with `.agents/learning/prompts/reviewer.md`; use this
 skill when the user asks for a review by hand. Do not run it as part of normal
 task wrap-up.
@@ -138,5 +138,5 @@ In the PR that implements a promotion, also:
 - If promotion changes repo behavior, use the `nix-verification-loop` skill to
   pick the smallest meaningful validation.
 - Review by a different agent than the one that filed the candidate. The
-  weekly run's PR auto-merges through `merge-gate` when it only touches the
+  unattended review's PRs auto-merge through `merge-gate` when they only touch the
   agent surface; in a hand review, do not merge unless the user asks.

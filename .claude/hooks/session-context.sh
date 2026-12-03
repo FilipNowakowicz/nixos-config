@@ -25,5 +25,14 @@ others=$(git worktree list --porcelain 2>/dev/null |
   head -12 | paste -sd' ' -)
 [[ -z $others ]] || lines+=("Branches checked out in other worktrees (do not reuse): $others")
 
+# Open learning candidates, by id, so a session that runs into a known problem
+# finds the write-up (.agents/learning/README.md) instead of solving it again.
+inbox=${AGENT_LEARNING_INBOX:-${XDG_STATE_HOME:-$HOME/.local/state}/agent-learning/inbox}
+if [[ $primary == "$HOME/nix" && -d $inbox ]]; then
+  open=$(grep -l '^status:[[:space:]]*\(open\|deferred\)' "$inbox"/*.yml 2>/dev/null |
+    sed 's|.*/[0-9-]\{11\}||; s|\.yml$||' | head -15 | paste -sd' ' -)
+  [[ -z $open ]] || lines+=("Open learning candidates (read one in $inbox before solving the same problem): $open")
+fi
+
 text=$(printf '%s\n' "${lines[@]}")
 jq -cn --arg t "$text" '{hookSpecificOutput: {hookEventName: "SessionStart", additionalContext: $t}}'
