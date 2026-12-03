@@ -845,6 +845,25 @@ rec {
         name = "backup metadata configures Restic backup target";
         check = hasResticBackup (hostMeta.backup.name or "local");
       }
+      {
+        # See retryLock in lib/backup-check.nix (2026-12-03 lock race on main).
+        name = "restic check runs after the backup and both wait for the lock";
+        check =
+          cfg:
+          let
+            backupName = hostMeta.backup.name or "local";
+            backupUnit = "restic-backups-${backupName}";
+            checkSvc = cfg.systemd.services."restic-check-${backupName}" or { };
+            backupArgs = cfg.services.restic.backups.${backupName}.extraBackupArgs or [ ];
+          in
+          # Only a host with a check job can race; a bare restic.backups job has
+          # nothing to collide with.
+          checkSvc == { }
+          ||
+            lib.elem "${backupUnit}.service" (checkSvc.after or [ ])
+            && lib.hasInfix "--retry-lock" (toString (checkSvc.serviceConfig.ExecStart or ""))
+            && lib.any (lib.hasPrefix "--retry-lock") backupArgs;
+      }
     ]
     ++ lib.optionals ((hostMeta ? tailscale) || (hostMeta ? tailnetFQDN)) [
       {

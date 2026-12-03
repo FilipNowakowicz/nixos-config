@@ -19,7 +19,7 @@
       },
       "health": {
         "invariantFailed": 0,
-        "invariantPassed": 10,
+        "invariantPassed": 11,
         "invariantResults": [
           {
             "message": "system.stateVersion has an explicit definition",
@@ -54,6 +54,11 @@
           {
             "message": "backup metadata configures Restic backup target",
             "name": "backup metadata configures Restic backup target",
+            "passed": true
+          },
+          {
+            "message": "restic check runs after the backup and both wait for the lock",
+            "name": "restic check runs after the backup and both wait for the lock",
             "passed": true
           },
           {

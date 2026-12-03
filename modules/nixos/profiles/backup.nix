@@ -51,6 +51,10 @@ lib.mkIf (backupClass != null) {
       RandomizedDelaySec = "30m";
     };
     pruneOpts = pruneOptsByClass.${backupClass};
+    # Wait out a check that already holds the lock (lib/backup-check.nix).
+    # The forget/prune step needs no flag: the check is ordered after this
+    # whole unit, so it cannot start between backup and prune.
+    extraBackupArgs = [ "--retry-lock ${check.retryLock}" ];
     repositoryFile = secrets.restic_repository.path;
     passwordFile = secrets.restic_password.path;
     environmentFile = secrets.b2_credentials.path;
@@ -75,10 +79,14 @@ lib.mkIf (backupClass != null) {
       );
 
       "restic-check-${backupName}" = {
+        # The check takes an exclusive lock. When both timers fire together
+        # (Persistent catch-up after a suspend, or the check's random delay
+        # landing on the backup slot), run the backup first instead of failing it.
+        after = [ "restic-backups-${backupName}.service" ];
         environment.RESTIC_PASSWORD_FILE = secrets.restic_password.path;
         serviceConfig = {
           Type = "oneshot";
-          ExecStart = "${pkgs.restic}/bin/restic check --repository-file=${secrets.restic_repository.path} --read-data-subset=${check.readDataSubset}";
+          ExecStart = "${pkgs.restic}/bin/restic check --repository-file=${secrets.restic_repository.path} --read-data-subset=${check.readDataSubset} --retry-lock ${check.retryLock}";
           ExecStartPost = mkPromScript (
             timestampMetric "restic_check.prom" evidence.check
               "Unix timestamp of last successful restic integrity check"
