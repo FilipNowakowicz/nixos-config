@@ -141,6 +141,12 @@ in
           Description = description;
           After = [ "sops-nix.service" ];
           Wants = [ "sops-nix.service" ];
+          # A review runs for up to hours. Left to its default, a Home Manager
+          # switch that changes the unit stops it (killing the reviewer) and
+          # starts it again, then waits for it past its own 5-minute limit and
+          # fails; on 2026-12-03 that killed three reviewers in a row. The
+          # next timer or inbox change picks up the new definition instead.
+          X-SwitchMethod = "keep-old";
         };
         inbox = "${config.xdg.stateHome}/agent-learning/inbox";
       in
