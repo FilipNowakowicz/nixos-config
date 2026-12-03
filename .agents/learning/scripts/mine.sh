@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# runtime.sh (sourced below) sets the shared paths: repo, state, inbox, ...
+# shellcheck disable=SC1091,SC2154
 # Mining: digest the sessions since the last pass, ask the miner for
 # candidates, file them in the inbox. Runs daily; see ../README.md.
 #
@@ -47,6 +49,12 @@ done
 
 miner=${AGENT_LEARNING_MINER:-codex}
 miner_model=${AGENT_LEARNING_MINER_MODEL:-}
+# Held while mining, so the review gate waits for the whole pass (review.sh).
+exec 8>"$state/mine.lock"
+if ! flock -n 8; then
+  log "a mining pass is already running"
+  exit 0
+fi
 run=$(new_run mine)
 started=$(date +%s)
 on_exit() {

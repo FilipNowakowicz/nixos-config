@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# runtime.sh (sourced below) sets the shared paths: repo, state, inbox, ...
+# shellcheck disable=SC1091,SC2154
 # How the learning loop is doing: the queue, the last runs and what they cost,
 # and when the next run is due. Read-only.
 #
