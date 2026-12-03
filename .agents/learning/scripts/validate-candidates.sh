@@ -79,7 +79,8 @@ allowed_schema='^learning-candidate/v[12]$'
 allowed_type='^(behavior-upgrade|repo-fix|workflow-gotcha|policy-gap|tooling-wish)$'
 allowed_route='^(implement-fix|promote-memory|promote-skill|promote-hook|promote-subagent|promote-doc|reject)$'
 allowed_best_form='^(invariant|test|ci-gate|hook|skill|subagent|doc|none)$'
-allowed_status='^(open|promoted|rejected|superseded|expired)$'
+# deferred: still in the inbox, not reviewable before its deferred_until date.
+allowed_status='^(open|deferred|promoted|rejected|superseded|expired)$'
 # repo: this repo. global: every repo, promoted into the global instruction
 # file or a personal skill (home/files/agents/).
 allowed_scope='^(repo|global)$'
@@ -123,6 +124,10 @@ while IFS= read -r path; do
     { printf '%s: schema must be learning-candidate/v1 or v2\n' "$path" >&2 && rc=1; }
   value status "$path" | grep -Eq "$allowed_status" ||
     { printf '%s: invalid status\n' "$path" >&2 && rc=1; }
+  if [ "$(value status "$path")" = deferred ]; then
+    value deferred_until "$path" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' ||
+      { printf '%s: a deferred candidate needs deferred_until: YYYY-MM-DD\n' "$path" >&2 && rc=1; }
+  fi
   if grep -Eq '^type:[[:space:]]*.+' "$path"; then
     value type "$path" | grep -Eq "$allowed_type" ||
       { printf '%s: invalid type\n' "$path" >&2 && rc=1; }

@@ -1,7 +1,7 @@
 # Learning Candidates
 
 The learning loop for the agents (Claude Code and Codex) working in this repo.
-Lessons become **candidates**; once a week a reviewer model that did not write
+Lessons become **candidates**; once enough wait, a reviewer model that did not write
 them verifies each against the source and turns the good ones into durable
 artifacts. Agents never self-edit `CLAUDE.md`, skills, hooks, or invariants from
 a lesson; promotion is always a separate, reviewed step.
@@ -47,7 +47,8 @@ If a fact would help a teammate's agent as much as your own, it is a candidate.
     reviewer's triage: grouping, expiry, and whether the evidence already
     landed.
   - `validate-candidates.sh` and `index-candidates.sh` back the others.
-  - `digest.py` and `weekly.sh` run the weekly loop. The flake check
+  - `digest.py`, `mine.sh`, `review.sh` and `status.sh` run the loop
+    (`runtime.sh` holds what they share). The flake check
     `agent-scripts` runs `tests/home/agent-learning-digest.py` against fake
     session stores: which sessions are read, how they are grouped, and the
     size caps.
@@ -65,7 +66,7 @@ each lesson by where it applies:
   on the agent surface, so such a PR waits for the user.
 - **One other repo only**: not a candidate. The miner (or the reviewer, on
   rejecting a candidate for this reason) writes a note to
-  `~/.local/state/agent-learning/other-repos.jsonl`, and the next weekly PR
+  `~/.local/state/agent-learning/other-repos.jsonl`, and the next review PR
   lists the notes under "For other repos" for the user to carry over. Listed
   notes move to `other-repos-listed.jsonl`, which the miner reads so it does
   not repeat them.
@@ -83,8 +84,8 @@ lesson applies.
 
 Two sources feed the inbox:
 
-- **The weekly miner.** `digest.py` condenses the week's Claude and Codex
-  sessions in every project (each directory under `~/.claude/projects`, and
+- **The daily miner.** `digest.py` condenses the Claude and Codex
+  sessions since the last pass in every project (each directory under `~/.claude/projects`, and
   every Codex session), not only `~/nix`: user prompts and corrections, failed
   tool calls, commands repeated three or more times, hook blocks, and session
   size. Sessions under `/tmp` (scratch and test runs, the `-tmp-*` project
@@ -126,31 +127,57 @@ Use `route: implement-fix` for candidates that are really backlog items, such as
 "make `merge-gate` require lint." Use `promote-*` routes for agent behavior
 improvements.
 
-## Review (weekly, unattended)
+## The loop (unattended)
 
-The `agent-learning-weekly` user timer on `main`
-([`home/profiles/agent-learning.nix`](../../home/profiles/agent-learning.nix))
-runs `scripts/weekly.sh` every Friday at 10:00 (the day of the weekly
-`flake.lock` update). Interactive Claude sign-ins expire, so the reviewer uses a `claude setup-token` token from
-`home/users/user/secrets/agent-learning.yaml` (`claude_token`; set it with
-`scripts/rotate-secret.sh set`):
+[`home/profiles/agent-learning.nix`](../../home/profiles/agent-learning.nix)
+runs it on `main` as user units; `agent-learning mine|review|status` runs the
+same scripts by hand. Interactive Claude sign-ins expire, so the reviewer uses a
+`claude setup-token` token from `home/users/user/secrets/agent-learning.yaml`
+(`claude_token`; set it with `scripts/rotate-secret.sh set`).
 
-1. digest and miner, as above;
-2. the **reviewer**, Claude Opus with fresh context in its own worktree of
-   `origin/main`, follows [`prompts/reviewer.md`](prompts/reviewer.md). It
-   picks at most 8 candidates, verifies each against the source, and promotes
-   (implements and validates), rejects, supersedes or defers it. It cannot
-   commit, push or open PRs;
-3. the script archives the decided candidates, commits, opens one PR, and
-   enables auto-merge when every changed path is on the agent surface
-   (`.agents/`, `.claude/`, `.codex/`, `CLAUDE.md` files, `docs/`, `tests/`).
-   `merge-gate` is then the gate. A PR that touches anything else waits for the
-   user. Deferred candidates stay in the inbox;
-4. it posts a summary to ntfy (source "Agents").
+1. **Mine, daily** (`agent-learning-mine.timer`, 10:00): `mine.sh` digests the
+   sessions since `last-mined` and runs the miner. Neither CLI's agent
+   instructions are sent: the miner gets a one-line system prompt, which cuts
+   Codex's fixed overhead from ~26k to ~21k tokens and Claude's from ~86k to
+   ~2k. Candidates are validated and filed.
+2. **Gate** (`review.sh`, the `agent-learning-review` unit): after each mining
+   pass, and whenever the inbox changes (a path unit, so a session's capture
+   counts), it starts a review when at least 5 candidates are reviewable, or at
+   least one is and the last review was 7 or more days ago. Below that it exits
+   at once. One review runs at a time.
+3. **Review, in batches.** Up to 8 candidates fit one reviewer. More are split
+   by the area they target (the top directory of the first target), so two
+   PRs rarely touch the same files, and at most 2 reviewers run at once; one
+   when Claude's 5-hour usage is at 70% or more, none at 90%. Each reviewer is
+   Claude Opus with fresh context in its own worktree of `origin/main`,
+   following [`prompts/reviewer.md`](prompts/reviewer.md): it verifies each
+   candidate in its batch against the source and promotes (implements and
+   validates), rejects, supersedes or defers it. It cannot commit, push or open
+   PRs.
+4. **PR per batch.** The script archives the decided candidates, commits,
+   opens the PR, and enables auto-merge when every changed path is on the agent
+   surface (`.agents/`, `.claude/`, `.codex/`, `CLAUDE.md` files, `docs/`,
+   `tests/`); `merge-gate` is then the gate. A PR that touches anything else
+   waits for the user. ntfy (source "Agents") hears of each PR and of failures.
+5. **Deferral.** A deferred candidate stays in the inbox with `status:
+deferred`, `deferred_until` (30 days) and `deferred_reason`, and is not
+   reviewable, nor counted by the gate, before that date.
 
-`agent-learning-weekly --dry-run` runs only the digest and miner;
-`--review-only` skips the miner. Runs keep their prompts, outputs and logs
-under `~/.local/state/agent-learning/runs/` (the last 12).
+Thresholds and the reviewer cap are options of `fleet.agentLearning`
+(`reviewAt`, `reviewDays`, `maxReviewers`, `mineSchedule`).
+
+### Measuring it
+
+Every mining and review run appends one line to
+`~/.local/state/agent-learning/metrics.jsonl`: sessions read, digest and
+prompt size, tokens in and out, cost where the CLI reports it, duration, and
+candidates filed or decided. `agent-learning status` prints the queue, what
+the gate would do now, the recent runs and the next timer. Runs keep their
+prompts, outputs and logs under `~/.local/state/agent-learning/runs/` (the
+last 30). `agent-learning mine --replay <run dir>` sends a saved prompt to
+the miner again and prints the candidates without filing them, so a prompt or
+model change can be compared on the same input; `agent-learning review --plan`
+shows the gate's decision and batches without running anything.
 
 The `review-learning-candidates` skill is the same review done by hand.
 
