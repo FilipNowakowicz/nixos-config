@@ -134,8 +134,24 @@ stdenvNoCC.mkDerivation {
     makeWrapper ${python3}/bin/python3 $out/bin/quiet-agent-resume \
       --add-flags "$out/share/quiet-shell/scripts/resume.py" \
       --suffix PATH : ${lib.concatStringsSep ":" ([ (lib.makeBinPath [ coreutils ]) ] ++ extraPath)}
-    makeWrapper ${quickshell}/bin/qs $out/bin/quiet-shell-ipc \
-      --add-flags "ipc -p $out/share/quiet-shell call shell"
+    # Reaches the shell started from this package. When none is (the running shell
+    # is a newer or older build, for example after only part of a switch landed),
+    # it falls back to the quiet-shell service's own process, so hooks and
+    # theme-switch keep reaching the desktop's shell.
+    cat >$out/bin/quiet-shell-ipc <<EOF
+    #!${lib.getExe bash}
+    reply=\$(${quickshell}/bin/qs ipc -p $out/share/quiet-shell call shell "\$@" 2>&1)
+    status=\$?
+    case \$reply in
+    "No running instances"* | "Could not open config"*)
+      pid=\$(${systemd}/bin/systemctl --user show -p MainPID --value quiet-shell.service 2>/dev/null)
+      [ "\''${pid:-0}" -gt 0 ] && exec ${quickshell}/bin/qs ipc --pid "\$pid" call shell "\$@"
+      ;;
+    esac
+    [ -z "\$reply" ] || printf '%s\\n' "\$reply"
+    exit \$status
+    EOF
+    chmod +x $out/bin/quiet-shell-ipc
     runHook postInstall
   '';
 
