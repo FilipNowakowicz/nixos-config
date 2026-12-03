@@ -38,6 +38,19 @@ hl.device({
 	accel_profile = "flat",
 })
 hl.gesture({ fingers = 3, direction = "horizontal", action = "workspace" })
+-- Up opens the overview; down drops the scratch terminal (SUPER+grave, below).
+hl.gesture({ fingers = 3, direction = "up", action = function()
+	hl.dispatch(hl.dsp.global("quiet-shell:overview"))
+end })
+hl.gesture({ fingers = 4, direction = "vertical", action = "fullscreen" })
+hl.gesture({ fingers = 4, direction = "horizontal", action = "move" })
+-- Pinch with three fingers zooms in around the pointer, and back out.
+hl.gesture({ fingers = 3, direction = "pinchout", action = "cursorZoom", zoom_level = 2 })
+hl.gesture({ fingers = 3, direction = "pinchin", action = "cursorZoom", zoom_level = 1 })
+-- With SUPER held, a sideways swipe scrolls a scrolling desktop's columns instead.
+hl.gesture({ fingers = 3, direction = "horizontal", mods = "SUPER", action = "scroll_move" })
+-- The pointer hides while typing and after 3 s at rest, in every app.
+hl.config({ cursor = { hide_on_key_press = true, inactive_timeout = 3 } })
 hl.config({
 	general = {
 		gaps_in = 8,
@@ -62,9 +75,6 @@ hl.workspace_rule({ workspace = "w[tv1]", border_size = 0 })
 hl.config({
 	decoration = {
 		rounding = 12,
-		-- The inactive border is close to the wallpaper, so a faint dim marks focus too.
-		dim_inactive = true,
-		dim_strength = 0.05,
 		blur = {
 			enabled = true,
 			size = 4,
@@ -95,6 +105,14 @@ hl.config({ misc = {
 	force_default_wallpaper = 0,
 	disable_splash_rendering = true,
 	background_color = colors.background,
+	-- A viewer started from kitty (imv, mpv, zathura) takes the terminal's tile and
+	-- gives it back on close. Agents run in kitty too, so one opening a viewer hides
+	-- its terminal until the viewer closes.
+	enable_swallow = true,
+	swallow_regex = "^kitty$",
+	swallow_exception_regex = "^wev$",
+	-- A link opened from kitty brings the browser forward.
+	focus_on_activate = true,
 } })
 hl.config({ animations = {
 	enabled = true,
@@ -114,6 +132,8 @@ hl.animation({ leaf = "fadeOut", enabled = true, speed = 2.5, bezier = "smooth" 
 hl.animation({ leaf = "workspaces", enabled = true, speed = 3.0, bezier = "smooth", style = "slidefade 12%" })
 hl.animation({ leaf = "specialWorkspace", enabled = true, speed = 3.0, bezier = "momentum", style = "slidevert" })
 hl.animation({ leaf = "layers", enabled = true, speed = 3.0, bezier = "smooth", style = "fade" })
+-- Pinch zoom (gestures above) eases in and out.
+hl.animation({ leaf = "zoomFactor", enabled = true, speed = 3, bezier = "smooth" })
 -- Desktop mode (SUPER+D) makes windows float, as on macOS or Windows. New windows open
 -- in the middle, open ones lift out where they are, and focus follows clicks instead of
 -- the pointer. Leaving it tiles everything again except dialogs and tools.
@@ -287,7 +307,64 @@ hl.bind("SUPER + SHIFT + s", hl.dsp.global("quiet-shell:screenshot"))
 hl.bind("SUPER + slash", hl.dsp.global("quiet-shell:shortcuts"))
 hl.bind("SUPER + minus", hl.dsp.window.move({ workspace = "special:minimized", follow = false }))
 hl.layer_rule({ name = "quiet-glass", match = { namespace = "quiet-shell" }, blur = true, ignore_alpha = 0.02 })
-hl.bind("SUPER + M", hl.dsp.exec_cmd("hypr-layout-cycle"))
+-- SUPER+M changes the layout of this desktop only: dwindle, master, scrolling. The
+-- choice survives a config reload the way desktop mode does; a new session starts
+-- every desktop on dwindle.
+local layouts = { "dwindle", "master", "scrolling" }
+local layout_state = (os.getenv("XDG_RUNTIME_DIR") or "/tmp")
+	.. "/hypr/"
+	.. (os.getenv("HYPRLAND_INSTANCE_SIGNATURE") or "")
+	.. "/desktop-layouts"
+local desktop_layouts = {}
+do
+	local f = io.open(layout_state, "r")
+	if f then
+		for id, layout in f:read("a"):gmatch("(%d+)=(%a+)") do
+			desktop_layouts[id] = layout
+			hl.workspace_rule({ workspace = id, layout = layout })
+		end
+		f:close()
+	end
+end
+hl.bind("SUPER + M", function()
+	local ws = hl.get_active_workspace()
+	if not ws or ws.special then
+		return
+	end
+	local next = layouts[1]
+	for i, name in ipairs(layouts) do
+		if name == ws.tiled_layout then
+			next = layouts[i % #layouts + 1]
+		end
+	end
+	local id = tostring(ws.id)
+	hl.workspace_rule({ workspace = id, layout = next })
+	desktop_layouts[id] = next
+	local f = io.open(layout_state, "w")
+	if f then
+		for k, v in pairs(desktop_layouts) do
+			f:write(k, "=", v, "\n")
+		end
+		f:close()
+	end
+	hl.exec_cmd("notify-send -t 1200 Layout '" .. next .. "'")
+end)
+-- Scrolling: step the column's width through 1/3, 1/2, 2/3 and full.
+-- Master: swap the focused window into the big spot.
+hl.bind("SUPER + ALT + period", hl.dsp.layout("colresize +conf"))
+hl.bind("SUPER + ALT + comma", hl.dsp.layout("colresize -conf"))
+hl.bind("SUPER + ALT + Return", hl.dsp.layout("swapwithmaster master"))
+-- A terminal that drops over whatever is open and keeps running when hidden.
+-- SUPER+grave or three fingers down; the first use starts it.
+hl.workspace_rule({ workspace = "special:scratch", gaps_out = 60 })
+local function scratch()
+	if #hl.get_workspace_windows("special:scratch") == 0 then
+		hl.dispatch(hl.dsp.exec_cmd("kitty --class scratch", { workspace = "special:scratch" }))
+	end
+	hl.dispatch(hl.dsp.workspace.toggle_special("scratch"))
+end
+hl.bind("SUPER + grave", scratch)
+hl.gesture({ fingers = 3, direction = "down", action = scratch })
 hl.bind("SUPER + h", hl.dsp.focus({ direction = "left" }))
 hl.bind("SUPER + j", hl.dsp.focus({ direction = "down" }))
 hl.bind("SUPER + k", hl.dsp.focus({ direction = "up" }))

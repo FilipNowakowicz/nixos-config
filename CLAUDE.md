@@ -151,7 +151,10 @@ See [`docs/security.md`](docs/security.md) for the full secrets/exposure model.
   ask. One issue (and usually one PR) per problem; do not split related fixes
   into many issues.
 - UI changes (quiet shell, Hyprland): switch `main` from the branch and let the
-  user try it before merging.
+  user try it before merging. `nixos-switch-main` only builds `~/nix`, so with
+  that checkout clean, `git -C ~/nix checkout --detach <commit>`, run
+  `sudo -n nixos-switch-main`, and `git -C ~/nix checkout main` in the same
+  command. Build small switches locally; `--remote` is for big builds.
 - Ask before using the user's real screen or changing TTY.
 - Prefer Home Manager for user-level config over system-level.
 - Keep things declarative — avoid imperative workarounds.
