@@ -110,6 +110,17 @@ in
     # connections too. This only gets them past Mullvad: nixos-fw still admits
     # just the ports in firewall.interfaces.tailscale0, and Tailscale's ACL
     # still decides which peers may send at all.
+    #
+    # tailscaled's own UDP (WireGuard to peers, STUN to find this host's
+    # endpoint) leaves outside Mullvad, so peers can reach main directly: a
+    # Mullvad exit takes no inbound UDP, which left every peer that cannot be
+    # reached first (the tablet streaming from Sunshine) on a DERP relay at
+    # 400 ms instead of a direct path at 5 ms. tailscaled marks its sockets
+    # 0x80000; the route chain gives those UDP packets Mullvad's split-tunnel
+    # marks, and the new packet mark reroutes them past Mullvad's table to the
+    # real interface. The payload is WireGuard end to end, so peers and the
+    # STUN servers see the real address and nothing else. Its TCP (the control
+    # plane and DERP) stays in the tunnel, as does all other traffic.
     nftables.tables."tailscale-mullvad-compat" = {
       family = "inet";
       content = ''
@@ -120,6 +131,10 @@ in
         chain prerouting {
           type filter hook prerouting priority mangle - 1;
           iifname "tailscale0" ct mark set 0x00000f41
+        }
+        chain tailscaled-udp {
+          type route hook output priority mangle - 1;
+          meta l4proto udp meta mark & 0x00ff0000 == 0x00080000 ct mark set 0x00000f41 meta mark set 0x6d6f6c65
         }
       '';
     };
