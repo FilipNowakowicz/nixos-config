@@ -306,6 +306,10 @@ let
         tailscaleEnabled = cfg.services.tailscale.enable or false;
         bothEnabled = mullvadEnabled && tailscaleEnabled;
         nftContent = cfg.networking.nftables.tables."tailscale-mullvad-compat".content or "";
+        # Match the declaration and hook together so another chain cannot supply the priority.
+        tailscaledUdpHasPriority =
+          builtins.match "(.*\n)?[[:blank:]]*chain tailscaled-udp[[:space:]]*[{][[:space:]]*type route hook output priority mangle [+] 1;.*" nftContent
+          != null;
         bypassService = cfg.systemd.services.tailscale-bypass-routing or null;
         tailscaledPostStart = cfg.systemd.services.tailscaled.postStart or "";
         mullvadPostStart = cfg.systemd.services.mullvad-daemon.postStart or "";
@@ -331,13 +335,8 @@ let
           (lib.optionalString (
             bothEnabled && !lib.hasInfix "priority filter - 1" nftContent
           ) "tailscale-mullvad-compat nftables chain must run before Mullvad's filter priority")
-          (lib.optionalString
-            (
-              bothEnabled
-              && lib.hasInfix "chain tailscaled-udp" nftContent
-              && !lib.hasInfix "type route hook output priority mangle + 1;" nftContent
-            )
-            "tailscale-mullvad-compat tailscaled-udp chain must run after tailscaled's mangle rule (priority mangle + 1), which overwrites the conntrack mark"
+          (lib.optionalString (bothEnabled && !tailscaledUdpHasPriority)
+            "tailscale-mullvad-compat must define tailscaled-udp as a route output chain at priority mangle + 1"
           )
           (lib.optionalString (
             bothEnabled && !lib.hasInfix ''oifname "tailscale0"'' nftContent

@@ -138,15 +138,31 @@ let
     disko.devices.disk.main.content.subvolumes."/@persist".mountpoint = "/persist";
   };
 
+  mullvadOutputChain = ''
+    chain output {
+      type filter hook output priority filter - 1;
+      oifname "tailscale0" ct mark set 0x00000f41 meta mark set 0x6d6f6c65
+    }
+  '';
+  tailscaledUdpChain = ''
+    chain tailscaled-udp {
+      type route hook output priority mangle + 1;
+      meta mark & 0x00ff0000 == 0x00080000 udp sport 41641 ct mark set 0x00000f41 meta mark set 0x6d6f6c65
+    }
+  '';
+  mullvadNftContent = mullvadOutputChain + tailscaledUdpChain;
+  checkMullvadNftContent =
+    content:
+    mainChecks.mullvadTailscaleCoexistence.check (
+      lib.recursiveUpdate mullvadTailscaleConfig {
+        networking.nftables.tables."tailscale-mullvad-compat" = { inherit content; };
+      }
+    );
+
   mullvadTailscaleConfig = {
     networking = {
       firewall.checkReversePath = "loose";
-      nftables.tables."tailscale-mullvad-compat".content = ''
-        chain output {
-          type filter hook output priority filter - 1;
-          oifname "tailscale0" ct mark set 0x00000f41 meta mark set 0x6d6f6c65
-        }
-      '';
+      nftables.tables."tailscale-mullvad-compat".content = mullvadNftContent;
     };
     services = {
       mullvad-vpn.enable = true;
@@ -792,40 +808,28 @@ let
 
     testMullvadTailscaleCoexistenceRejectsMissingMarks = {
       expr =
-        (mainChecks.mullvadTailscaleCoexistence.check (
-          mullvadTailscaleConfig
-          // {
-            networking = mullvadTailscaleConfig.networking // {
-              nftables.tables."tailscale-mullvad-compat".content = ''
-                chain output {
-                  type filter hook output priority filter - 1;
-                  oifname "tailscale0" meta mark set 0x6d6f6c65
-                }
-              '';
-            };
-          }
-        )).message;
+        (checkMullvadNftContent (lib.replaceStrings [ "ct mark set 0x00000f41" ] [ "" ] mullvadNftContent))
+        .message;
       expected = "tailscale-mullvad-compat nftables chain must set Mullvad's conntrack bypass mark";
     };
 
-    testMullvadTailscaleCoexistenceRejectsEarlyTailscaledUdpChain = {
+    testMullvadTailscaleCoexistenceRejectsMissingTailscaledUdpChain = {
+      expr = (checkMullvadNftContent mullvadOutputChain).passed;
+      expected = false;
+    };
+
+    testMullvadTailscaleCoexistenceRejectsPriorityInOtherChain = {
       expr =
-        (mainChecks.mullvadTailscaleCoexistence.check (
-          mullvadTailscaleConfig
-          // {
-            networking = mullvadTailscaleConfig.networking // {
-              nftables.tables."tailscale-mullvad-compat".content =
-                mullvadTailscaleConfig.networking.nftables.tables."tailscale-mullvad-compat".content
-                + ''
-                  chain tailscaled-udp {
-                    type route hook output priority mangle - 1;
-                    meta mark & 0x00ff0000 == 0x00080000 udp sport 41641 ct mark set 0x00000f41 meta mark set 0x6d6f6c65
-                  }
-                '';
-            };
-          }
+        (checkMullvadNftContent (
+          mullvadOutputChain
+          + lib.replaceStrings [ "mangle + 1" ] [ "mangle - 1" ] tailscaledUdpChain
+          + ''
+            chain unrelated {
+              type route hook output priority mangle + 1;
+            }
+          ''
         )).message;
-      expected = "tailscale-mullvad-compat tailscaled-udp chain must run after tailscaled's mangle rule (priority mangle + 1), which overwrites the conntrack mark";
+      expected = "tailscale-mullvad-compat must define tailscaled-udp as a route output chain at priority mangle + 1";
     };
 
     testMullvadTailscaleCoexistenceRejectsOrderingCycle = {
