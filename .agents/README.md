@@ -1,8 +1,7 @@
 # Agent Workflow
 
 This directory holds shared agent workflow artifacts for this repository:
-skills, learning-candidate tooling, repo-map helpers, and the issue-readiness
-lint in `scripts/`.
+skills, learning-candidate tooling, and the issue-readiness lint in `scripts/`.
 
 ## Validation And CI Tiers
 
