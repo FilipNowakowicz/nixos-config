@@ -118,5 +118,25 @@ pkgs.runCommand "scan-plaintext-secrets-check"
       exit 1
     fi
 
+    # 11. A tracked file whose name Git quotes (non-ASCII) is still scanned
+    new_fixture non-ascii-name
+    printf 'api_key = "%s"\n' "$fake_key" > "$(printf 'caf\303\251.txt')"
+    git add -A
+    if bash "$scan"; then
+      echo "expected exit 1 for a secret in a non-ASCII file name" >&2
+      exit 1
+    fi
+
+    # 12. A tracked file that cannot be read fails the scan, not passes it
+    new_fixture unreadable
+    printf 'clean\n' > locked.txt
+    git add locked.txt
+    chmod 000 locked.txt
+    if bash "$scan"; then
+      echo "expected exit 1 for an unreadable tracked file" >&2
+      exit 1
+    fi
+    chmod 644 locked.txt
+
     touch "$out"
   ''

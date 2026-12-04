@@ -112,7 +112,18 @@ check_path() {
     return 0
   fi
 
-  if grep -Eiq -- "$pattern" < <(content "$path"); then
+  # grep -c reads all of its input, so the reader never gets SIGPIPE and its
+  # status means something: a file that cannot be read fails the scan rather
+  # than passing it as clean.
+  local status
+  {
+    content "$path" | grep -Eic -- "$pattern" >/dev/null
+    status=("${PIPESTATUS[@]}")
+  } || true
+  if [[ ${status[0]} != 0 || ${status[1]} -gt 1 ]]; then
+    echo "Could not scan: $path" >&2
+    has_failed=1
+  elif [[ ${status[1]} == 0 ]]; then
     echo "Potential plaintext secret in: $path" >&2
     if [[ $mode == staged ]]; then
       echo "Stage an entry in $allowlist_file and re-run the commit if this is intentional." >&2
@@ -126,9 +137,10 @@ if [[ $mode == staged ]]; then
     [[ -n $path ]] && check_path "$path"
   done
 else
-  while IFS= read -r path; do
-    [[ -n $path ]] && check_path "$path"
-  done < <(git ls-files)
+  # NUL-separated, so names Git would quote (non-ASCII, say) are still found.
+  while IFS= read -r -d '' path; do
+    check_path "$path"
+  done < <(git ls-files -z)
 fi
 
 exit "$has_failed"
