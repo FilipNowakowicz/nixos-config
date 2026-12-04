@@ -65,18 +65,24 @@ in
       dns = {
         bind_hosts = [ "0.0.0.0" ];
         port = 53;
-        upstream_dns = [
-          "https://1.1.1.1/dns-query"
-          "https://8.8.8.8/dns-query"
-        ];
+        # Lookups AdGuard has not cached leave from this VM's fixed address, so
+        # send them to a resolver that keeps no client addresses: Quad9's main
+        # service (validating, no EDNS Client Subnet). Cloudflare answers only
+        # when Quad9 does not, so DNS keeps working through an outage.
+        upstream_dns = [ "https://dns.quad9.net/dns-query" ];
+        fallback_dns = [ "https://1.1.1.1/dns-query" ];
         bootstrap_dns = [
           "9.9.9.9"
-          "8.8.8.8"
+          "149.112.112.112"
         ];
-        upstream_mode = "load_balance";
+        # Never pass a subnet of the asking client upstream.
+        edns_client_subnet.enabled = false;
         cache_enabled = true;
         cache_size = 4194304;
       };
+      # Keep a week of queries for troubleshooting rather than the default 90
+      # days of who looked up what (the log is also in the restic backups).
+      querylog.interval = "168h";
       filters = [
         {
           enabled = true;

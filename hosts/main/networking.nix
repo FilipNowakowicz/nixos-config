@@ -155,15 +155,30 @@ in
         # conflict-renaming loop when another peer already owns main.local.
         LLMNR = "false";
         MulticastDNS = "false";
+        # No built-in public resolvers (Cloudflare, Google) for when no link
+        # has DNS: then a lookup should fail, not go out on its own.
+        FallbackDNS = "";
       };
     };
 
     tailscale = {
       enable = true;
       openFirewall = true;
+      # Stop the client uploading its logs to Tailscale; they are only for
+      # Tailscale's support, and carry endpoints and peers.
+      extraDaemonFlags = [ "--no-logs-no-support" ];
     };
 
-    mullvad-vpn.enable = true;
+    mullvad-vpn = {
+      enable = true;
+      # Block all traffic from early boot until the daemon takes over, as
+      # Mullvad ships it for its own packages; lockdown alone starts only with
+      # the daemon, after the network is up.
+      enableEarlyBootBlocking = true;
+      # mullvad-exclude runs a program outside the tunnel and lockdown. Nothing
+      # here uses it, so do not ship the way around the kill switch.
+      enableExcludeWrapper = false;
+    };
   };
 
   # NetworkManager manages networking; avoid boot blocking on online targets.
@@ -202,6 +217,13 @@ in
     # (tailscaled's postStart, or tailscale-bypass-routing) reconnects Mullvad
     # if its rules landed behind tailscaled's.
     mullvad-daemon.postStart = lib.mkAfter "${tailscaleBypassRules} || true";
+
+    # The early-boot blocker puts Mullvad's firewall in its blocking state. At
+    # boot the daemon replaces that once it starts; run against a live daemon
+    # (a switch that adds the unit, or a daemon restart) it would cut the
+    # connected tunnel off until the next reconnect. The daemon's management
+    # socket in /run exists only once it has run since boot.
+    mullvad-early-boot-blocking.unitConfig.ConditionPathExists = "!/run/mullvad-vpn";
 
     # Tailscale coexistence is handled at the nftables layer: outgoing
     # tailscale0 packets are marked with Mullvad's split-tunnel exclusion
