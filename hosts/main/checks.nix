@@ -684,6 +684,52 @@ let
       touch $out
     '';
 
+  restoreCanaryBehaviour =
+    let
+      canary = import ./restic-restore-canary.nix { inherit pkgs; };
+    in
+    pkgs.runCommand "restic-restore-canary-behaviour"
+      {
+        nativeBuildInputs = [
+          pkgs.restic
+          pkgs.sqlite
+        ];
+      }
+      ''
+        export RESTIC_PASSWORD=fixture
+        echo "$PWD/repo" > repo-file
+        restic --repository-file repo-file --no-cache init -q
+        db="$PWD/anki/workspace/state.sqlite3"
+        copy="$PWD/anki/restic-snapshot/state.sqlite3"
+        mkdir -p "$(dirname "$db")" "$(dirname "$copy")"
+        echo fixture > machine-id
+        backup() { restic --repository-file repo-file --no-cache backup -q "$PWD/machine-id" "$PWD/anki/restic-snapshot"; }
+        check() { ${canary} repo-file "$PWD/machine-id" "$PWD/anki"; }
+        mustFail() {
+          if check; then echo "canary accepted $1" >&2; exit 1; fi
+        }
+
+        backup
+        check  # Before first use.
+        touch "$db"
+        mustFail "missing initial snapshot"
+        touch "$copy"
+        backup
+        mustFail "empty snapshot"
+        echo corrupt > "$copy"
+        backup
+        mustFail "corrupt snapshot"
+        rm "$db"
+        mustFail "corrupt archived copy after the live file disappears"
+        rm "$copy"
+        sqlite3 "$copy" 'CREATE TABLE cards (id INTEGER);'
+        backup
+        check
+        touch "$db"
+        check
+        touch "$out"
+      '';
+
   # Back up a marker tree with main's effective paths and excludes, restore it,
   # and require each marker to be present or absent. This catches an exclude
   # that swallows a listed path, which a paths-only invariant cannot see.
@@ -768,6 +814,7 @@ in
     python-development-main-ci = checkPythonFiles (hmUserOf nixosConfigurations.main-ci);
     main-backup-coverage = mainBackupCoverage;
     main-backup-persistence-cases = mainBackupPersistenceCases;
+    restic-restore-canary-behaviour = restoreCanaryBehaviour;
     restic-wait-repo-behaviour = resticWaitRepoBehaviour;
     nixos-switch-main-arguments = switchMainRefusesBadArguments;
   };

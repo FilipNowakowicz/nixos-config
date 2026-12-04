@@ -45,41 +45,17 @@ let
   inherit (config.profiles.observability.collectors.metrics) durableTextfileDir;
   restoreTestMetric = (import ../../lib/backup-evidence.nix).metrics.restoreTest;
 
-  # Proves the snapshot just written can be read back: one stable file must
-  # match its live copy byte for byte, and the Anki snapshot must pass
-  # SQLite's integrity check. About 25 MB of B2 download per run (mostly
-  # restic's index, as --no-cache refetches it), well inside
-  # the 1 GB daily cap that lib/backup-check.nix budgets for.
-  restoreCanary = pkgs.writeShellScript "restic-restore-canary" ''
-    set -eu
-    restic() {
-      ${pkgs.restic}/bin/restic --repository-file=${config.sops.secrets.restic_repository.path} \
-        --no-cache --retry-lock 30m "$@"
-    }
-    # The unit's private /tmp, removed with the unit.
-    workdir=$(${pkgs.coreutils}/bin/mktemp -d /tmp/restic-restore-canary.XXXXXX)
-
-    restic dump latest /etc/machine-id > "$workdir/machine-id"
-    ${pkgs.diffutils}/bin/cmp "$workdir/machine-id" /etc/machine-id
-
-    # The snapshot is absent until anki-generator first creates its database.
-    restic ls latest ${ankiSnapshotDir} > "$workdir/anki-ls"
-    if ${pkgs.gnugrep}/bin/grep -qx '${ankiSnapshotDir}/state.sqlite3' "$workdir/anki-ls"; then
-      restic dump latest ${ankiSnapshotDir}/state.sqlite3 > "$workdir/anki.sqlite3"
-      [ "$(${pkgs.sqlite}/bin/sqlite3 -readonly "$workdir/anki.sqlite3" 'PRAGMA integrity_check;')" = ok ]
-    fi
-
-    ${mkPromScript {
-      name = "restic_restore_canary.prom";
-      # Survives a reboot, like the backup and check stamps (profiles/backup.nix).
-      dir = durableTextfileDir;
-      lines = [
-        "# HELP ${restoreTestMetric} Unix timestamp of last successful restic restore canary"
-        "# TYPE ${restoreTestMetric} gauge"
-        "${restoreTestMetric} $(${pkgs.coreutils}/bin/date +%s)"
-      ];
-    }}
-  '';
+  restoreCanary = import ./restic-restore-canary.nix { inherit pkgs; };
+  restoreStamp = mkPromScript {
+    name = "restic_restore_canary.prom";
+    # Survives a reboot, like the backup and check stamps (profiles/backup.nix).
+    dir = durableTextfileDir;
+    lines = [
+      "# HELP ${restoreTestMetric} Unix timestamp of last successful restic restore canary"
+      "# TYPE ${restoreTestMetric} gauge"
+      "${restoreTestMetric} $(${pkgs.coreutils}/bin/date +%s)"
+    ];
+  };
 in
 {
   # The registry flag is what makes BackupEvidenceMissing expect this stamp.
@@ -202,7 +178,8 @@ in
           Type = "oneshot";
           EnvironmentFile = config.sops.secrets.b2_credentials.path;
           ExecStartPre = waitForRepo "restic-restore-canary-local";
-          ExecStart = restoreCanary;
+          ExecStart = "${restoreCanary} ${config.sops.secrets.restic_repository.path} /etc/machine-id ${ankiLocal}";
+          ExecStartPost = restoreStamp;
           PrivateTmp = true;
         };
       };
