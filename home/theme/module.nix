@@ -91,9 +91,12 @@ let
 
   # Shows the linked wallpaper through the running awww daemon, waiting up to
   # five seconds for it to answer. $1 is the transition: "fade" for a theme
-  # switch, "none" when the unit starts.
+  # switch, "none" when the unit starts. Also on PATH as `wallpaper-show`:
+  # the daemon runs without a cache, so a screen that appears later (a dock,
+  # a headless output) stays black until something shows the image again,
+  # which the compositor's monitor hotplug hook does.
   wallpaperFile = "${config.home.homeDirectory}/.local/share/wallpapers/current.png";
-  wallpaperShow = pkgs.writeShellScript "wallpaper-show" ''
+  wallpaperShowBin = pkgs.writeShellScriptBin "wallpaper-show" ''
     for ((i = 0; i < 50; i++)); do
       ${pkgs.awww}/bin/awww query >/dev/null 2>&1 && break
       ${pkgs.coreutils}/bin/sleep 0.1
@@ -101,6 +104,7 @@ let
     exec ${pkgs.awww}/bin/awww img --transition-type "''${1:-fade}" \
       --transition-duration 0.8 --transition-fps 60 ${lib.escapeShellArg wallpaperFile}
   '';
+  wallpaperShow = lib.getExe wallpaperShowBin;
 
   # The runtime switcher. Lives with the module so the public homeModule ships
   # both halves of the system; the build-time generation above and this script
@@ -599,7 +603,10 @@ in
 
   config = {
     themes._nvimPaletteFile = nvimPaletteFile;
-    home.packages = [ themeSwitch ];
+    home.packages = [
+      themeSwitch
+      wallpaperShowBin
+    ];
 
     # btop takes its colours from the running theme (linked above) over the
     # terminal's own, translucent background. Home Manager owns btop.conf, so
