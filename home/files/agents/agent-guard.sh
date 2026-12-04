@@ -17,7 +17,10 @@
 # of each statement, so a commit message that merely mentions .env passes.
 #
 # usage: agent-guard < hook-input.json | agent-guard --self-test
-set -uo pipefail
+# Nix runs it with errexit (writeShellApplication), so a test that fails must
+# never be a statement's last word: every check is an if, and guard() and the
+# script end in an explicit success.
+set -euo pipefail
 
 emit() { # $1=reason
   jq -cn --arg r "$1" '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $r}}'
@@ -67,7 +70,7 @@ check_bash() { # $1=command
   if grep -qE '(^|[;&|[:space:]])(git([[:space:]]+-[cC][[:space:]]+[^[:space:]]+)*[[:space:]]+commit|gh[[:space:]]+(pr|issue)[[:space:]]+(create|edit|comment|merge))' <<<"$cmd"; then
     check_attribution "$cmd"
     while IFS= read -r file; do
-      [[ -n $file && $file != - && -r $file ]] && check_attribution "$(head -c 200000 "$file")"
+      if [[ -n $file && $file != - && -r $file ]]; then check_attribution "$(head -c 200000 "$file")"; fi
     done < <(grep -oE '(-F|--file|--body-file)[ =][^ ;&|]+' <<<"$cmd" | sed -E 's/^(-F|--file|--body-file)[ =]//')
   fi
   # Secrets: each statement's command name and its plain-word arguments. Quoted
@@ -89,11 +92,11 @@ check_bash() { # $1=command
     done
     # A redirect from a secret into anything: cmd < .env
     for word in "${words[@]}"; do
-      [[ $word == '<'?* ]] && is_secret "${word#<}" && secret_reason "${word#<}"
+      if [[ $word == '<'?* ]] && is_secret "${word#<}"; then secret_reason "${word#<}"; fi
     done
     # Separate `<` token followed by the file.
     for ((j = 0; j < ${#words[@]} - 1; j++)); do
-      [[ ${words[$j]} == '<' ]] && is_secret "${words[$((j + 1))]}" && secret_reason "${words[$((j + 1))]}"
+      if [[ ${words[$j]} == '<' ]] && is_secret "${words[$((j + 1))]}"; then secret_reason "${words[$((j + 1))]}"; fi
     done
   done < <(tr ';|&' '\n' <<<"$dequoted" | sed -E 's/^[[:space:]]*[({]*[[:space:]]*//; s/[[:space:]]*[)}][[:space:]]*$//')
 }
@@ -105,13 +108,13 @@ guard() {
   case $tool in
   Read | NotebookRead)
     path=$(jq -r '.tool_input.file_path // .tool_input.notebook_path // empty' <<<"$input")
-    [[ -n $path ]] && is_secret "$path" && secret_reason "$path"
+    if [[ -n $path ]] && is_secret "$path"; then secret_reason "$path"; fi
     ;;
   Grep)
     path=$(jq -r '.tool_input.path // empty' <<<"$input")
-    [[ -n $path ]] && is_secret "$path" && secret_reason "$path"
+    if [[ -n $path ]] && is_secret "$path"; then secret_reason "$path"; fi
     path=$(jq -r '.tool_input.glob // empty' <<<"$input")
-    [[ -n $path ]] && is_secret "$path" && secret_reason "$path"
+    if [[ -n $path ]] && is_secret "$path"; then secret_reason "$path"; fi
     ;;
   Bash | shell | exec_command | local_shell)
     check_bash "$(jq -r '.tool_input.command | if type == "array" then join(" ") else (. // "") end' <<<"$input")"
@@ -124,7 +127,11 @@ self_test() {
   local script=$0 failed=0
   decision() { # $1=tool $2=tool_input json
     local out
-    out=$(jq -cn --arg t "$1" --argjson i "$2" '{tool_name: $t, tool_input: $i}' | bash "$script")
+    # A hook that exits non-zero is reported as failed (and does not block).
+    out=$(jq -cn --arg t "$1" --argjson i "$2" '{tool_name: $t, tool_input: $i}' | bash -euo pipefail "$script") || {
+      echo "exit $?"
+      return
+    }
     if [[ -z $out ]]; then echo allow; else jq -r .hookSpecificOutput.permissionDecision <<<"$out"; fi
   }
   expect() { # $1=decision $2=tool $3=input
@@ -153,6 +160,9 @@ self_test() {
   expect deny Bash "$(bash_ 'python3 x.py < .env')"
   expect deny Bash "$(bash_ 'sudo cat /run/secrets/x')"
   expect allow Bash "$(bash_ 'cat .env.example')"
+  expect allow Bash "$(bash_ 'echo hi')"
+  expect allow Bash "$(bash_ 'cd ~/x && sed -i "s/a/b/" f && uv run ruff check .')"
+  expect deny Bash "$(bash_ 'echo start; ls; cd app && cat .env')"
   expect allow Bash "$(bash_ 'ls -la .env')"
   expect allow Bash "$(bash_ 'ssh -i ~/.ssh/id_ed25519 host true')"
   expect allow Bash "$(bash_ 'git add .env.example && git commit -m "Ignore .env files"')"
@@ -179,3 +189,4 @@ if [[ ${1:-} == --self-test ]]; then
   exit
 fi
 guard
+exit 0
