@@ -47,7 +47,8 @@ let
 
   # Proves the snapshot just written can be read back: one stable file must
   # match its live copy byte for byte, and the Anki snapshot must pass
-  # SQLite's integrity check. About 3 MB of B2 download per run, well inside
+  # SQLite's integrity check. About 25 MB of B2 download per run (mostly
+  # restic's index, as --no-cache refetches it), well inside
   # the 1 GB daily cap that lib/backup-check.nix budgets for.
   restoreCanary = pkgs.writeShellScript "restic-restore-canary" ''
     set -eu
