@@ -185,6 +185,18 @@ in
           };
           Install.WantedBy = [ "timers.target" ];
         };
+        # The gate also holds a due review while Claude's 5-hour usage is high,
+        # and nothing else wakes it when usage drops (on 2026-12-03 six
+        # candidates waited overnight for the next mine). Recheck hourly; when
+        # nothing is due it exits in well under a second.
+        timers.agent-learning-review = {
+          Unit.Description = "Recheck the learning review gate hourly";
+          Timer = {
+            OnCalendar = "hourly";
+            RandomizedDelaySec = "5m";
+          };
+          Install.WantedBy = [ "timers.target" ];
+        };
         # A session that files a candidate wakes the gate; below the threshold it
         # exits at once.
         paths.agent-learning-review = {
