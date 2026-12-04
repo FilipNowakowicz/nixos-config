@@ -47,6 +47,7 @@ in
     ./audits.nix
     ./hardening.nix
     ./build-resource-limits.nix
+    ./kernel-reboot.nix
     ./tailscale-cert.nix
     ./grafana.nix
     ./dashboards.nix
