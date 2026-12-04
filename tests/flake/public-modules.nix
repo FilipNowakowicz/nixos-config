@@ -86,17 +86,7 @@ let
       # forces what it installs and not only its option declarations.
       homeFeatures = {
         neovim.my.neovim.enable = true;
-        profiles-workflow-packs.workflowPacks =
-          lib.genAttrs
-            [
-              "browsing"
-              "coding"
-              "latex"
-              "learning"
-            ]
-            (_: {
-              enable = true;
-            });
+        profiles-workflow-packs.workflowPacks.latex.enable = true;
       };
       nixosDrv =
         _: module:
