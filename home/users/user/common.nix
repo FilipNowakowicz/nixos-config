@@ -19,8 +19,8 @@
     stateVersion = "24.11";
 
     sessionPath = [
+      # Where `uv tool install` puts its commands.
       "${config.home.homeDirectory}/.local/bin"
-      "${config.home.homeDirectory}/.npm-global/bin"
     ];
   };
 

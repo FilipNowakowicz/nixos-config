@@ -2,6 +2,7 @@
   config,
   lib,
   pkgs,
+  hostMeta,
   ...
 }:
 let
@@ -39,8 +40,55 @@ let
       echo "anki-generator-snapshot: snapshot failed; backing up the previous one" >&2
     fi
   '';
+
+  inherit (config.lib.profiles.observability) mkPromScript;
+  inherit (config.profiles.observability.collectors.metrics) durableTextfileDir;
+  restoreTestMetric = (import ../../lib/backup-evidence.nix).metrics.restoreTest;
+
+  # Proves the snapshot just written can be read back: one stable file must
+  # match its live copy byte for byte, and the Anki snapshot must pass
+  # SQLite's integrity check. About 3 MB of B2 download per run, well inside
+  # the 1 GB daily cap that lib/backup-check.nix budgets for.
+  restoreCanary = pkgs.writeShellScript "restic-restore-canary" ''
+    set -eu
+    restic() {
+      ${pkgs.restic}/bin/restic --repository-file=${config.sops.secrets.restic_repository.path} \
+        --no-cache --retry-lock 30m "$@"
+    }
+    # The unit's private /tmp, removed with the unit.
+    workdir=$(${pkgs.coreutils}/bin/mktemp -d /tmp/restic-restore-canary.XXXXXX)
+
+    restic dump latest /etc/machine-id > "$workdir/machine-id"
+    ${pkgs.diffutils}/bin/cmp "$workdir/machine-id" /etc/machine-id
+
+    # The snapshot is absent until anki-generator first creates its database.
+    restic ls latest ${ankiSnapshotDir} > "$workdir/anki-ls"
+    if ${pkgs.gnugrep}/bin/grep -qx '${ankiSnapshotDir}/state.sqlite3' "$workdir/anki-ls"; then
+      restic dump latest ${ankiSnapshotDir}/state.sqlite3 > "$workdir/anki.sqlite3"
+      [ "$(${pkgs.sqlite}/bin/sqlite3 -readonly "$workdir/anki.sqlite3" 'PRAGMA integrity_check;')" = ok ]
+    fi
+
+    ${mkPromScript {
+      name = "restic_restore_canary.prom";
+      # Survives a reboot, like the backup and check stamps (profiles/backup.nix).
+      dir = durableTextfileDir;
+      lines = [
+        "# HELP ${restoreTestMetric} Unix timestamp of last successful restic restore canary"
+        "# TYPE ${restoreTestMetric} gauge"
+        "${restoreTestMetric} $(${pkgs.coreutils}/bin/date +%s)"
+      ];
+    }}
+  '';
 in
 {
+  # The registry flag is what makes BackupEvidenceMissing expect this stamp.
+  assertions = [
+    {
+      assertion = hostMeta.backup.restoreTest or false;
+      message = "main runs a restore canary: set backup.restoreTest = true in lib/hosts.nix";
+    }
+  ];
+
   # Hidden maintenance mount for the filesystem top-level. btrbk snapshots
   # subvolumes by their real top-level names (`@home`, `@persist`) rather than
   # via nested mount paths.
@@ -141,6 +189,21 @@ in
         # and fails hard on the first DNS error. Inherits the module's
         # EnvironmentFile (B2 creds) and RESTIC_PASSWORD_FILE.
         ExecStartPre = lib.mkBefore [ (waitForRepo "restic-backups-local") ];
+      };
+      # Every successful backup is followed by a restore of part of it, so
+      # the canary's freshness tracks the backup's.
+      restic-backups-local.unitConfig.OnSuccess = [ "restic-restore-canary-local.service" ];
+
+      restic-restore-canary-local = {
+        description = "Restic workstation restore canary";
+        environment.RESTIC_PASSWORD_FILE = config.sops.secrets.restic_password.path;
+        serviceConfig = {
+          Type = "oneshot";
+          EnvironmentFile = config.sops.secrets.b2_credentials.path;
+          ExecStartPre = waitForRepo "restic-restore-canary-local";
+          ExecStart = restoreCanary;
+          PrivateTmp = true;
+        };
       };
 
       btrbk-local-snapshot-dir = {

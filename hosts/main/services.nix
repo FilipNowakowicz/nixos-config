@@ -40,12 +40,13 @@ in
         btrbk-local = "backups";
         restic-backups-local = "backups";
         restic-check-local = "backups";
+        restic-restore-canary-local = "backups";
       };
       services = [
-        # "prometheus"
         "btrbk-local"
         "restic-backups-local"
         "restic-check-local"
+        "restic-restore-canary-local"
         "thermald"
         "power-profiles-daemon"
       ];
