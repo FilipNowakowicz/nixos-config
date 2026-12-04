@@ -12,6 +12,7 @@ nh os switch --hostname main .
 systemctl status rollback-root.service --no-pager
 systemctl list-timers --all --no-pager | rg 'restic|btrfs|fstrim|nix'
 journalctl -b -u rollback-root.service --no-pager
+journalctl -b -1 -t freeze-sampler --no-pager   # top CPU/memory users before a freeze
 sudo systemctl status btrbk-local.timer --no-pager
 ```
 
