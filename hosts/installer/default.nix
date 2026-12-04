@@ -6,6 +6,13 @@
 
   boot.zfs.forceImportRoot = false;
 
+  # Every host here is a flake: a manual install from this ISO runs
+  # `nixos-install --flake`, and disko runs via `nix run`.
+  nix.settings.experimental-features = [
+    "nix-command"
+    "flakes"
+  ];
+
   networking.firewall.allowedTCPPorts = [ 22 ];
 
   services.openssh = {
