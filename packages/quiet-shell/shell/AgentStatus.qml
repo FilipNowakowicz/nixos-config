@@ -92,7 +92,10 @@ Singleton {
         jumpWanted = { sid, cwd };
         refresh();
     }
-    onInfoChanged: {
+    // Runs on every full answer, also one that repeats the last: waiting for the
+    // info to change would leave the click pending (and the polling full) forever
+    // when the session has no terminal to find.
+    function settleJump() {
         if (!jumpWanted || !probeFull)
             return;
         const s = bySid(jumpWanted.sid, jumpWanted.cwd);
@@ -132,25 +135,30 @@ Singleton {
         onRunningChanged: if (!running && root.again) { root.again = false; Qt.callLater(root.refresh); }
         stdout: StdioCollector {
             onStreamFinished: {
-                // The same answer again changes nothing, so nothing is redrawn.
-                if (text === root.lastText)
-                    return;
-                root.lastText = text;
-                try {
-                    const next = JSON.parse(text);
-                    // A brief answer knows nothing of activity; keep what the last
-                    // full one said for each session rather than blanking it.
-                    if (!root.probeFull && root.info) {
-                        const old = {};
-                        for (const s of root.info.sessions) old[s.id] = s;
-                        next.sessions = next.sessions.map(s => old[s.id] ? Object.assign({}, old[s.id], s, {
-                            subagents: old[s.id].subagents, terminal: old[s.id].terminal }) : s);
-                    }
-                    root.info = next;
-                } catch (e) {
-                    console.warn("quiet-shell: bad agents output", e);
-                }
+                root.take(text);
+                root.settleJump();
             }
+        }
+    }
+    // Takes in one answer from scripts/agents.py.
+    function take(text) {
+        // The same answer again changes nothing, so nothing is redrawn.
+        if (text === root.lastText)
+            return;
+        root.lastText = text;
+        try {
+            const next = JSON.parse(text);
+            // A brief answer knows nothing of activity; keep what the last
+            // full one said for each session rather than blanking it.
+            if (!root.probeFull && root.info) {
+                const old = {};
+                for (const s of root.info.sessions) old[s.id] = s;
+                next.sessions = next.sessions.map(s => old[s.id] ? Object.assign({}, old[s.id], s, {
+                    subagents: old[s.id].subagents, terminal: old[s.id].terminal }) : s);
+            }
+            root.info = next;
+        } catch (e) {
+            console.warn("quiet-shell: bad agents output", e);
         }
     }
     // One steady tick that asks when an answer is due: every 4 seconds while a
