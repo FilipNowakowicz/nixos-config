@@ -270,6 +270,13 @@ suppress_prefixlength 0` rule (at whatever pref Mullvad chooses) finds these
 Both `tailscaled.postStart` and `mullvad-daemon.postStart` also run the bypass
 script so routing is re-asserted whenever either daemon restarts.
 
+`mullvad-early-boot-blocking` puts Mullvad's firewall in its blocking state
+before the network comes up; the daemon replaces it when it starts. It is
+skipped while `/run/mullvad-vpn` exists (the daemon has run since boot), so a
+switch or daemon restart cannot cut off a connected tunnel. If the network is
+dead after boot with Mullvad stopped, `sudo systemctl start mullvad-daemon`
+or `mullvad reconnect` restores it.
+
 ## Gotchas
 
 - **disko changes are destructive** unless you are only changing metadata for a future reinstall.
