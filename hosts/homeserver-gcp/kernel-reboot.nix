@@ -14,6 +14,14 @@
 let
   rebootIfKernelChanged = pkgs.writeShellScript "reboot-if-kernel-changed" ''
     set -eu
+    # Hold the switch lock from the first generation read through the reboot
+    # request. A concurrent deploy or rollback could change the decision.
+    exec 9>/run/nixos/switch-to-configuration.lock
+    if ! ${pkgs.util-linux}/bin/flock --nonblock 9; then
+      echo "A deploy is switching the system; not rebooting tonight."
+      exit 0
+    fi
+
     changed=
     for part in kernel initrd kernel-modules; do
       booted=$(${pkgs.coreutils}/bin/readlink -f /run/booted-system/$part)
@@ -28,13 +36,6 @@ let
       exit 0
     fi
 
-    # A deploy holds this lock while it switches. Rebooting under it could
-    # leave a half-applied generation, so skip tonight and try again tomorrow.
-    exec 9>/run/nixos/switch-to-configuration.lock
-    if ! ${pkgs.util-linux}/bin/flock --nonblock 9; then
-      echo "A deploy is switching the system; not rebooting tonight."
-      exit 0
-    fi
     echo "Rebooting into the new kernel."
     ${pkgs.systemd}/bin/systemctl reboot
   '';
