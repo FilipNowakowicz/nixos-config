@@ -86,7 +86,7 @@ else
   {
     cat "$prompts/miner.md"
     printf '\n## KNOWN (open inbox and archive; do not re-propose)\n\n'
-    bash "$script_dir/index-candidates.sh" "$inbox" "$(learning_archive)" |
+    bash "$script_dir/index-candidates.sh" "$inbox" "$(learning_archive)" "$state/processed" |
       tail -n +2 | cut -f2,8 | sort -u | tail -n 300
     printf '\n## OTHER REPOS (already noted; do not repeat)\n\n'
     { cat "$other_pending" "$other_listed" 2>/dev/null || true; } | jq -r '"- \(.repo): \(.lesson | gsub("\n"; " "))"' | tail -n 100
@@ -144,14 +144,25 @@ fi
 # ---------------------------------------------------------------- 3. file
 today=$(date +%F)
 expires=$(date -d '+90 days' +%F)
-filed=0
+filed=0 noted=0
 while IFS= read -r c; do
   q() { jq -r "$1" <<<"$c"; }
   id="$today-$(q .slug)"
+  # A lesson for another project goes to that repo's reviewer when it is a
+  # GitHub checkout under ~; anything else (a deleted repo, a folder that is
+  # not one) stays a note for the user, as before.
+  for_repo=$(q '.repo // empty')
+  [[ $(q .scope) != global && -n $for_repo && $for_repo != "$primary" ]] || for_repo=
+  if [[ -n $for_repo ]] && ! repo_path "$for_repo" >/dev/null; then
+    jq -c --arg d "$today" '{repo, lesson: "\(.observation) \(.proposed_upgrade)", evidence, date: $d}' <<<"$c" >>"$other_pending"
+    noted=$((noted + 1))
+    continue
+  fi
   {
     printf 'schema: learning-candidate/v2\n'
     printf 'id: %s\ndate: %s\nexpires: %s\nstatus: open\n' "$id" "$today" "$expires"
     printf 'agent: miner-%s\n' "$agent"
+    [[ -z $for_repo ]] || printf 'repo: %s\n' "$for_repo"
     for f in scope type route best_form dedupe_key cost observation proposed_upgrade; do
       v=$(q ".$f")
       [[ -z $v ]] || printf '%s: %s\n' "$f" "$(jq -Rn --arg v "$v" '$v')"
@@ -166,14 +177,13 @@ while IFS= read -r c; do
     cp "$run/candidate.yml" "$run/invalid-$id.yml"
   fi
 done < <(jq -c '.candidates[]' "$run/miner.json")
-jq -c --arg d "$today" '.other_repos[]? | . + {date: $d}' "$run/miner.json" >>"$other_pending"
 date +%s >"$state/last-mined"
 
 metric kind '"mine"' agent "\"$agent\"" sessions "$sessions" \
   digest_bytes "$(wc -c <"$run/digest.md")" prompt_bytes "$(wc -c <"$run/miner-prompt.md")" \
   tokens_in "$tokens_in" tokens_out "$tokens_out" cost_usd "$cost" seconds "$(($(date +%s) - started))" \
   proposed "$(jq '.candidates | length' "$run/miner.json")" filed "$filed" \
-  other_repos "$(jq '.other_repos | length' "$run/miner.json")"
+  other_repos "$noted"
 log "miner ($agent) filed $filed candidates from $sessions sessions"
 trap - EXIT
 

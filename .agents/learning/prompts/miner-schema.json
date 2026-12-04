@@ -1,7 +1,7 @@
 {
   "type": "object",
   "additionalProperties": false,
-  "required": ["candidates", "other_repos"],
+  "required": ["candidates"],
   "properties": {
     "candidates": {
       "type": "array",
@@ -11,6 +11,7 @@
         "additionalProperties": false,
         "required": [
           "slug",
+          "repo",
           "scope",
           "type",
           "route",
@@ -23,6 +24,10 @@
           "targets"
         ],
         "properties": {
+          "repo": {
+            "type": "string",
+            "description": "Project name exactly as in the digest heading (# Project <name>); the repo the lesson changes. For scope global, the name of this repo."
+          },
           "slug": {
             "type": "string",
             "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
@@ -79,29 +84,6 @@
             "type": "string"
           },
           "targets": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        }
-      }
-    },
-    "other_repos": {
-      "type": "array",
-      "maxItems": 8,
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["repo", "lesson", "evidence"],
-        "properties": {
-          "repo": {
-            "type": "string"
-          },
-          "lesson": {
-            "type": "string"
-          },
-          "evidence": {
             "type": "array",
             "items": {
               "type": "string"

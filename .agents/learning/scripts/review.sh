@@ -3,7 +3,8 @@
 # shellcheck disable=SC1091,SC2154
 # Review gate and reviewers. Decides whether a review is due, splits the
 # reviewable candidates into batches, and runs a reviewer per batch, each in its
-# own worktree of origin/main with its own PR. See ../README.md.
+# own worktree of its repo's default branch with its own PR: the primary repo
+# (~/nix) or the one the candidates name in `repo:`. See ../README.md.
 #
 # usage: review.sh [--force] [--plan]
 #   --force  review whatever is reviewable, even below the threshold
@@ -12,8 +13,8 @@
 # A review is due when at least AGENT_LEARNING_REVIEW_AT (5) candidates are
 # reviewable, or at least one is and the last review was
 # AGENT_LEARNING_REVIEW_DAYS (7) or more days ago. Reviewable: open, or deferred
-# with deferred_until passed. Batches hold up to 8 candidates, grouped by the
-# area they target so two PRs rarely touch the same files; at most
+# with deferred_until passed. Batches hold up to 8 candidates of one repo,
+# grouped by the area they target so two PRs rarely touch the same files; at most
 # AGENT_LEARNING_MAX_REVIEWERS (2) run at once, one when Claude's 5-hour usage
 # is at 70% or more, none at 90%. The rest wait for the next run.
 #
@@ -34,8 +35,8 @@ if [[ ${1:-} == --self-test ]]; then
     echo "review.sh self-test: $*" >&2
     exit 1
   }
-  candidate() { # id status target [deferred_until]
-    printf 'id: %s\nstatus: %s\ntargets: [%s]\n%s' "$1" "$2" "$3" "${4:+deferred_until: $4$'\n'}" >"$tmp/inbox/$1.yml"
+  candidate() { # id status target [deferred_until] [repo]
+    printf 'id: %s\nstatus: %s\ntargets: [%s]\n%s%s' "$1" "$2" "$3" "${4:+deferred_until: $4$'\n'}" "${5:+repo: $5$'\n'}" >"$tmp/inbox/$1.yml"
   }
   plan() { bash "$0" --plan 2>"$tmp/err"; }
   reset() {
@@ -74,6 +75,17 @@ if [[ ${1:-} == --self-test ]]; then
   done <<<"$out"
   [[ $(tr ' ' '\n' <<<"$out" | grep -c '^[sh][0-9]') == 13 ]] || fail "13 candidates not all batched: $out"
   [[ $(grep '^batch 1' <<<"$out") == *s1* && $(grep '^batch 1' <<<"$out") != *h1* ]] || fail "areas mixed: $out"
+
+  # A batch holds one repo's candidates; the primary's carry no label.
+  reset
+  for i in 1 2 3; do candidate "n$i" open scripts; done
+  candidate t1 open research "" trading
+  candidate t2 open research "" trading
+  out=$(plan)
+  [[ $(wc -l <<<"$out") == 2 && $out == *"batch 1: n1 n2 n3"* && $out == *"[trading]: t1 t2"* ]] ||
+    fail "repos mixed or unlabelled: $out"
+  candidate n4 open scripts "" nix
+  [[ $(plan) == *"batch 1: n1 n2 n3 n4"* ]] || fail "repo: nix is the primary: $(plan)"
 
   # While a mining pass holds its lock, the gate waits for it.
   flock "$tmp/state/agent-learning/mine.lock" bash -c "[[ -z \$(bash '$0' --plan 2>/dev/null) ]]" ||
@@ -157,7 +169,8 @@ if [[ -r $usage_file ]] && used=$(jq -er --argjson now "$(date +%s)" \
 fi
 
 # ---------------------------------------------------------------- 2. batches
-# Area: the top directory of a candidate's first target ("hosts/main/x" ->
+# A batch never mixes repos: each gets one worktree and one PR. Within a repo,
+# area: the top directory of a candidate's first target ("hosts/main/x" ->
 # "hosts"), or "misc".
 # Targets are a one-line list, JSON or bare YAML: ["scripts", "x"] or [hosts/main/y].
 area() {
@@ -166,34 +179,49 @@ area() {
   first=${first%%[[:space:]]*}
   printf '%s\n' "${first:-misc}" | tr '[:upper:]' '[:lower:]'
 }
-declare -A by_area=()
+declare -A by_group=() by_repo=()
 for id in "${ids[@]}"; do
-  a=$(area "$id")
-  by_area[$a]+="$id "
+  r=$(candidate_repo "$inbox/$id.yml")
+  by_group["$r $(area "$id")"]+="$id "
+  by_repo[$r]+="$id "
 done
-batches=() current=()
+batches=() batch_repos=() current=() current_repo=
 flush() {
-  [[ ${#current[@]} -eq 0 ]] || batches+=("${current[*]}")
+  if [[ ${#current[@]} -gt 0 ]]; then
+    batches+=("${current[*]}")
+    batch_repos+=("$current_repo")
+  fi
   current=()
 }
-# Largest areas first, so related candidates stay together.
-while IFS= read -r a; do
-  read -ra members <<<"${by_area[$a]}"
+# Repos with the most candidates first, then their largest areas, so related
+# candidates stay together.
+while read -r r a; do
+  [[ $r == "$current_repo" ]] || flush
+  current_repo=$r
+  read -ra members <<<"${by_group["$r $a"]}"
+  # A second reviewer is a second Opus session: only split what one cannot take.
   for id in "${members[@]}"; do
     [[ ${#current[@]} -lt $batch_size ]] || flush
     current+=("$id")
   done
-  # Start the next area in a fresh batch when this one is half full or more.
-  [[ ${#current[@]} -lt $((batch_size / 2)) ]] || flush
-done < <(for a in "${!by_area[@]}"; do printf '%s %s\n' "$(wc -w <<<"${by_area[$a]}")" "$a"; done | sort -rn | cut -d' ' -f2)
+  # Start the next area in a fresh batch when this one is half full or more,
+  # unless the whole repo fits one batch.
+  [[ ${#current[@]} -lt $((batch_size / 2)) || $(wc -w <<<"${by_repo[$r]}") -le $batch_size ]] || flush
+done < <(for g in "${!by_group[@]}"; do
+  r=${g% *}
+  printf '%s %s %s %s\n' "$(wc -w <<<"${by_repo[$r]}")" "$(wc -w <<<"${by_group[$g]}")" "$r" "${g#* }"
+done | sort -k1,1rn -k3,3 -k2,2rn | cut -d' ' -f3-)
 flush
-# A second reviewer is a second Opus session: only split what one cannot take.
-[[ ${#ids[@]} -gt $batch_size ]] || batches=("${ids[*]}")
 batches=("${batches[@]:0:$reviewers}")
+batch_repos=("${batch_repos[@]:0:$reviewers}")
 
 log "review due: $why; ${#batches[@]} reviewer(s)"
 if [[ $plan -eq 1 ]]; then
-  for i in "${!batches[@]}"; do printf 'batch %d: %s\n' "$((i + 1))" "${batches[$i]}"; done
+  for i in "${!batches[@]}"; do
+    label=
+    [[ ${batch_repos[$i]} == "$primary" ]] || label=" [${batch_repos[$i]}]"
+    printf 'batch %d%s: %s\n' "$((i + 1))" "$label" "${batches[$i]}"
+  done
   exit 0
 fi
 use_claude_token
@@ -217,16 +245,12 @@ salvage() {
       push -q "https://github.com/$(cd "$wt" && gh repo view --json nameWithOwner -q .nameWithOwner)" "$branch"
     body=$(printf 'The learning reviewer for batch %s finished without its structured decisions, so nothing was archived. Its changes are on this branch; its last message is below. Candidates: %s\n\n---\n\n%s\n\nOpened by the learning review (agent-learning-review), refs #673.\n' \
       "$n" "$batch_ids" "$(cat "$run/reviewer-result.md")")
-    url=$(cd "$wt" && gh pr create --draft --base main --head "$branch" \
+    url=$(cd "$wt" && gh pr create --draft --base "$base" --head "$branch" \
       --title "Learning review batch $n needs a look: decisions missing" --body "$body")
     note="$note; its work is in $url"
   fi
-  local id
-  for id in $batch_ids; do
-    [[ -f $inbox/$id.yml ]] || continue
-    sed -i '/^deferred_until:/d; /^deferred_reason:/d; s/^status:.*/status: deferred/' "$inbox/$id.yml"
-    printf 'deferred_until: %s\ndeferred_reason: %s\n' "$(date -d '+7 days' +%F)" "$(jq -Rn --arg v "$note" '$v')" >>"$inbox/$id.yml"
-  done
+  # shellcheck disable=SC2086 # ids are words
+  park "$note" $batch_ids
   metric kind '"review"' batch "$n" candidates "$(wc -w <<<"$batch_ids")" decisions '{"unparsed":1}' \
     tokens_in "$(jq '.usage | (.input_tokens + .cache_read_input_tokens + .cache_creation_input_tokens)' "$run/reviewer-raw.json" 2>/dev/null || echo null)" \
     tokens_out "$(jq '.usage.output_tokens // null' "$run/reviewer-raw.json" 2>/dev/null || echo null)" \
@@ -236,23 +260,47 @@ salvage() {
   notify "Learning reviewer needs a look" "Batch $n: $note" high
 }
 
-review_batch() { # $1=batch number, $2=space-separated ids
-  local n=$1 batch_ids=$2 run started branch wt archive url title summary verdict outside
+# Parks a batch whose repo cannot be reviewed for 7 days, with the reason.
+park() { # $1=reason, then ids
+  local note=$1 id
+  shift
+  for id in "$@"; do
+    [[ -f $inbox/$id.yml ]] || continue
+    sed -i '/^deferred_until:/d; /^deferred_reason:/d; s/^status:.*/status: deferred/' "$inbox/$id.yml"
+    printf 'deferred_until: %s\ndeferred_reason: %s\n' "$(date -d '+7 days' +%F)" "$(jq -Rn --arg v "$note" '$v')" >>"$inbox/$id.yml"
+  done
+}
+
+review_batch() { # $1=batch number, $2=space-separated ids, $3=repo name, $4=1 if it lists the other-repo notes
+  local n=$1 batch_ids=$2 name=$3 lists_notes=$4 run started branch wt archive url title summary verdict outside
+  local rp base tree is_primary=0
   local -a decided=()
+  [[ $name != "$primary" ]] || is_primary=1
+  if ! rp=$(repo_path "$name"); then
+    # shellcheck disable=SC2086 # ids are words
+    park "no checkout of $name with a GitHub origin under ~" $batch_ids
+    log "reviewer $n: no checkout of $name; batch parked for 7 days"
+    return 1
+  fi
   run=$(new_run "review$n")
   started=$(date +%s)
   branch=learning-review-$(basename "$run")
-  wt=$worktrees/$branch
-  git -C "$repo" worktree add -q -b "$branch" "$wt" origin/main
+  if [[ $is_primary -eq 1 ]]; then tree=$worktrees; else tree=$HOME/.local/share/worktrees/$(basename "$rp"); fi
+  wt=$tree/$branch
+  base=$(git -C "$rp" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null || echo origin/main)
+  base=${base#origin/}
+  git -C "$rp" fetch -q origin "$base"
+  git -C "$rp" worktree add -q -b "$branch" "$wt" "origin/$base"
   # Each batch runs in its own background subshell, so its exit cleans up.
   trap 'exit 143' TERM INT
   # shellcheck disable=SC2064 # expand now: each batch has its own worktree
-  trap "git -C '$repo' worktree remove --force '$wt' 2>/dev/null; git -C '$repo' branch -D '$branch' >/dev/null 2>&1" EXIT
+  trap "git -C '$rp' worktree remove --force '$wt' 2>/dev/null; git -C '$rp' branch -D '$branch' >/dev/null 2>&1" EXIT
 
   {
     cat "$prompts/reviewer.md"
-    printf '\nInbox: %s\nToday: %s\nBatch (review exactly these, no others): %s\n' "$inbox" "$(date +%F)" "$batch_ids"
-    [[ $n -eq 1 ]] || printf 'Another reviewer handles other candidates in parallel; leave "other_repos" empty.\n'
+    [[ $is_primary -eq 1 ]] || sed "s|<REPO>|$name|g" "$prompts/reviewer-other-repo.md"
+    printf '\nRepo: %s\nScripts: %s\nLoop docs: %s\nInbox: %s\nToday: %s\nBatch (review exactly these, no others): %s\n' \
+      "$name" "$script_dir" "$repo/.agents/learning/README.md" "$inbox" "$(date +%F)" "$batch_ids"
   } >"$run/reviewer-prompt.md"
 
   # The reviewer edits and validates unattended, so it runs without prompts;
@@ -271,11 +319,14 @@ review_batch() { # $1=batch number, $2=space-separated ids
     salvage
     return 1
   fi
-  [[ $n -ne 1 ]] || jq -c --arg d "$(date +%F)" '.other_repos[]? | . + {date: $d}' "$run/reviewer.json" >>"$other_pending"
+  jq -c --arg d "$(date +%F)" '.other_repos[]? | . + {date: $d}' "$run/reviewer.json" >>"$other_pending"
 
-  # Archive what was decided; a deferred candidate stays in the inbox, marked,
-  # and is not reviewable again for 30 days.
-  archive=$wt/.agents/learning/candidates/archive
+  # Archive what was decided: in the primary repo, committed by its PR; for
+  # another repo, only in the state directory (the PR body has the decisions),
+  # so coursework and similar repos do not collect learning files. The miner
+  # dedupes against both. A deferred candidate stays in the inbox, marked, and
+  # is not reviewable again for 30 days.
+  if [[ $is_primary -eq 1 ]]; then archive=$wt/.agents/learning/candidates/archive; else archive=$run/decided; fi
   mkdir -p "$archive"
   local id decision reason src
   while IFS=$'\t' read -r id decision reason; do
@@ -303,10 +354,21 @@ review_batch() { # $1=batch number, $2=space-separated ids
       cost_usd "$(jq '.total_cost_usd // null' "$run/reviewer-raw.json")" \
       seconds "$(($(date +%s) - started))" pr "$1"
   }
+  # Decided candidates leave the inbox once their record is safe: in the PR
+  # for the primary repo, in processed/ for another.
+  retire() {
+    local id
+    for id in "${decided[@]}"; do
+      if [[ $is_primary -eq 1 ]]; then mv "$inbox/$id.yml" "$state/processed/"; else mv "$archive/$id.yml" "$state/processed/" && rm -f "$inbox/$id.yml"; fi
+    done
+  }
   git -C "$wt" add -A
   if git -C "$wt" diff --cached --quiet; then
     record null
-    log "reviewer $n: ${summary:-no decisions}; nothing to commit"
+    retire
+    log "reviewer $n ($name): ${summary:-no decisions}; nothing to commit"
+    [[ $is_primary -eq 1 || ${#decided[@]} -eq 0 ]] ||
+      notify "Learning review ($name): $summary" "No changes. Reasons in $state/processed/ and $run/reviewer.json."
     return 0
   fi
 
@@ -315,7 +377,7 @@ review_batch() { # $1=batch number, $2=space-separated ids
     jq -r .pr_summary "$run/reviewer.json"
     printf '\n## Decisions\n\n| Candidate | Decision | Why |\n|---|---|---|\n'
     jq -r '.decisions[] | "| `\(.id)` | \(.decision) | \(.reason | gsub("[|\n]"; " ")) |"' "$run/reviewer.json"
-    if [[ $n -eq 1 && -s $other_pending ]]; then
+    if [[ $lists_notes -eq 1 && -s $other_pending ]]; then
       printf '\n## For other repos\n\nLessons that apply to one other repo only. This PR changes nothing for them; carry them over by hand.\n\n'
       jq -r '"- **\(.repo)**: \(.lesson | gsub("\n"; " ")) (\(.evidence | join("; ")))"' "$other_pending"
     fi
@@ -328,34 +390,46 @@ review_batch() { # $1=batch number, $2=space-separated ids
   # Push over HTTPS with gh's token: a user service has no SSH agent.
   git -C "$wt" -c credential.helper='!gh auth git-credential' \
     push -q "https://github.com/$(cd "$wt" && gh repo view --json nameWithOwner -q .nameWithOwner)" "$branch"
-  url=$(cd "$wt" && gh pr create --base main --head "$branch" --title "$title" --body-file "$run/pr-body.md")
+  url=$(cd "$wt" && gh pr create --base "$base" --head "$branch" --title "$title" --body-file "$run/pr-body.md")
 
+  # Only the primary repo has merge-gate behind its agent surface; every other
+  # repo's PR waits for the user.
   local agent_surface='^(\.agents/|\.claude/|\.codex/|CLAUDE\.md$|hosts/[^/]+/CLAUDE\.md$|docs/|tests/)'
   outside=$(git -C "$wt" diff --name-only HEAD~1 | grep -Ev "$agent_surface" || true)
-  if [[ $auto_merge == 1 && -z $outside ]]; then
+  if [[ $is_primary -eq 0 ]]; then
+    verdict="waiting for you ($name)"
+  elif [[ $auto_merge == 1 && -z $outside ]]; then
     (cd "$wt" && gh pr merge "$url" --auto --squash --delete-branch)
     verdict="auto-merges when merge-gate passes"
   else
     verdict="waiting for you${outside:+ (touches $(tr '\n' ' ' <<<"$outside"))}"
   fi
 
-  # The PR now carries the decided candidates (and batch 1 the notes); drop
+  # The PR now carries the decided candidates (and the lister the notes); drop
   # them from the queues.
-  for id in "${decided[@]}"; do mv "$inbox/$id.yml" "$state/processed/"; done
-  if [[ $n -eq 1 && -s $other_pending ]]; then
+  retire
+  if [[ $lists_notes -eq 1 && -s $other_pending ]]; then
     cat "$other_pending" >>"$other_listed"
     tail -n 200 "$other_listed" >"$run/other-listed" && mv "$run/other-listed" "$other_listed"
     : >"$other_pending"
   fi
   record "\"$url\""
-  notify "Learning review: $summary" "$title. $verdict. $url"
+  notify "Learning review${name:+ ($name)}: $summary" "$title. $verdict. $url"
   log "reviewer $n opened $url ($verdict)"
 }
 
-git -C "$repo" fetch -q origin main
+# The first batch for the primary repo lists the notes for repos the loop
+# cannot open PRs in.
+lister=-1
+for i in "${!batches[@]}"; do
+  if [[ ${batch_repos[$i]} == "$primary" ]]; then
+    lister=$i
+    break
+  fi
+done
 pids=()
 for i in "${!batches[@]}"; do
-  review_batch "$((i + 1))" "${batches[$i]}" &
+  review_batch "$((i + 1))" "${batches[$i]}" "${batch_repos[$i]}" "$([[ $i -eq $lister ]] && echo 1 || echo 0)" &
   pids+=($!)
 done
 failed=0

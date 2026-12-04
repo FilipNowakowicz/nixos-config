@@ -1,6 +1,7 @@
 # Learning Candidates
 
-The learning loop for the agents (Claude Code and Codex) working in this repo.
+The learning loop for the agents (Claude Code and Codex), in this repo and every
+other repo they work in.
 Lessons become **candidates**; once enough wait, a reviewer model that did not write
 them verifies each against the source and turns the good ones into durable
 artifacts. Agents never self-edit `CLAUDE.md`, skills, hooks, or invariants from
@@ -32,9 +33,12 @@ If a fact would help a teammate's agent as much as your own, it is a candidate.
   of git means candidates never sit uncommitted in a checkout other agents
   share. `scripts/common.sh` resolves the path (`AGENT_LEARNING_INBOX`
   overrides it).
-- `candidates/archive/`: decided candidates (`promoted`, `rejected`,
-  `superseded`) with a `resolution:` line, committed by the PR that decided
-  them. Kept for dedup and audit.
+- `candidates/archive/`: decided candidates for this repo (`promoted`,
+  `rejected`, `superseded`) with a `resolution:` line, committed by the PR that
+  decided them. Kept for dedup and audit. Decided candidates for other repos
+  stay in `~/.local/state/agent-learning/processed/` (their PR body lists the
+  decisions), so those repos collect no learning files; the miner dedupes
+  against both.
 - `TEMPLATE.yml`: the candidate format (schema v2).
 - `prompts/`: the miner and reviewer prompts and their output schemas.
 - `promotions/`: regression checks promoted from candidates, run by
@@ -53,23 +57,29 @@ If a fact would help a teammate's agent as much as your own, it is a candidate.
     session stores: which sessions are read, how they are grouped, and the
     size caps.
 
-## Scope: this repo, every repo, or another repo
+## Scope: which repo, or every repo
 
-This repo also holds the agent setup for every project, so the miner sorts
-each lesson by where it applies:
+One loop covers every repo with sessions; there is no per-repo copy (trading's
+was retired in #698). A candidate names where it lands:
 
-- **This repo** (`scope: repo`, or no scope): promoted here as below.
+- **One repo** (`scope: repo` or none; `repo:` its path under `~`, such as
+  `trading` or `academic/algebra3`, none meaning this repo): the reviewer works
+  in a worktree of that repo's default branch
+  (`~/.local/share/worktrees/<name>/`) and opens the PR there. Only this repo's
+  PRs auto-merge (agent surface plus `merge-gate`); every other repo's PR
+  waits for the user. The miner sets `repo:` from the digest's project name,
+  and `agent-learning capture` from the current checkout.
 - **Every repo** (`scope: global`): promoted into the global instruction file
   both agents read everywhere,
   [`home/files/agents/global-development.md`](../../home/files/agents/global-development.md),
   or a personal skill under `home/files/agents/skills/`. Those paths are not
   on the agent surface, so such a PR waits for the user.
-- **One other repo only**: not a candidate. The miner (or the reviewer, on
-  rejecting a candidate for this reason) writes a note to
-  `~/.local/state/agent-learning/other-repos.jsonl`, and the next review PR
-  lists the notes under "For other repos" for the user to carry over. Listed
-  notes move to `other-repos-listed.jsonl`, which the miner reads so it does
-  not repeat them.
+- **A project the loop cannot open a PR in** (not a git checkout under `~`
+  with a GitHub origin, or since deleted): a note in
+  `~/.local/state/agent-learning/other-repos.jsonl`, listed under "For other
+  repos" in the next PR for this repo for the user to carry over. Listed notes
+  move to `other-repos-listed.jsonl`, which the miner reads so it does not
+  repeat them.
 
 ## Schema v2
 
@@ -97,8 +107,10 @@ Two sources feed the inbox:
   Claude Sonnet as fallback, no tools) turns that into at most 8 candidates,
   deduplicated against the inbox and archive. It sees patterns across sessions
   that no single session can.
-- **An agent in the moment**, through the `capture-learning-candidate` skill,
-  when it holds evidence the transcript would not show well. This is optional;
+- **An agent in the moment**, in any repo, through the
+  `capture-learning-candidate` personal skill (`agent-learning query`,
+  `template` and `capture`), when it holds evidence the transcript would not
+  show well. This is optional;
   there is no Stop hook prompting for it any more. That hook used to fire in
   almost every session.
 
@@ -145,18 +157,20 @@ same scripts by hand. Interactive Claude sign-ins expire, so the reviewer uses a
    counts), it starts a review when at least 5 candidates are reviewable, or at
    least one is and the last review was 7 or more days ago. Below that it exits
    at once. One review runs at a time.
-3. **Review, in batches.** Up to 8 candidates fit one reviewer. More are split
-   by the area they target (the top directory of the first target), so two
+3. **Review, in batches.** A batch holds one repo's candidates; up to 8 fit
+   one reviewer. More are split by the area they target (the top directory of the first target), so two
    PRs rarely touch the same files, and at most 2 reviewers run at once; one
    when Claude's 5-hour usage is at 70% or more, none at 90%. Each reviewer is
-   Claude Opus with fresh context in its own worktree of `origin/main`,
-   following [`prompts/reviewer.md`](prompts/reviewer.md): it verifies each
+   Claude Opus with fresh context in its own worktree of its repo's default
+   branch, following [`prompts/reviewer.md`](prompts/reviewer.md) (plus
+   [`prompts/reviewer-other-repo.md`](prompts/reviewer-other-repo.md) outside
+   this repo): it verifies each
    candidate in its batch against the source and promotes (implements and
    validates), rejects, supersedes or defers it. It cannot commit, push or open
    PRs.
 4. **PR per batch.** The script archives the decided candidates, commits,
-   opens the PR, and enables auto-merge when every changed path is on the agent
-   surface (`.agents/`, `.claude/`, `.codex/`, `CLAUDE.md` files, `docs/`,
+   opens the PR in the batch's repo, and, for this repo only, enables
+   auto-merge when every changed path is on the agent surface (`.agents/`, `.claude/`, `.codex/`, `CLAUDE.md` files, `docs/`,
    `tests/`); `merge-gate` is then the gate. A PR that touches anything else
    waits for the user. ntfy (source "Agents") hears of each PR and of failures.
    A reviewer that ends without its structured decisions is not thrown away:

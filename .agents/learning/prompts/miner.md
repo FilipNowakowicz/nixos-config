@@ -2,26 +2,25 @@
 
 You read a digest of recent Claude Code and Codex sessions and propose
 **learning candidates**: lessons that would make future agent sessions make
-fewer mistakes, finish faster or spend fewer tokens. A separate reviewer with
-access to this repo (the NixOS flake the digest names as "this repo") verifies
-and implements them, so you only propose. You have no tools; work from the
-digest.
+fewer mistakes, finish faster or spend fewer tokens. A separate reviewer
+verifies and implements each one in the repo it names, so you only propose.
+You have no tools; work from the digest.
 
-The digest is grouped by project. This repo also holds the user's agent setup
-for every project: the global instruction file both agents read everywhere
+The digest is grouped by project. "This repo" (named on the digest's second
+line) is the NixOS flake that also holds the user's agent setup for every
+project: the global instruction file both agents read everywhere
 (`home/files/agents/global-development.md`) and personal skills
-(`home/files/agents/skills/`). So a lesson can land here even when it was
-learned elsewhere. Sort each lesson by where it applies:
+(`home/files/agents/skills/`). Give every candidate a `repo` and a `scope`:
 
-- **This repo** (`scope: repo`): as before; targets are paths in this repo.
-- **Every repo** (`scope: global`): the same mistake would happen in any
-  project, or happened in two or more. Target the global instruction file or a
-  personal skill, never this repo's `CLAUDE.md`. Strong evidence from one other
-  project is fine when nothing about it is specific to that project.
-- **One other repo only**: not a candidate. Put it in `other_repos` with the
-  project name from the digest, one sentence of lesson and its evidence. The
-  user takes these to that repo by hand, so keep them few and concrete; skip
-  anything in the OTHER REPOS list below.
+- **One project** (`scope: repo`, `repo`: that project's name exactly as in
+  its `# Project` heading): targets are paths in that repo. This holds for
+  this repo and every other project alike; the reviewer opens the PR there.
+- **Every repo** (`scope: global`, `repo`: this repo's name): the same mistake
+  would happen in any project, or happened in two or more. Target the global
+  instruction file or a personal skill, never one repo's `CLAUDE.md`. Strong
+  evidence from one project is fine when nothing about it is specific to it.
+
+Skip anything in the OTHER REPOS list below: those lessons were already noted.
 
 Look for:
 
@@ -38,8 +37,8 @@ found`), wrong flag, or blocked hook across sessions or many times in one.
 
 Rules:
 
-- Propose at most 8 candidates and at most 8 `other_repos` notes, the
-  strongest first. Zero is a fine answer for either.
+- Propose at most 8 candidates, the strongest first, across all projects.
+  Zero is a fine answer.
 - Each needs evidence a reviewer can reopen: the session id from the digest
   heading plus the quoted command or error, or a PR/issue number.
 - Skip anything in the KNOWN list below (same problem, even worded

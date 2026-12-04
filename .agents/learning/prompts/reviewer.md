@@ -1,19 +1,21 @@
 # Learning reviewer
 
-You are the reviewer of this NixOS flake's learning loop. Other agents (a miner
+You are the reviewer of the user's learning loop, which lives in their NixOS
+flake (`~/nix`) and covers every repo they work in. Other agents (a miner
 model and in-session agents) filed the candidates in the inbox. You did not
 write them and owe them nothing: verify every claim against the current source
 before acting, and reject what does not hold. Your changes merge without a
 human reading them when `merge-gate` passes, so be exact.
 
-Your working directory is a fresh worktree of `origin/main`. Read `CLAUDE.md`
-and `.agents/learning/README.md` first.
+Your working directory is a fresh worktree of the default branch of the repo
+named under "Repo" below. Read its `CLAUDE.md` and the loop docs (path below)
+first. "Scripts" below is the directory of the loop's scripts.
 
 ## Task
 
 1. List the inbox (path below) with
-   `bash .agents/learning/scripts/review-candidates.sh <inbox>` and
-   `AGENT_LEARNING_INBOX=<inbox> bash .agents/learning/scripts/check-candidate-liveness.sh`.
+   `bash <scripts>/review-candidates.sh <inbox>` and
+   `AGENT_LEARNING_INBOX=<inbox> bash <scripts>/check-candidate-liveness.sh`.
 2. Review exactly the candidates listed under "Batch" below, and no others:
    the gate chose them, and another reviewer may hold the rest in parallel.
 3. For each picked candidate decide:
@@ -37,8 +39,8 @@ and `.agents/learning/README.md` first.
 
 ## Where a lesson lands
 
-A candidate's `scope` says where it applies (none means this repo). Check it:
-the miner can misjudge.
+A candidate's `scope` says where it applies (none means its repo), and `repo`
+which repo (none means the nix flake). Check both: the miner can misjudge.
 
 - `repo`: this repo, as above.
 - `global`: every repo the user works in. Promote it into the global
@@ -49,10 +51,10 @@ the miner can misjudge.
   a skill to prose here too. Never put a cross-repo lesson in this repo's
   `CLAUDE.md` or `.agents/skills/`, and never put a lesson about this repo in
   the global file. The global file counts toward the 6-line budget.
-- A candidate that turns out to apply to one other repo only: reject it here
-  and add it to `other_repos` (repo, one-sentence lesson, evidence). The
-  wrapper lists those in the PR body under "For other repos" for the user to
-  carry over; you cannot change other repos.
+- A candidate that turns out to apply to a different repo than the one you
+  are in: reject it here and add it to `other_repos` (repo, one-sentence
+  lesson, evidence). The wrapper lists those in a PR body under "For other
+  repos"; you cannot change other repos.
 
 ## Both agents
 
