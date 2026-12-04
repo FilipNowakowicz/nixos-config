@@ -9,6 +9,9 @@ let
 in
 {
   imports = [
+    # The stack's own daemons use the services.hardened baseline; importing it
+    # here keeps the exported module standalone.
+    ../../services/hardened.nix
     ./alerts.nix
     ./backends.nix
     ./collectors.nix

@@ -21,42 +21,90 @@ type whoisResponse struct {
 	} `json:"UserProfile"`
 }
 
-// whoisCache dedups concurrent tailscale whois calls for the same IP.
-// Without this, a single Grafana page load triggers 5–10 simultaneous
-// auth_request subrequests, each spawning a whois subprocess; the daemon
-// queues them serially and the later ones hit the 5s timeout.
+// whoisCache answers repeated identity lookups for the same tailnet address.
+// A single Grafana page load triggers 5–10 simultaneous auth_request
+// subrequests; without it each would spawn its own `tailscale whois`, the
+// daemon would queue them serially, and the later ones would hit the 5s
+// timeout. Concurrent misses for one address share a single lookup, successes
+// are kept for cacheTTL, and failures are not cached so a tailscaled blip
+// does not lock anyone out for the whole TTL.
 type whoisCache struct {
-	mu      sync.Mutex
-	entries map[string]whoisEntry
+	lookupFn func(ctx context.Context, addr string) (*whoisResponse, error)
+	ttl      time.Duration
+	now      func() time.Time
+
+	mu       sync.Mutex
+	entries  map[string]whoisEntry
+	inflight map[string]*whoisCall
 }
 
 type whoisEntry struct {
 	who *whoisResponse
-	err error
 	exp time.Time
 }
 
-var cache = &whoisCache{entries: make(map[string]whoisEntry)}
+type whoisCall struct {
+	done chan struct{}
+	who  *whoisResponse
+	err  error
+}
 
 const cacheTTL = 5 * time.Minute
 
-func (c *whoisCache) lookup(ctx context.Context, tailscaleBin, addr string) (*whoisResponse, error) {
+func newWhoisCache(lookupFn func(ctx context.Context, addr string) (*whoisResponse, error), ttl time.Duration) *whoisCache {
+	return &whoisCache{
+		lookupFn: lookupFn,
+		ttl:      ttl,
+		now:      time.Now,
+		entries:  make(map[string]whoisEntry),
+		inflight: make(map[string]*whoisCall),
+	}
+}
+
+func (c *whoisCache) lookup(ctx context.Context, addr string) (*whoisResponse, error) {
 	c.mu.Lock()
-	if e, ok := c.entries[addr]; ok && time.Now().Before(e.exp) {
+	now := c.now()
+	if e, ok := c.entries[addr]; ok && now.Before(e.exp) {
 		c.mu.Unlock()
-		return e.who, e.err
+		return e.who, nil
+	}
+	call, ok := c.inflight[addr]
+	if !ok {
+		call = &whoisCall{done: make(chan struct{})}
+		c.inflight[addr] = call
+		// The shared lookup must outlive the request that started it: if that
+		// client goes away, the others waiting on the same address still need
+		// the answer. lookupFn applies its own timeout.
+		go c.run(context.WithoutCancel(ctx), addr, call)
 	}
 	c.mu.Unlock()
 
-	who, err := lookupWhois(ctx, tailscaleBin, addr)
-	if err != nil {
-		return nil, err
+	select {
+	case <-call.done:
+		return call.who, call.err
+	case <-ctx.Done():
+		return nil, ctx.Err()
 	}
+}
+
+func (c *whoisCache) run(ctx context.Context, addr string, call *whoisCall) {
+	call.who, call.err = c.lookupFn(ctx, addr)
 
 	c.mu.Lock()
-	c.entries[addr] = whoisEntry{who: who, err: err, exp: time.Now().Add(cacheTTL)}
+	delete(c.inflight, addr)
+	if call.err == nil {
+		now := c.now()
+		// Drop expired entries so the map stays as small as the set of
+		// recently active devices.
+		for k, e := range c.entries {
+			if !now.Before(e.exp) {
+				delete(c.entries, k)
+			}
+		}
+		c.entries[addr] = whoisEntry{who: call.who, exp: now.Add(c.ttl)}
+	}
 	c.mu.Unlock()
-	return who, nil
+	close(call.done)
 }
 
 func main() {
@@ -71,6 +119,10 @@ func main() {
 		}
 	}
 
+	cache := newWhoisCache(func(ctx context.Context, addr string) (*whoisResponse, error) {
+		return lookupWhois(ctx, tailscaleBin, addr)
+	}, cacheTTL)
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("/auth", func(w http.ResponseWriter, r *http.Request) {
 		remoteAddr := strings.TrimSpace(r.Header.Get("X-Tailscale-Remote-Addr"))
@@ -79,7 +131,7 @@ func main() {
 			return
 		}
 
-		who, err := cache.lookup(r.Context(), tailscaleBin, remoteAddr)
+		who, err := cache.lookup(r.Context(), remoteAddr)
 		if err != nil {
 			log.Printf("whois %q failed: %v", remoteAddr, err)
 			http.Error(w, "tailscale identity lookup failed", http.StatusUnauthorized)

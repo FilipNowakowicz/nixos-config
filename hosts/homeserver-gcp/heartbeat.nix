@@ -16,7 +16,7 @@
 # heartbeat while the host lives; total host death is caught externally.
 { config, pkgs, ... }:
 let
-  inherit (config.lib.profiles.observability) mkPromScript;
+  inherit (config.lib.profiles.observability) mkPromScript nodeExporterTextfileDir;
 in
 {
   systemd = {
@@ -57,4 +57,7 @@ in
       };
     };
   };
+
+  # curl to the external endpoint, then the freshness stamp.
+  services.hardened.heartbeat-ping.extraConfig.ReadWritePaths = [ nodeExporterTextfileDir ];
 }

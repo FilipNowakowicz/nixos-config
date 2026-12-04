@@ -319,6 +319,15 @@ The `services.hardened` DSL in `modules/nixos/services/hardened.nix` applies a
 baseline sandbox to selected services. Service-specific relaxations should be
 documented in the host module near the service they affect.
 
+Units written in this repo use it by default: the homeserver's timers and
+helpers (`heartbeat-ping`, `tailnet-presence`, `restic-restore-canary-b2`,
+`atticd-init`, `grafana-tailscale-auth`) and the observability stack's Loki and
+Alloy. Two are left out on purpose: `lynis-audit` has to see the whole system
+to audit it, and `restore-drill-b2` starts throwaway service instances of its
+own. To check a unit before changing it, run its `ExecStart` once on the host
+as a transient unit with the same properties (`systemd-run --wait --pipe -p
+…`), then compare `systemd-analyze security <unit>` before and after deploy.
+
 The public module contract and examples live in
 `docs/modules/services-hardened.md`.
 

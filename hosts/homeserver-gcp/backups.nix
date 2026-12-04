@@ -8,7 +8,7 @@ let
   canaryDir = "/var/lib/restic-backup-canary";
   canaryFile = "${canaryDir}/homeserver-gcp.txt";
   canaryContent = "restic restore canary: homeserver-gcp";
-  inherit (config.lib.profiles.observability) mkPromScript;
+  inherit (config.lib.profiles.observability) mkPromScript nodeExporterTextfileDir;
   metric = (import ../../lib/backup-evidence.nix).metrics.restoreTest;
 in
 {
@@ -42,7 +42,8 @@ in
             set -eu
 
             canary_path=${canaryFile}
-            workdir=$(${pkgs.coreutils}/bin/mktemp -d /run/restic-restore-canary.XXXXXX)
+            # The unit's private /tmp: everything else is read-only here.
+            workdir=$(${pkgs.coreutils}/bin/mktemp -d /tmp/restic-restore-canary.XXXXXX)
             trap '${pkgs.coreutils}/bin/rm -rf "$workdir"' EXIT
 
             ${pkgs.restic}/bin/restic \
@@ -91,6 +92,12 @@ in
       "d /var/lib/restic-staging 0750 root root -"
     ];
   };
+
+  # Reads the repository over the network and writes only its scratch copy
+  # (private /tmp) and the freshness stamp.
+  services.hardened.restic-restore-canary-b2.extraConfig.ReadWritePaths = [
+    nodeExporterTextfileDir
+  ];
 
   services.restic.backups.b2 = {
     paths = [
