@@ -459,6 +459,8 @@ jobs:
     permissions:
       contents: read
       issues: write
+      # Commenting on a pull request needs this too; issues: write alone is 403.
+      pull-requests: write
     steps:
       - name: Upsert closure diff comment
         env:
@@ -469,7 +471,8 @@ jobs:
             const marker = "<!-- closure-diff-report -->";
             const report =
               process.env.REPORT ||
-              "No diff: gcp-builder was unavailable or a planned check failed.";
+              "No diff: gcp-builder was unavailable, a planned check failed, " +
+              "or only the installer (an ISO, not diffed) was built.";
             const body = `${marker}\n## Closure diff against the base branch\n\n${report}`;
 
             try {
