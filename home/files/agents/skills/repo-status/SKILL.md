@@ -1,6 +1,6 @@
 ---
 name: repo-status
-description: Use when the user asks where things stand, what is open across their projects, or for the status of their repos; prints one compact report of every git repo under the home folder (dirty files, branch, worktrees, merged-but-undeleted branches, open PRs with CI state) plus the learning inbox count.
+description: Use when the user asks where things stand, what is open across their projects, or for the status of their repos; prints one compact report of every git repo under the home folder (dirty files, branch, worktrees, merged-but-undeleted branches, open PRs with CI state, instructions or skills only one agent can see) plus the learning inbox count.
 ---
 
 # Repo Status
@@ -26,6 +26,7 @@ replace that list. It needs `git`; without `gh` the PR lines are left out.
 
 ```text
 trading  main  clean  ahead 1
+  agents: Codex cannot see skills: lecture (move to .agents/skills, link .claude/skills)
   worktrees: s009 [study/S009] (3 dirty); old-scan (merged, removable)
   merged, not deleted: docs/foo, scan/bar
   PR #128 Title… [agent-setup] ci pass review required
@@ -34,6 +35,11 @@ learning inbox: 8 open candidates, 2 notes for other repos
 
 - First line per repo: path under `~`, current branch, dirty count, and how
   far it is ahead of or behind its upstream.
+- `agents:` what only one agent can see. Claude Code reads `CLAUDE.md`
+  (which may be just `@AGENTS.md`) and `.claude/skills`; Codex reads
+  `AGENTS.md`, `CLAUDE.md` through the `project_doc_fallback_filenames`
+  fallback (set globally by nix), and `.agents/skills`. The standard layout is
+  skills in `.agents/skills` with `.claude/skills` a symlink to it.
 - Worktree notes: `merged` (its PR merged, ancestry, or upstream gone; squash
   merges count), `removable` (merged and clean), `stale Nd, no PR` (last
   commit at least 14 days old, `--stale-days` to change), `missing, prunable`.

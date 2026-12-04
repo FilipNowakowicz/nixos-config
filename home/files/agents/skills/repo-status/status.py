@@ -7,7 +7,9 @@ colons or whitespace), else every git checkout at most two levels under the
 home folder, skipping hidden directories and ~/other. Per repo it prints the
 branch and dirty files, linked worktrees (dirty, merged, stale or missing),
 local branches that are merged but not deleted, and open pull requests with
-their CI state from `gh`. The last line counts the learning inbox.
+their CI state from `gh`, and what one agent cannot see: instructions or
+skills that only Claude Code or only Codex reads. The last line counts the
+learning inbox.
 
 Read-only: it never deletes, prunes or checks anything out. --fetch runs
 `git fetch --prune` first so "merged" and "behind" are current.
@@ -110,6 +112,51 @@ def age_days(repo, ref):
     return int((time.time() - int(stamp)) / 86400) if stamp else None
 
 
+def codex_reads_claude_md(repo):
+    """Codex reads AGENTS.md; CLAUDE.md only through project_doc_fallback_filenames."""
+    for config in (repo / ".codex/config.toml", HOME / ".codex/config.toml"):
+        try:
+            text = config.read_text()
+        except OSError:
+            continue
+        if re.search(r'^project_doc_fallback_filenames\s*=.*"CLAUDE\.md"', text, re.M):
+            return True
+    return False
+
+
+def skill_names(path):
+    try:
+        return {p.name for p in path.iterdir() if (p / "SKILL.md").is_file()}
+    except OSError:
+        return set()
+
+
+def blind_spots(repo):
+    """What only one agent can see. Claude Code reads CLAUDE.md (which may
+    import @AGENTS.md) and .claude/skills; Codex reads AGENTS.md, CLAUDE.md as
+    a configured fallback, and .agents/skills."""
+    gaps = []
+    claude_md, agents_md = repo / "CLAUDE.md", repo / "AGENTS.md"
+    if claude_md.is_file() and agents_md.is_file():
+        same = claude_md.resolve() == agents_md.resolve()
+        imports = re.search(r"^@AGENTS\.md\s*$", claude_md.read_text(errors="replace"), re.M)
+        if not same and not imports:
+            gaps.append("Codex reads AGENTS.md, not CLAUDE.md (import it: CLAUDE.md = @AGENTS.md)")
+    elif claude_md.is_file() and not codex_reads_claude_md(repo):
+        gaps.append("Codex cannot see CLAUDE.md (no AGENTS.md, no CLAUDE.md fallback)")
+    elif agents_md.is_file():
+        gaps.append("Claude cannot see AGENTS.md (add CLAUDE.md = @AGENTS.md)")
+
+    claude_dir, codex_dir = repo / ".claude/skills", repo / ".agents/skills"
+    if not (claude_dir.exists() and codex_dir.exists() and claude_dir.resolve() == codex_dir.resolve()):
+        claude, codex = skill_names(claude_dir), skill_names(codex_dir)
+        if claude - codex:
+            gaps.append(f"Codex cannot see skills: {', '.join(sorted(claude - codex))} (move to .agents/skills, link .claude/skills)")
+        if codex - claude:
+            gaps.append(f"Claude cannot see skills: {', '.join(sorted(codex - claude))} (link .claude/skills to ../.agents/skills)")
+    return gaps
+
+
 def report(repo, fetch, stale_days):
     name = str(repo.relative_to(HOME)) if repo.is_relative_to(HOME) else str(repo)
     if fetch:
@@ -128,6 +175,9 @@ def report(repo, fetch, stale_days):
                 if behind != "0":
                     head.append(f"behind {behind}")
     lines = ["  ".join(head)]
+    gaps = blind_spots(repo)
+    if gaps:
+        lines.append("  agents: " + "; ".join(gaps))
 
     # Squash merges leave no ancestry, so a branch also counts as merged when
     # its PR was merged, or its upstream was deleted after a merge.

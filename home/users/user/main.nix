@@ -7,6 +7,7 @@
 {
   imports = [
     ../../profiles/agent-desktop.nix
+    ../../profiles/agent-guards.nix
     ../../profiles/agent-learning.nix
     ../../profiles/agent-skills.nix
     ../../profiles/agent-usage.nix
