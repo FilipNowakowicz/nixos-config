@@ -108,14 +108,29 @@ Singleton {
     // While a surface holds the keyboard, closing it hands focus back to the old window
     // and undoes the switch. So surfaces close first, and the switch follows.
     property var pendingReveal: null
+    property var pendingClick: null
     function revealAfterClose(t) {
+        pendingClick = null;
         pendingReveal = t;
+        revealTimer.restart();
+    }
+    // A click on a dock app made from the keyboard, so after its surface closes.
+    function clickAfterClose(app) {
+        pendingReveal = null;
+        pendingClick = app;
         revealTimer.restart();
     }
     Timer {
         id: revealTimer
         interval: 60
-        onTriggered: if (root.pendingReveal) root.reveal(root.pendingReveal)
+        onTriggered: {
+            if (root.pendingReveal)
+                root.reveal(root.pendingReveal);
+            else if (root.pendingClick)
+                root.click(root.pendingClick, true);
+            root.pendingReveal = null;
+            root.pendingClick = null;
+        }
     }
     function revealWayland(toplevel) {
         const t = Hyprland.toplevels.values.find(x => x.wayland === toplevel);
@@ -139,7 +154,9 @@ Singleton {
         for (const t of app.windows)
             Hyprland.dispatch("hl.dsp.window.close({window=\"address:0x" + t.address + "\"})");
     }
-    function click(app) {
+    // `focus` asks Hyprland to focus the window rather than the window to activate,
+    // which Hyprland ignores from a shell that has just given the keyboard away.
+    function click(app, focus) {
         const hidden = app.windows.find(isHidden);
         if (hidden) {
             restore(hidden);
@@ -148,6 +165,8 @@ Singleton {
         const at = app.windows.findIndex(isActive);
         if (at >= 0 && app.windows.length === 1)
             minimize(app.windows[0]);
+        else if (focus)
+            reveal(app.windows[(at + 1) % app.windows.length]);
         else
             app.windows[(at + 1) % app.windows.length].wayland.activate();
     }

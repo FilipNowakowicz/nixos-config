@@ -20,6 +20,14 @@ The notification panel (SUPER+N) lists a card for every app and scrolls them und
 the weather and calendar. In Spotlight, choosing an app whose windows are all
 minimised brings back the last one used; Ctrl+Enter starts the app anyway.
 
+## Dock
+
+SUPER+E hands the dock the keyboard, starting on the app in front. Left and Right
+(or h and l, Tab and Shift+Tab, Home and End) move along it; Return or Space does
+what a click does; Up, k, m or the menu key open its menu, where Up and Down walk the
+windows and Escape comes back; n opens a new window and q closes the app. The digits
+1–9, or SUPER+ALT+1–9 from anywhere, go straight to that app, counted from the left.
+
 ## Agents
 
 `AgentStatus.qml` reads every running Claude Code and Codex session from

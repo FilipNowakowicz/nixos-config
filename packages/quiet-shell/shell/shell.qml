@@ -31,6 +31,17 @@ ShellRoot {
     GlobalShortcut { appid: "quiet-shell"; name: "screenshot"; onPressed: Ui.toggleScreenshot() }
     GlobalShortcut { appid: "quiet-shell"; name: "shortcuts"; onPressed: Ui.toggleCheatSheet() }
     GlobalShortcut { appid: "quiet-shell"; name: "clipboard"; onPressed: Ui.openClipboard() }
+    GlobalShortcut { appid: "quiet-shell"; name: "dock"; onPressed: Ui.toggleDockKeys() }
+    // SUPER+ALT+1 to 9: the dock's apps, counted from the left.
+    GlobalShortcut { appid: "quiet-shell"; name: "dock1"; onPressed: Ui.dockApp(1) }
+    GlobalShortcut { appid: "quiet-shell"; name: "dock2"; onPressed: Ui.dockApp(2) }
+    GlobalShortcut { appid: "quiet-shell"; name: "dock3"; onPressed: Ui.dockApp(3) }
+    GlobalShortcut { appid: "quiet-shell"; name: "dock4"; onPressed: Ui.dockApp(4) }
+    GlobalShortcut { appid: "quiet-shell"; name: "dock5"; onPressed: Ui.dockApp(5) }
+    GlobalShortcut { appid: "quiet-shell"; name: "dock6"; onPressed: Ui.dockApp(6) }
+    GlobalShortcut { appid: "quiet-shell"; name: "dock7"; onPressed: Ui.dockApp(7) }
+    GlobalShortcut { appid: "quiet-shell"; name: "dock8"; onPressed: Ui.dockApp(8) }
+    GlobalShortcut { appid: "quiet-shell"; name: "dock9"; onPressed: Ui.dockApp(9) }
     GlobalShortcut { appid: "quiet-shell"; name: "timerStop"; onPressed: Sys.stopFirstRing() }
     GlobalShortcut { appid: "quiet-shell"; name: "timerRestart"; onPressed: Sys.restartFirstRing() }
     GlobalShortcut { appid: "quiet-shell"; name: "brightnessUp"; onPressed: Sys.nudgeBrightness(5) }
@@ -81,6 +92,8 @@ ShellRoot {
         function switcher(step: int): void { Ui.stepSwitcher(step); }
         function switcherDone(): void { Ui.commitSwitcher(); }
         function clipboard(): void { Ui.openClipboard(); }
+        function dock(): void { Ui.toggleDockKeys(); }
+        function dockApp(n: int): void { Ui.dockApp(n); }
         function timerStop(): void { Sys.stopFirstRing(); }
         function timerRestart(): void { Sys.restartFirstRing(); }
         function screenshot(): void { Ui.toggleScreenshot(); }
@@ -90,7 +103,7 @@ ShellRoot {
         function testAuth(): void { testAuth.active = true; }
         function reloadTheme(): void { Theme.reload(); }
         function state(): string {
-            return JSON.stringify({ panel: Ui.panel, detail: Ui.detail, cursor: Ui.detailCursor, spotlight: Ui.spotlight, overview: Ui.overview, top: Ui.topShown, dock: Ui.dockRevealed, writes: Object.keys(Sys.writes), clipboard: Ui.clipboard, results: Ui.spotlightResults, query: Ui.spotlightQuery, noticeScroll: Ui.noticeScroll, place: Sys.place, clock: Sys.clock("HH:mm"), joining: Sys.joining, auth: Ui.auth ? Ui.auth.message : "", authFailed: !!Ui.auth && Ui.auth.failed, failed: Sys.failedCount, theme: Theme.name, monoIcons: Theme.monoIcons, notices: Notify.items.length, noticeList: Notify.items.map(i => [i.app, i.title]), banner: !!Notify.shown, bannerBody: Notify.shown ? Notify.shown.body : "", focus: Sys.focusMode, deskHud: Ui.deskHud, screenshot: Ui.screenshot, cheatSheet: Ui.cheatSheet, shortcuts: Ui.shortcuts.reduce((all, column) => all.concat(column), []).filter(r => r.length > 1).map(r => r[0]), weather: Sys.weather, agenda: Sys.agenda, confirm: Ui.confirm ? Ui.confirm.action : "", hud: Ui.hud, media: Sys.media, touchpadOn: Sys.touchpadOn, switcher: Ui.switcher ? Ui.switcherIndex : -1, active: Hyprland.activeToplevel ? Hyprland.activeToplevel.title : "", recent: Dockable.recentWindows.map(t => t.address), apps: Dockable.apps.map(a => ({ name: a.name, windows: a.windows.length, hidden: a.windows.filter(Dockable.isHidden).length })), tray: SystemTray.items.values.map(i => i.id), trayOpen: Ui.trayOpen, screen: Ui.focusedScreen, sys: Sys.state, countries: Sys.countries.map(c => c.code), streams: Sys.appStreams.map(Sys.streamName), agentRequests: Agents.requests, agents: AgentStatus.all.map(s => [AgentStatus.title(s), s.state]), timers: Sys.timers.map(t => t.label), ringing: Sys.ringing.map(t => t.label) });
+            return JSON.stringify({ panel: Ui.panel, detail: Ui.detail, cursor: Ui.detailCursor, spotlight: Ui.spotlight, overview: Ui.overview, top: Ui.topShown, dock: Ui.dockRevealed, writes: Object.keys(Sys.writes), clipboard: Ui.clipboard, results: Ui.spotlightResults, query: Ui.spotlightQuery, noticeScroll: Ui.noticeScroll, place: Sys.place, clock: Sys.clock("HH:mm"), joining: Sys.joining, auth: Ui.auth ? Ui.auth.message : "", authFailed: !!Ui.auth && Ui.auth.failed, failed: Sys.failedCount, theme: Theme.name, monoIcons: Theme.monoIcons, notices: Notify.items.length, noticeList: Notify.items.map(i => [i.app, i.title]), banner: !!Notify.shown, bannerBody: Notify.shown ? Notify.shown.body : "", focus: Sys.focusMode, deskHud: Ui.deskHud, screenshot: Ui.screenshot, cheatSheet: Ui.cheatSheet, shortcuts: Ui.shortcuts.reduce((all, column) => all.concat(column), []).filter(r => r.length > 1).map(r => r[0]), weather: Sys.weather, agenda: Sys.agenda, confirm: Ui.confirm ? Ui.confirm.action : "", hud: Ui.hud, media: Sys.media, touchpadOn: Sys.touchpadOn, switcher: Ui.switcher ? Ui.switcherIndex : -1, active: Hyprland.activeToplevel ? Hyprland.activeToplevel.title : "", recent: Dockable.recentWindows.map(t => t.address), apps: Dockable.apps.map(a => ({ name: a.name, windows: a.windows.length, hidden: a.windows.filter(Dockable.isHidden).length })), tray: SystemTray.items.values.map(i => i.id), trayOpen: Ui.trayOpen, dockCursor: Ui.panel === "dock" ? Ui.dockCursor : -1, dockMenu: Ui.dockMenu ? Ui.dockMenu.app.name : "", screen: Ui.focusedScreen, sys: Sys.state, countries: Sys.countries.map(c => c.code), streams: Sys.appStreams.map(Sys.streamName), agentRequests: Agents.requests, agents: AgentStatus.all.map(s => [AgentStatus.title(s), s.state]), timers: Sys.timers.map(t => t.label), ringing: Sys.ringing.map(t => t.label) });
         }
     }
 

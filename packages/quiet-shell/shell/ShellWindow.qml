@@ -53,10 +53,15 @@ PanelWindow {
                 event.accepted = notifications.pressKey(event.text);
             else if (Ui.panel === "agents")
                 event.accepted = agents.pressKey(event.text);
+            else if (Ui.panel === "dock" && Ui.dockMenu && Ui.dockMenu.keys)
+                event.accepted = win.stepMenu(event);
+            else if (Ui.panel === "dock")
+                event.accepted = dock.pressKey(event);
         }
         Keys.onReturnPressed: event => {
             if (Ui.switcher) Ui.commitSwitcher();
             else if (Ui.overview) Ui.close();
+            else if (dock.keyed && !Ui.dockMenu) dock.activate();
             else event.accepted = false;
         }
         Keys.onReleased: event => {
@@ -68,11 +73,15 @@ PanelWindow {
             if (Ui.switcher) Ui.stepSwitcher(1);
             else if (overview.item) overview.item.step(forward ? 1 : -1);
             else if (Ui.panel === "controls") win.stepFocus(forward);
+            else if (dock.keyed && !Ui.dockMenu) dock.step(forward ? 1 : -1);
+            else if (Ui.dockMenu && Ui.dockMenu.keys) win.stepFocus(forward, dockMenu);
             else event.accepted = false;
         }
         Keys.onBacktabPressed: event => {
             if (overview.item) overview.item.step(-1);
             else if (Ui.panel === "controls") win.stepFocus(false);
+            else if (dock.keyed && !Ui.dockMenu) dock.step(-1);
+            else if (Ui.dockMenu && Ui.dockMenu.keys) win.stepFocus(false, dockMenu);
             else event.accepted = false;
         }
 
@@ -154,7 +163,8 @@ PanelWindow {
         Banner { id: banner; visible: win.focused && Ui.panel === "" && !Ui.overview }
 
         DockMenu {
-            visible: Ui.panel === "dock" && win.focused
+            id: dockMenu
+            visible: Ui.panel === "dock" && Ui.dockMenu !== null && win.focused
             x: Math.min(parent.width - width - 8, Math.max(8, (Ui.dockMenu ? Ui.dockMenu.x : 0) - width / 2))
             y: parent.height - height - 82
         }
@@ -211,24 +221,34 @@ PanelWindow {
             id: dock
             anchors.horizontalCenter: parent.horizontalCenter
             visible: win.focused && Dockable.apps.length > 0
-            y: parent.height - (Ui.dockRevealed || Ui.overview ? height + 6 : -10)
+            y: parent.height - (Ui.dockRevealed || Ui.overview || Ui.panel === "dock" ? height + 6 : -10)
             Behavior on y { NumberAnimation { duration: Theme.motion; easing.type: Easing.OutCubic } }
         }
     }
 
     // The Tab order covers the whole window, so keep it inside the panel rather than
     // walking through the bar's desktop dots to get there.
-    function stepFocus(forward) {
+    function stepFocus(forward, within) {
+        const box = within ?? controls;
         let item = root.Window.activeFocusItem;
         for (let hops = 0; item && hops < 200; hops++) {
             item = item.nextItemInFocusChain(forward);
             for (let up = item; up; up = up.parent) {
-                if (up === controls) {
+                if (up === box) {
                     item.forceActiveFocus(Qt.TabFocusReason);
                     return;
                 }
             }
         }
+    }
+
+    // The dock's menu from the keyboard: Up and Down, or j and k, walk its rows.
+    function stepMenu(event) {
+        const t = event.text.toLowerCase();
+        if (event.key === Qt.Key_Down || t === "j") stepFocus(true, dockMenu);
+        else if (event.key === Qt.Key_Up || t === "k") stepFocus(false, dockMenu);
+        else return false;
+        return true;
     }
 
     Connections {

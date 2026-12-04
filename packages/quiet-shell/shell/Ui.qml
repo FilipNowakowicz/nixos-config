@@ -20,7 +20,10 @@ Singleton {
     property var auth: null              // polkit's request for a password
     onAuthChanged: refocus()
     property var hud: null               // { kind, level, muted }, { kind, on, toggle } or { kind: "label", icon, text, toggle }
-    property var dockMenu: null          // { app, x }
+    property var dockMenu: null          // { app, x, keys }
+    // Closing the menu takes its focused row with it; the dock keys need the keyboard back.
+    onDockMenuChanged: refocus()
+    property int dockCursor: -1          // The dock app the keyboard is on (SUPER+E), or -1.
     property int deskHud: 0
     Timer { id: deskTimer; interval: 900; onTriggered: root.deskHud = 0 }
     Connections {
@@ -58,7 +61,10 @@ Singleton {
             ["SUPER + l", "Focus right"],
             ["Desktops"],
             ["SUPER + 1", "Go to desktop 1"],
-            ["SUPER + SHIFT + 1", "Move window to desktop 1"]
+            ["SUPER + SHIFT + 1", "Move window to desktop 1"],
+            ["Dock"],
+            ["SUPER + e", "Dock: ←→ ⏎ ↑ n q"],
+            ["SUPER + ALT + 1", "Go to dock app 1"]
         ],
         [
             ["Shell"],
@@ -103,7 +109,8 @@ Singleton {
         const candidates = [lastFocusEvent, m ? m.name : ""];
         return candidates.find(name => Quickshell.screens.some(s => s.name === name)) ?? "";
     }
-    readonly property bool topShown: topRevealed || pinned || panel !== ""
+    // The dock and its menu sit at the bottom; the bar has nothing to add to them.
+    readonly property bool topShown: topRevealed || pinned || (panel !== "" && panel !== "dock")
     // The bar's app icons, unfolded; they fold again when the bar hides.
     property bool trayOpen: false
     onTopShownChanged: if (!topShown) trayOpen = false
@@ -173,10 +180,41 @@ Singleton {
             Dockable.revealAfterClose(target);
     }
 
-    function openDockMenu(app, x) {
+    // From the keyboard the menu keeps the dock's cursor, so Escape goes back to it.
+    function openDockMenu(app, x, keys) {
+        const cursor = dockCursor;
         close();
-        dockMenu = { app, x };
+        dockCursor = keys ? cursor : -1;
+        dockMenu = { app, x, keys: !!keys };
         panel = "dock";
+    }
+    // SUPER+E: the keyboard walks the dock, starting on the app in front.
+    function toggleDockKeys() {
+        const apps = Dockable.apps;
+        if (panel === "dock" || !apps.length) {
+            close();
+            return;
+        }
+        close();
+        const at = apps.findIndex(a => a.windows.some(Dockable.isActive));
+        dockCursor = Math.max(0, at);
+        panel = "dock";
+    }
+    // SUPER+ALT+n, or n while the dock has the keyboard: what a click on it does.
+    function dockApp(n) {
+        const app = Dockable.apps[n - 1];
+        if (!app)
+            return;
+        close();
+        Dockable.clickAfterClose(app);
+    }
+    Connections {
+        target: Dockable
+        // The last app closed with the keyboard on the dock: nothing is left to hold it.
+        function onAppsChanged() {
+            if (root.panel === "dock" && !Dockable.apps.length)
+                root.close();
+        }
     }
 
     // The picker opens over whatever is showing, so the control centre, the
@@ -211,6 +249,7 @@ Singleton {
         screenshot = false;
         cheatSheet = false;
         dockMenu = null;
+        dockCursor = -1;
         switcher = false;
         panel = "";
         detail = "";
@@ -254,6 +293,8 @@ Singleton {
             auth.cancelAuthenticationRequest();
         else if (screenshot)
             cancelScreenshot();
+        else if (dockMenu && dockMenu.keys)
+            dockMenu = null;
         else if (detail === "mullvad")
             detail = "vpn";
         else if (detail !== "")

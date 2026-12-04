@@ -8,6 +8,24 @@ Item {
     width: 240
     height: body.implicitHeight + 12
     MouseArea { anchors.fill: parent }
+
+    // Opened from the keyboard, the first row takes it, and Up and Down walk the rows.
+    function focusFirst() {
+        for (let i = 0; i < body.children.length; i++) {
+            const c = body.children[i];
+            if (c.activeFocusOnTab && c.visible) {
+                c.forceActiveFocus(Qt.TabFocusReason);
+                return;
+            }
+        }
+    }
+    Connections {
+        target: Ui
+        function onDockMenuChanged() {
+            if (Ui.dockMenu && Ui.dockMenu.keys)
+                Qt.callLater(root.focusFirst);
+        }
+    }
     Glass { anchors.fill: parent; radius: 16 }
 
     component Row: Press {
