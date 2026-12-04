@@ -115,12 +115,17 @@ in
     # endpoint) leaves outside Mullvad, so peers can reach main directly: a
     # Mullvad exit takes no inbound UDP, which left every peer that cannot be
     # reached first (the tablet streaming from Sunshine) on a DERP relay at
-    # 400 ms instead of a direct path at 5 ms. tailscaled marks its sockets
-    # 0x80000; the route chain gives those UDP packets Mullvad's split-tunnel
-    # marks, and the new packet mark reroutes them past Mullvad's table to the
-    # real interface. The payload is WireGuard end to end, so peers and the
-    # STUN servers see the real address and nothing else. Its TCP (the control
-    # plane and DERP) stays in the tunnel, as does all other traffic.
+    # 400 ms instead of a direct path at 5 ms. The route chain gives the
+    # packets of tailscaled's WireGuard socket (its port; WireGuard, disco and
+    # STUN all use it) Mullvad's split-tunnel marks, and the new packet mark
+    # reroutes them past Mullvad's table to the real interface. The payload is
+    # WireGuard end to end, so peers and the STUN servers see the real address
+    # and nothing else. Only that socket: tailscaled's other UDP is its DNS
+    # forwarder (MagicDNS sends it every lookup, ~.), and matching on its
+    # socket mark instead would send those lookups to the upstream resolvers
+    # from the real address. Its TCP (the control plane and DERP) stays in the
+    # tunnel too, as does all other traffic. Setting a socket mark takes
+    # CAP_NET_ADMIN, so no other program can use the bypass by taking the port.
     nftables.tables."tailscale-mullvad-compat" = {
       family = "inet";
       content = ''
@@ -134,7 +139,7 @@ in
         }
         chain tailscaled-udp {
           type route hook output priority mangle - 1;
-          meta l4proto udp meta mark & 0x00ff0000 == 0x00080000 ct mark set 0x00000f41 meta mark set 0x6d6f6c65
+          meta mark & 0x00ff0000 == 0x00080000 udp sport ${toString config.services.tailscale.port} ct mark set 0x00000f41 meta mark set 0x6d6f6c65
         }
       '';
     };

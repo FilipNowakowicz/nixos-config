@@ -236,7 +236,7 @@ Runbook: [`.claude/main/whonix.md`](../../.claude/main/whonix.md)
 
 ## Mullvad and Tailscale Coexistence
 
-Three mechanisms keep both VPNs running simultaneously:
+Four mechanisms keep both VPNs running simultaneously:
 
 1. **nftables mark** (`tailscale-mullvad-compat` table, priority filter−1): sets
    both the conntrack mark (`ct mark 0x00000f41`, Mullvad's split-tunnel mark)
@@ -259,6 +259,13 @@ suppress_prefixlength 0` rule (at whatever pref Mullvad chooses) finds these
    pref can never reliably beat a moving target.
 3. **Loose reverse-path filtering**: `firewall.checkReversePath = "loose"` to
    accept legitimate asymmetric tunneled return traffic.
+4. **Direct WireGuard paths** (`tailscaled-udp` route chain, same table):
+   packets from tailscaled's WireGuard socket (mark `0x80000`, UDP source port 41641) get Mullvad's marks and leave on the real interface, so peers such as
+   the tablet connect directly instead of through a DERP relay. Keep the port
+   match: tailscaled's DNS forwarder sends with the same mark, and without the
+   port every MagicDNS lookup would bypass Mullvad. Tailscale and the peers see
+   main's real public address; the control plane, DERP and all other traffic
+   stay in the tunnel.
 
 Both `tailscaled.postStart` and `mullvad-daemon.postStart` also run the bypass
 script so routing is re-asserted whenever either daemon restarts.
