@@ -1542,6 +1542,35 @@ def dock_lists_only_running_apps():
     assert [a["name"] for a in apps] == ["kitty"], apps
 
 
+def active_address():
+    return json.loads(sh("hyprctl", "-j", "activewindow").stdout).get("address")
+
+
+@test
+def dock_works_from_the_keyboard():
+    first = active_address()
+    shell("dock")
+    wait(lambda: ui()["panel"] == "dock" and ui()["dockCursor"] == 0, "keyboard on the dock")
+    time.sleep(0.3)
+    shot("dock-keys")
+    key("Right")
+    assert ui()["dockCursor"] == 0, "one app: the cursor wraps onto itself"
+    key("Up")
+    wait(lambda: ui()["dockMenu"] == "kitty", "menu from Up")
+    shot("dock-keys-menu")
+    key("Escape")
+    wait(lambda: ui()["dockMenu"] == "" and ui()["panel"] == "dock", "Escape back to the dock")
+    key("Return")
+    wait(lambda: ui()["panel"] == "", "Return to close the dock")
+    wait(lambda: active_address() != first, "the app's other window")
+    second = active_address()
+    shell("dockApp 1")
+    wait(lambda: active_address() not in (second, None), "SUPER+ALT+1 cycles on")
+    shell("dockApp 9")
+    time.sleep(0.3)
+    assert ui()["panel"] == "", "a missing app does nothing"
+
+
 @test
 def desktop_dots_are_always_ten():
     move(100, 0)

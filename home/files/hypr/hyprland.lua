@@ -318,6 +318,12 @@ hl.on("input.keyboard.key", function(keycode, _, pressed)
 end)
 hl.bind("SUPER + SHIFT + s", hl.dsp.global("quiet-shell:screenshot"))
 hl.bind("SUPER + slash", hl.dsp.global("quiet-shell:shortcuts"))
+-- The dock from the keyboard: SUPER+E puts the keyboard on it, SUPER+ALT+1 to 9 go
+-- straight to that app, counted from the left.
+hl.bind("SUPER + e", hl.dsp.global("quiet-shell:dock"))
+for i = 1, 9 do
+	hl.bind("SUPER + ALT + " .. i, hl.dsp.global("quiet-shell:dock" .. i))
+end
 hl.bind("SUPER + minus", hl.dsp.window.move({ workspace = "special:minimized", follow = false }))
 hl.layer_rule({ name = "quiet-glass", match = { namespace = "quiet-shell" }, blur = true, ignore_alpha = 0.02 })
 -- SUPER+M changes the layout of this desktop only: dwindle, master, scrolling. The
