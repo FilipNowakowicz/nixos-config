@@ -160,6 +160,10 @@ done
 assert_not_contains "$main_output" "$quiet_shell_smoke"
 assert_not_contains "$(run_plan $'home/neovim/packs/nix.nix')" "$quiet_shell_smoke"
 
+freeze_sampler_output="$(run_plan $'modules/nixos/profiles/freeze-sampler.nix')"
+assert_contains "$freeze_sampler_output" '{"name":"main-ci"}'
+assert_contains "$freeze_sampler_output" '{"name":"profile-freeze-sampler","command":"profile-test","target":"profile-freeze-sampler"}'
+
 meta_output="$(run_plan $'.agents/scripts/check-agent-sync.sh')"
 assert_contains "$meta_output" "run_lint=true"
 assert_contains "$meta_output" "run_eval=false"

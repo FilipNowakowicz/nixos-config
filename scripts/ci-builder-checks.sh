@@ -61,7 +61,7 @@ if [[ ${PLAN_TESTS:-false} == true ]]; then
   rows=$(jq -er '.include[] | [.name, .command, .target] | @tsv' <<<"$PLAN_TESTS_MATRIX")
   while IFS=$'\t' read -r name command target; do
     case "$name:$command:$target" in
-    profile-security:profile-test:profile-security | profile-observability:profile-test:profile-observability | profile-hardening:profile-test:profile-hardening | profile-runtime-timezone:profile-test:profile-runtime-timezone | homeserver-gcp-smoke:smoke-homeserver-gcp: | quiet-shell-smoke:smoke-quiet-shell:)
+    profile-security:profile-test:profile-security | profile-observability:profile-test:profile-observability | profile-hardening:profile-test:profile-hardening | profile-runtime-timezone:profile-test:profile-runtime-timezone | profile-freeze-sampler:profile-test:profile-freeze-sampler | homeserver-gcp-smoke:smoke-homeserver-gcp: | quiet-shell-smoke:smoke-quiet-shell:)
       add_check "$name" "$command" "$target"
       ;;
     *)
