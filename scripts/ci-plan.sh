@@ -20,6 +20,7 @@ meta_change='^(\.agents/|\.claude/|\.codex/|\.gemini/)'
 package_change='^packages/'
 main_change='^hosts/main/'
 homeserver_change='^hosts/homeserver-gcp/'
+builder_change='^hosts/gcp-builder/'
 installer_change='^hosts/installer/'
 module_all_hosts='^modules/nixos/(default\.nix|services/|profiles/(base|backup|security|sops-base|user)\.nix|profiles/observability/)'
 module_desktop_hosts='^modules/nixos/(profiles/(desktop|observability-client)\.nix|hardware/nvidia-prime\.nix)'
@@ -38,15 +39,23 @@ run_light=false
 run_packages=false
 main_ci=false
 installer_build=false
+homeserver_build=false
+builder_build=false
 profile_tests=false
 homeserver_gcp_smoke=false
 quiet_shell_smoke=false
 closure_main=false
+closure_homeserver=false
+closure_builder=false
 
 select_all_hosts() {
   main_ci=true
   installer_build=true
+  homeserver_build=true
+  builder_build=true
   closure_main=true
+  closure_homeserver=true
+  closure_builder=true
 }
 
 select_all_tests() {
@@ -133,6 +142,8 @@ if [[ -n $changed_files ]]; then
 
   if grep -qE "${closure_script_change}" <<<"$changed_files"; then
     closure_main=true
+    closure_homeserver=true
+    closure_builder=true
   fi
 
   if grep -qE "${main_change}" <<<"$changed_files"; then
@@ -142,6 +153,13 @@ if [[ -n $changed_files ]]; then
 
   if grep -qE "${homeserver_change}" <<<"$changed_files"; then
     homeserver_gcp_smoke=true
+    homeserver_build=true
+    closure_homeserver=true
+  fi
+
+  if grep -qE "${builder_change}" <<<"$changed_files"; then
+    builder_build=true
+    closure_builder=true
   fi
 
   if grep -qE "${installer_change}" <<<"$changed_files"; then
@@ -176,6 +194,12 @@ if [[ -n $changed_files ]]; then
     select_desktop_hosts
   fi
 
+  # The server Home Manager role is only used by homeserver-gcp.
+  if grep -qE "${home_server_hosts}" <<<"$changed_files"; then
+    homeserver_build=true
+    closure_homeserver=true
+  fi
+
   if [[ $unknown_home_changed == "true" ]]; then
     run_packages=true
     select_all_hosts
@@ -205,6 +229,14 @@ if [[ $installer_build == "true" ]]; then
   hosts_matrix+="${sep}"'{"name":"installer"}'
   sep=","
 fi
+if [[ $homeserver_build == "true" ]]; then
+  hosts_matrix+="${sep}"'{"name":"homeserver-gcp"}'
+  sep=","
+fi
+if [[ $builder_build == "true" ]]; then
+  hosts_matrix+="${sep}"'{"name":"gcp-builder"}'
+  sep=","
+fi
 hosts_matrix+=']}'
 
 tests_matrix='{"include":['
@@ -225,7 +257,7 @@ if [[ $quiet_shell_smoke == "true" ]]; then
 fi
 tests_matrix+=']}'
 
-if [[ $main_ci == "true" || $installer_build == "true" ]]; then
+if [[ $main_ci == "true" || $installer_build == "true" || $homeserver_build == "true" || $builder_build == "true" ]]; then
   emit_bool hosts true
 else
   emit_bool hosts false
@@ -237,7 +269,7 @@ else
   emit_bool tests false
 fi
 
-if [[ $closure_main == "true" ]]; then
+if [[ $closure_main == "true" || $closure_homeserver == "true" || $closure_builder == "true" ]]; then
   emit_bool closure true
 else
   emit_bool closure false
@@ -249,6 +281,8 @@ emit_bool run_lint "$run_lint"
 emit_bool run_light "$run_light"
 emit_bool run_packages "$run_packages"
 emit_bool closure_main "$closure_main"
+emit_bool closure_homeserver "$closure_homeserver"
+emit_bool closure_builder "$closure_builder"
 
 {
   echo "hosts_matrix<<EOF"
@@ -262,4 +296,4 @@ emit_bool closure_main "$closure_main"
 echo "Selected hosts: $hosts_matrix"
 echo "Selected tests: $tests_matrix"
 echo "Job selectors: docs_only=$docs_only eval=$run_eval lint=$run_lint light=$run_light packages=$run_packages"
-echo "Closure selectors: main=$closure_main"
+echo "Closure selectors: main=$closure_main homeserver-gcp=$closure_homeserver gcp-builder=$closure_builder"

@@ -44,7 +44,7 @@ if [[ ${PLAN_HOSTS:-false} == true ]]; then
   rows=$(jq -er '.include[] | .name' <<<"$PLAN_HOSTS_MATRIX")
   while IFS= read -r host; do
     case $host in
-    main-ci | installer) add_check "host-$host" host "$host" ;;
+    main-ci | installer | homeserver-gcp | gcp-builder) add_check "host-$host" host "$host" ;;
     *)
       echo "Unexpected CI host: $host" >&2
       exit 2

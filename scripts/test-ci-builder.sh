@@ -21,7 +21,7 @@ fi
 STUB
 cd "$test_dir/repo"
 export PLAN_LIGHT=true PLAN_PACKAGES=true PLAN_HOSTS=true PLAN_TESTS=true
-export PLAN_HOSTS_MATRIX='{"include":[{"name":"main-ci"},{"name":"installer"}]}'
+export PLAN_HOSTS_MATRIX='{"include":[{"name":"main-ci"},{"name":"installer"},{"name":"homeserver-gcp"},{"name":"gcp-builder"}]}'
 export PLAN_TESTS_MATRIX='{"include":[{"name":"profile-security","command":"profile-test","target":"profile-security"}]}'
 rc=0
 TEST_FAIL_COMMAND=light bash scripts/ci-builder-checks.sh >"$test_dir/fail.log" 2>&1 || rc=$?
@@ -29,12 +29,12 @@ TEST_FAIL_COMMAND=light bash scripts/ci-builder-checks.sh >"$test_dir/fail.log" 
 grep -q 'FAIL light (exit 42)' "$test_dir/fail.log"
 grep -q 'intentional-check-failure' "$test_dir/fail.log"
 grep -q 'PASS profile-security' "$test_dir/fail.log"
-[[ $(wc -l <"$TEST_EVENTS") == 10 ]]
+[[ $(wc -l <"$TEST_EVENTS") == 14 ]]
 # At least two commands started before the first completed.
 awk -F: '/^start:/ { n++ } /^end:/ { exit n < 2 }' "$TEST_EVENTS"
 : >"$TEST_EVENTS"
 bash scripts/ci-builder-checks.sh >"$test_dir/pass.log"
-[[ $(wc -l <"$TEST_EVENTS") == 10 ]]
+[[ $(wc -l <"$TEST_EVENTS") == 14 ]]
 
 # Docs-only: the same planned selectors launch no remote work.
 : >"$TEST_EVENTS"

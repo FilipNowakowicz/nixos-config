@@ -57,6 +57,8 @@ assert_contains "$desktop_output" "run_light=true"
 assert_contains "$desktop_output" "hosts=true"
 assert_contains "$desktop_output" '{"name":"main-ci"}'
 assert_contains "$desktop_output" "run_packages=false"
+assert_not_contains "$desktop_output" '{"name":"homeserver-gcp"}'
+assert_contains "$desktop_output" "closure_homeserver=false"
 
 main_output="$(run_plan $'hosts/main/default.nix')"
 assert_contains "$main_output" "closure_main=true"
@@ -73,6 +75,34 @@ assert_contains "$server_output" "closure_main=true"
 homeserver_output="$(run_plan $'hosts/homeserver-gcp/default.nix')"
 assert_contains "$homeserver_output" "tests=true"
 assert_contains "$homeserver_output" '{"name":"homeserver-gcp-smoke","command":"smoke-homeserver-gcp","target":""}'
+# The smoke VM imports only part of the host, so the real closure must build
+# before merge: homeserver-gcp deploys automatically afterwards.
+assert_contains "$homeserver_output" "hosts=true"
+assert_contains "$homeserver_output" '{"name":"homeserver-gcp"}'
+assert_contains "$homeserver_output" "closure_homeserver=true"
+assert_contains "$homeserver_output" "closure_main=false"
+assert_not_contains "$homeserver_output" '{"name":"main-ci"}'
+assert_not_contains "$homeserver_output" '{"name":"gcp-builder"}'
+
+server_home_output="$(run_plan $'home/users/user/server.nix')"
+assert_contains "$server_home_output" '{"name":"homeserver-gcp"}'
+assert_contains "$server_home_output" "closure_homeserver=true"
+assert_not_contains "$server_home_output" '{"name":"main-ci"}'
+
+builder_output="$(run_plan $'hosts/gcp-builder/default.nix')"
+assert_contains "$builder_output" "hosts=true"
+assert_contains "$builder_output" '{"name":"gcp-builder"}'
+assert_contains "$builder_output" "closure_builder=true"
+assert_not_contains "$builder_output" '{"name":"homeserver-gcp"}'
+assert_not_contains "$builder_output" '{"name":"main-ci"}'
+
+all_hosts_output="$(run_plan $'modules/nixos/profiles/observability/backends.nix')"
+for host in main-ci installer homeserver-gcp gcp-builder; do
+  assert_contains "$all_hosts_output" '{"name":"'"$host"'"}'
+done
+for selector in closure_main closure_homeserver closure_builder; do
+  assert_contains "$all_hosts_output" "$selector=true"
+done
 
 installer_output="$(run_plan $'hosts/installer/default.nix')"
 assert_contains "$installer_output" "hosts=true"

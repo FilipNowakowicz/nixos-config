@@ -82,6 +82,8 @@ jobs:
       tests_matrix: ${{ steps.plan.outputs.tests_matrix }}
       closure: ${{ steps.plan.outputs.closure }}
       closure_main: ${{ steps.plan.outputs.closure_main }}
+      closure_homeserver: ${{ steps.plan.outputs.closure_homeserver }}
+      closure_builder: ${{ steps.plan.outputs.closure_builder }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -458,6 +460,8 @@ jobs:
         id: diff
         env:
           DIFF_MAIN: ${{ needs.changes.outputs.closure_main }}
+          DIFF_HOMESERVER: ${{ needs.changes.outputs.closure_homeserver }}
+          DIFF_BUILDER: ${{ needs.changes.outputs.closure_builder }}
           BASE_REF: origin/${{ github.base_ref }}
         run: |
           TARGET_REF="HEAD"
@@ -467,9 +471,15 @@ jobs:
             echo "# Closure Size Report"
             echo
 
-            if [[ "$DIFF_MAIN" == "true" ]]; then
-              bash scripts/closure-diff.sh "$BASE_REF" "$TARGET_REF" "main" || echo "Failed to diff main"
-            fi
+            # homeserver-gcp deploys automatically on merge, so its diff is
+            # the one a reviewer most needs to see.
+            for entry in "main:$DIFF_MAIN" "homeserver-gcp:$DIFF_HOMESERVER" "gcp-builder:$DIFF_BUILDER"; do
+              host=${entry%%:*}
+              if [[ ${entry#*:} == "true" ]]; then
+                bash scripts/closure-diff.sh "$BASE_REF" "$TARGET_REF" "$host" || echo "Failed to diff $host"
+                echo
+              fi
+            done
           } > /tmp/closure-summary.md
 
           {
