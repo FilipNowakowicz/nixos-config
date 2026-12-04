@@ -642,7 +642,12 @@ in
 
       # Alloy only reads the journal and pushes it to Loki; its writable state
       # is the unit's own StateDirectory, which ProtectSystem=strict allows.
-      services.hardened.alloy = lib.mkIf cfg.collectors.logs.enable { };
+      # Its self-monitoring reads host-wide /proc/net/dev every 15 s and logs
+      # an error when ProcSubset=pid hides it, so keep the full /proc layout;
+      # ProtectProc=invisible still hides other processes.
+      services.hardened.alloy = lib.mkIf cfg.collectors.logs.enable {
+        relaxBase = [ "ProcSubset" ];
+      };
 
       # mkIf sits on the attribute, not on the required `text` leaf: guarding
       # the leaf still registers an empty submodule instance, and any later read
