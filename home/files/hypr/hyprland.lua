@@ -17,7 +17,7 @@ if os.getenv("DESKTOP_TEST") ~= "1" then
 	for _, event in ipairs({ "monitor.added", "monitor.removed" }) do
 		hl.on(event, function()
 			hl.exec_cmd("hypr-display-mode hotplug")
-			hl.exec_cmd("sleep 1; wallpaper-show none")
+			hl.exec_cmd("wallpaper-show none 1")
 		end)
 	end
 end

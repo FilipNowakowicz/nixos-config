@@ -96,7 +96,10 @@ let
   # a headless output) stays black until something shows the image again,
   # which the compositor's monitor hotplug hook does.
   wallpaperFile = "${config.home.homeDirectory}/.local/share/wallpapers/current.png";
+  # wallpaper-show [TRANSITION [DELAY]]: the delay lets a new screen layout
+  # settle first.
   wallpaperShowBin = pkgs.writeShellScriptBin "wallpaper-show" ''
+    ${pkgs.coreutils}/bin/sleep "''${2:-0}"
     for ((i = 0; i < 50; i++)); do
       ${pkgs.awww}/bin/awww query >/dev/null 2>&1 && break
       ${pkgs.coreutils}/bin/sleep 0.1
