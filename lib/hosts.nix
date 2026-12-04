@@ -68,6 +68,20 @@ let
           # tag:phone confines it to these ports (plus ntfy and the opt-in exit
           # node on homeserver-gcp; the latter granted in flake.nix's tailnetAcl).
           phone = [ 1716 ] ++ builtins.genList (i: 1739 + i) 26;
+          # Moonlight on the tablet streaming main's desktop from Sunshine
+          # (hosts/main/tablet-streaming.nix, which splits them into TCP and
+          # UDP): 47984, 47989 and 48010 over TCP, 47998-48002 and 48010 over
+          # UDP. The tablet passes the break-glass rule while untagged; tagging
+          # it tag:tablet confines it to these.
+          tablet = [
+            47984
+            47989
+            47998
+            47999
+            48000
+            48002
+            48010
+          ];
         };
       };
       backup = {

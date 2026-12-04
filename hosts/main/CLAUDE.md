@@ -205,6 +205,24 @@ General rule (this is the second instance after fprintd): any unfree/unfetchable
 backstop — an ungated blob makes that closure unfetchable and fails CI — so this
 note is just to apply the gate up front rather than discover it via a red gate.
 
+## Streaming to the Tablet
+
+`hosts/main/tablet-streaming.nix`: Sunshine (always on, tailnet ports from
+`acceptFrom.tablet` only) streams to Moonlight on the Galaxy Tab S8+. Capture
+is wlr screencopy and encode is VA-API H.264 on the Intel iGPU
+(`/dev/dri/by-path/pci-0000:00:02.0-render`); never NVENC or KMS capture, which crashed `main` in
+May 2026. The **Tablet screen** app runs `tablet-screen on`: a headless `TABLET`
+output at the client's mode, every other screen mirroring it, and
+`hypr-display-mode` standing aside while it exists. `tablet-screen off` (the
+app's undo, Sunshine's `ExecStopPost`, or by hand) removes it. Every stream
+holds a lid/idle inhibitor (`tablet-stream-inhibit.service`).
+
+- Pairing: open `https://localhost:47990` on `main` (web UI is local only),
+  enter the PIN Moonlight shows. Pairing state lives in `~/.config/sunshine`.
+- Logs: `journalctl --user -u sunshine`.
+- Quitting the app in Moonlight runs the undo; only leaving the stream keeps
+  `TABLET` until the session is quit or Sunshine stops.
+
 ## Recovery Notes
 
 Runbook: [`.claude/main/recovery.md`](../../.claude/main/recovery.md)

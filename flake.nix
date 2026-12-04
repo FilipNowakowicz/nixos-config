@@ -101,6 +101,8 @@
           "ci-builder"
           # The phone, which pairs with main over KDE Connect.
           "phone"
+          # The tablet, which streams main's desktop with Moonlight.
+          "tablet"
         ];
         # Only the owner's own devices may route through an exit node: devices
         # logged in as an admin user, the workstation, and the phone (the main

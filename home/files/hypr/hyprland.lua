@@ -37,6 +37,13 @@ hl.device({
 	sensitivity = -0.2,
 	accel_profile = "flat",
 })
+-- Sunshine's virtual keyboard (hosts/main/tablet-streaming.nix) types what the
+-- tablet's own layout already produced, sent as US key positions.
+hl.device({ name = "libvirtualhid-keyboard", kb_layout = "us", kb_variant = "" })
+-- Its touch and pen land on the tablet's own display while there is one; with
+-- no TABLET they fall back to the focused screen.
+hl.device({ name = "libvirtualhid-touchscreen", output = "TABLET" })
+hl.device({ name = "libvirtualhid-pen-tablet", output = "TABLET" })
 hl.gesture({ fingers = 3, direction = "horizontal", action = "workspace" })
 -- Up opens the overview; down drops the scratch terminal (SUPER+grave, below).
 hl.gesture({ fingers = 3, direction = "up", action = function()
