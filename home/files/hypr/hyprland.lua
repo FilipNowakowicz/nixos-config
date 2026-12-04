@@ -10,17 +10,16 @@ if os.getenv("DESKTOP_TEST") ~= "1" then
 			hl.exec_cmd("hypr-display-mode auto")
 		end
 	end)
+	-- The wallpaper daemon keeps no cache, so a screen that appears (a dock, the
+	-- tablet's TABLET) starts black, and so does one that comes back from
+	-- mirroring, which only the other screen's removal announces. Show the image
+	-- again on both, once the layout has settled.
 	for _, event in ipairs({ "monitor.added", "monitor.removed" }) do
 		hl.on(event, function()
 			hl.exec_cmd("hypr-display-mode hotplug")
+			hl.exec_cmd("sleep 1; wallpaper-show none")
 		end)
 	end
-	-- The wallpaper daemon keeps no cache, so a screen that appears (a dock, the
-	-- tablet's TABLET, a screen coming back from mirroring) starts black. Show
-	-- the image again once the daemon has given it a surface.
-	hl.on("monitor.added", function()
-		hl.exec_cmd("sleep 0.5; wallpaper-show none")
-	end)
 end
 hl.monitor({ output = "", mode = "highrr", position = "auto", scale = 1 })
 hl.config({
