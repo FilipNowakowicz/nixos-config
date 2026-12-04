@@ -126,6 +126,14 @@ in
     # from the real address. Its TCP (the control plane and DERP) stays in the
     # tunnel too, as does all other traffic. Setting a socket mark takes
     # CAP_NET_ADMIN, so no other program can use the bypass by taking the port.
+    #
+    # The route chain must run after priority mangle, not before it.
+    # tailscaled's own iptables rule (ip/ip6 mangle OUTPUT, at mangle) sets the
+    # conntrack mark of every new connection to its packet mark & 0xff0000,
+    # which wipes 0x00000f41. Mullvad's output chain then rejects the
+    # packets, and for IPv4 its masquerade no longer applies either. Flows
+    # that existed before tailscaled added the rule keep working, so a direct
+    # path dies only when a peer restarts and opens new ones.
     nftables.tables."tailscale-mullvad-compat" = {
       family = "inet";
       content = ''
@@ -138,7 +146,7 @@ in
           iifname "tailscale0" ct mark set 0x00000f41
         }
         chain tailscaled-udp {
-          type route hook output priority mangle - 1;
+          type route hook output priority mangle + 1;
           meta mark & 0x00ff0000 == 0x00080000 udp sport ${toString config.services.tailscale.port} ct mark set 0x00000f41 meta mark set 0x6d6f6c65
         }
       '';

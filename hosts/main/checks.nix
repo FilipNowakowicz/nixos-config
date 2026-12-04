@@ -331,6 +331,14 @@ let
           (lib.optionalString (
             bothEnabled && !lib.hasInfix "priority filter - 1" nftContent
           ) "tailscale-mullvad-compat nftables chain must run before Mullvad's filter priority")
+          (lib.optionalString
+            (
+              bothEnabled
+              && lib.hasInfix "chain tailscaled-udp" nftContent
+              && !lib.hasInfix "type route hook output priority mangle + 1;" nftContent
+            )
+            "tailscale-mullvad-compat tailscaled-udp chain must run after tailscaled's mangle rule (priority mangle + 1), which overwrites the conntrack mark"
+          )
           (lib.optionalString (
             bothEnabled && !lib.hasInfix ''oifname "tailscale0"'' nftContent
           ) "tailscale-mullvad-compat nftables chain must target tailscale0")

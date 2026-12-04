@@ -808,6 +808,26 @@ let
       expected = "tailscale-mullvad-compat nftables chain must set Mullvad's conntrack bypass mark";
     };
 
+    testMullvadTailscaleCoexistenceRejectsEarlyTailscaledUdpChain = {
+      expr =
+        (mainChecks.mullvadTailscaleCoexistence.check (
+          mullvadTailscaleConfig
+          // {
+            networking = mullvadTailscaleConfig.networking // {
+              nftables.tables."tailscale-mullvad-compat".content =
+                mullvadTailscaleConfig.networking.nftables.tables."tailscale-mullvad-compat".content
+                + ''
+                  chain tailscaled-udp {
+                    type route hook output priority mangle - 1;
+                    meta mark & 0x00ff0000 == 0x00080000 udp sport 41641 ct mark set 0x00000f41 meta mark set 0x6d6f6c65
+                  }
+                '';
+            };
+          }
+        )).message;
+      expected = "tailscale-mullvad-compat tailscaled-udp chain must run after tailscaled's mangle rule (priority mangle + 1), which overwrites the conntrack mark";
+    };
+
     testMullvadTailscaleCoexistenceRejectsOrderingCycle = {
       expr =
         (mainChecks.mullvadTailscaleCoexistence.check (
