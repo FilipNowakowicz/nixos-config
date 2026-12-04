@@ -202,6 +202,26 @@ passed as a placeholder; it is only consumed at first provisioning and held
 under `lifecycle.ignore_changes`, so it produces no diff. Run it after any
 manual change to `infra/`, or periodically, to confirm live state still matches.
 
+## Provider Updates
+
+Dependabot opens a monthly PR when a newer Google provider is out (the
+`opentofu` entry in `.github/dependabot.yml`), including one that raises the
+`providers.tf` constraint for a new major. These PRs never auto-merge: CI has no
+GCP credentials, so nothing has planned them. Before merging, check out the
+branch, copy `infra/terraform.tfvars` in (it is gitignored), and run a full,
+untargeted plan; `tf-drift` covers only the homeserver resources.
+
+```bash
+GOOGLE_OAUTH_ACCESS_TOKEN="$(gcloud auth print-access-token)" \
+  tofu -chdir=infra init -input=false -upgrade
+GOOGLE_OAUTH_ACCESS_TOKEN="$(gcloud auth print-access-token)" \
+  tofu -chdir=infra plan -input=false -lock=false -detailed-exitcode \
+  -var bootstrap_ssh_public_key=placeholder
+```
+
+Merge only on "No changes" (exit `0`). The plan is read-only; the state picks
+up the new provider's schema on the next real `apply`.
+
 ## Homeserver Smoke Tests
 
 `bash scripts/validate.sh smoke-homeserver-gcp` builds the booted NixOS test for
