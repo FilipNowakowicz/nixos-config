@@ -662,8 +662,6 @@ rec {
       ) "rollback-root.service needs initrdBin package(s): ${lib.concatStringsSep ", " missingTools}";
   };
 
-  # An impermanent host that loses /var/lib/tailscale re-registers a new node
-  # identity on every boot (new IP, orphaned device, ACL tags lost).
   # systemd re-owns a unit's StateDirectory/CacheDirectory/LogsDirectory to that
   # unit's user (mode 0700 for nginx since nixpkgs 0bb8272), so another unit
   # writing inside it fails once it lacks CAP_DAC_OVERRIDE: a hardened root
@@ -714,6 +712,8 @@ rec {
       ) "Give the writer its own directory outside the owner's managed one: ${formatList violations}";
   };
 
+  # An impermanent host that loses /var/lib/tailscale re-registers a new node
+  # identity on every boot (new IP, orphaned device, ACL tags lost).
   tailscaleStateIsPersisted = {
     name = "impermanent tailscale hosts persist /var/lib/tailscale";
     check =
