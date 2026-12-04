@@ -128,6 +128,14 @@ assert_contains "$closure_output" "closure=true"
 assert_contains "$closure_output" "closure_main=true"
 assert_contains "$closure_output" "hosts=false"
 
+for path in flake/hosts.nix flake/checks.nix; do
+  flake_dir_output="$(run_plan "$path")"
+  assert_contains "$flake_dir_output" "tests=true"
+  for host in main-ci installer homeserver-gcp gcp-builder; do
+    assert_contains "$flake_dir_output" '{"name":"'"$host"'"}'
+  done
+done
+
 flake_lock_output="$(run_plan $'flake.lock')"
 assert_contains "$flake_lock_output" "run_packages=true"
 assert_contains "$flake_lock_output" "tests=true"
