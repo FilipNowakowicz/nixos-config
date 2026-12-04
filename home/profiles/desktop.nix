@@ -84,6 +84,15 @@ in
         "browser.tabs.unloadOnLowMemory" = true;
         "browser.sessionstore.unload_tabs_on_low_memory" = true;
         "privacy.resistFingerprinting" = false;
+
+        # Resolve through the system (MagicDNS, AdGuard, Mullvad's DNS), never
+        # Firefox's own DNS over HTTPS, which would bypass both the filtering
+        # and the VPN's resolver. 5: off by choice, not offered again.
+        "network.trr.mode" = 5;
+        # WebRTC offers only the default route's address (the tunnel), not
+        # the Wi-Fi or tailnet addresses; calls still work.
+        "media.peerconnection.ice.default_address_only" = true;
+        "media.peerconnection.ice.no_host" = true;
       };
     };
   };
