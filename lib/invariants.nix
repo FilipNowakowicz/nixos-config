@@ -662,6 +662,56 @@ rec {
       ) "rollback-root.service needs initrdBin package(s): ${lib.concatStringsSep ", " missingTools}";
   };
 
+  # systemd re-owns a unit's StateDirectory/CacheDirectory/LogsDirectory to that
+  # unit's user (mode 0700 for nginx since nixpkgs 0bb8272), so another unit
+  # writing inside it fails once it lacks CAP_DAC_OVERRIDE: a hardened root
+  # tailscale-cert could no longer copy into /var/lib/nginx/certs and the
+  # 2026-11-23 homeserver-gcp deploy rolled back with nginx stopped (#585).
+  noUnitWritesIntoForeignStateDirectory = {
+    name = "no unit lists a writable path inside another unit's StateDirectory";
+    check =
+      cfg:
+      let
+        words = v: lib.filter (w: w != "") (lib.concatMap (lib.splitString " ") (lib.toList v));
+        managedDirs =
+          sc:
+          lib.concatLists (
+            lib.mapAttrsToList
+              (key: base: map (d: "${base}/${builtins.head (lib.splitString ":" d)}") (words (sc.${key} or [ ])))
+              {
+                StateDirectory = "/var/lib";
+                CacheDirectory = "/var/cache";
+                LogsDirectory = "/var/log";
+              }
+          );
+        writable =
+          sc: map (lib.removePrefix "-") (map (lib.removePrefix "+") (words (sc.ReadWritePaths or [ ])));
+        services = lib.mapAttrs (_: svc: svc.serviceConfig or { }) cfg.systemd.services;
+        owners = lib.concatLists (
+          lib.mapAttrsToList (
+            name: sc:
+            map (dir: {
+              inherit name dir;
+            }) (managedDirs sc)
+          ) services
+        );
+        violations = lib.concatLists (
+          lib.mapAttrsToList (
+            name: sc:
+            lib.concatMap (
+              path:
+              map (o: "${name} writes ${path} inside ${o.name}'s ${o.dir}") (
+                lib.filter (o: o.name != name && (path == o.dir || lib.hasPrefix "${o.dir}/" path)) owners
+              )
+            ) (writable sc)
+          ) services
+        );
+      in
+      mkResult (
+        violations == [ ]
+      ) "Give the writer its own directory outside the owner's managed one: ${formatList violations}";
+  };
+
   # An impermanent host that loses /var/lib/tailscale re-registers a new node
   # identity on every boot (new IP, orphaned device, ACL tags lost).
   tailscaleStateIsPersisted = {

@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-03-verify-links-from-the-consumer-side
+date: 2026-12-03
+expires: 2027-03-03
+status: promoted
+agent: miner-codex
+scope: "global"
+type: "behavior-upgrade"
+route: "promote-memory"
+best_form: "doc"
+dedupe_key: "service-handoff:unverified-consumer-url"
+cost: "A failed user handoff and three follow-up route or permission checks in the phone session."
+observation: "A running transport did not mean the requested phone URL was served. In another session a successful deployment still left one advertised path returning 404."
+proposed_upgrade: "Before handing over a service URL as ready, check the backend, the published route, and the exact URL. Say where the probe ran. If the intended client cannot be tested or setup requires the user's privileges, give the remaining step and label reachability unverified."
+evidence: ["ecbf60e0f8a9: after “the link never loads on my phone”, `tailscale serve status` returned `No serve config`; `sudo -n tailscale serve --bg 8876` returned `sudo: a password is required`.","569457f8a4a2: after “can you send me links to what we have up now”, probes showed `/grafana/d/overview 200` but `/home/ 404` following a successful deploy."]
+targets: ["home/files/agents/global-development.md"]
+resolved: 2026-12-04
+resolution: "Two sessions handed over links that failed: one had no tailscale serve config, the other returned 404 on a path it advertised. This is judgment, not something a check can catch, and it applies in every repo. Added a short 'Handing over a URL' section to home/files/agents/global-development.md (5 lines, within budget)."

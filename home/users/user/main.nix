@@ -57,8 +57,9 @@
 
     galaxy-buds-client
 
-    # pdftotext, pdfinfo and pdftoppm: agents reach for these to read PDFs
-    # in any repository.
+    # file, and pdftotext, pdfinfo and pdftoppm: agents reach for these to
+    # read documents in any repository (hosts/main/checks.nix keeps them).
+    file
     poppler-utils
   ];
 

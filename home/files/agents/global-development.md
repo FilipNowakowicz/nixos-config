@@ -64,3 +64,8 @@ minute.
   `on-worker status` lists jobs; `on-worker pull PATH...` copies results back.
 - A finished job sends an ntfy notification. The VM powers itself off when
   idle, so never leave a shell open on it to keep it alive.
+
+## Handing over a URL
+
+Before calling a link ready, request that exact URL (path included) and say
+where the probe ran. If the user's device can't be tested, call it unverified.
