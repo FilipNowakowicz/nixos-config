@@ -1,6 +1,6 @@
 # The cross-project agent tooling's scripts, against fake session stores and
-# fake repos: the learning digest (.agents/learning/scripts/digest.py) and the
-# repo-status skill (home/files/agents/skills/repo-status/status.py).
+# fake repos: the learning digest (agents/learning/scripts/digest.py) and the
+# repo-status skill (agents/skills/repo-status/status.py).
 {
   nixpkgs,
   system,
@@ -18,7 +18,7 @@ pkgs.runCommand "agent-scripts-tests"
   }
   ''
     export HOME=$TMPDIR
-    python3 ${./agent-learning-digest.py} ${../../.agents/learning/scripts/digest.py}
-    python3 ${./repo-status.py} ${../../home/files/agents/skills/repo-status/status.py}
+    python3 ${./agent-learning-digest.py} ${../../agents/learning/scripts/digest.py}
+    python3 ${./repo-status.py} ${../../agents/skills/repo-status/status.py}
     touch $out
   ''

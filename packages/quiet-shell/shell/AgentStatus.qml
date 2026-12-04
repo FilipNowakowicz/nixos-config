@@ -10,7 +10,7 @@ import Quickshell.Io
 // everything every few seconds; otherwise it asks for the brief version (states,
 // titles, and what a busy one is doing; no transcripts or terminals) now and then.
 //
-// The notifications come from Claude Code's hooks (home/files/agents/
+// The notifications come from Claude Code's hooks (agents/
 // claude-notify-hook.sh, through `quiet-shell-ipc agentEvent`), the moment it
 // happens, instead of from polling.
 Singleton {

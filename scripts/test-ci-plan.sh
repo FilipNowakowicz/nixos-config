@@ -101,10 +101,16 @@ assert_contains "$neovim_output" '{"name":"homeserver-gcp"}'
 prebuild_output="$(run_plan $'scripts/builder-prebuild.sh')"
 assert_contains "$prebuild_output" '{"name":"gcp-builder"}'
 
-# Markdown under home/ is deployed (agent instructions), not documentation.
-agents_md_output="$(run_plan $'home/files/agents/global-development.md')"
+# Markdown under agents/ is deployed (agent instructions), not documentation,
+# and only main's user imports it.
+agents_md_output="$(run_plan $'agents/instructions.md')"
 assert_contains "$agents_md_output" "docs_only=false"
 assert_contains "$agents_md_output" '{"name":"main-ci"}'
+assert_not_contains "$agents_md_output" '{"name":"homeserver-gcp"}'
+loop_output="$(run_plan $'agents/learning/scripts/review.sh')"
+assert_contains "$loop_output" "run_light=true"
+assert_contains "$loop_output" '{"name":"main-ci"}'
+assert_not_contains "$(run_plan $'home/profiles/agent-guards.nix')" '{"name":"homeserver-gcp"}'
 
 # A host runbook is documentation: no host build.
 runbook_output="$(run_plan $'hosts/gcp-builder/CLAUDE.md')"
@@ -154,7 +160,7 @@ done
 assert_not_contains "$main_output" "$quiet_shell_smoke"
 assert_not_contains "$(run_plan $'home/neovim/packs/nix.nix')" "$quiet_shell_smoke"
 
-meta_output="$(run_plan $'.agents/learning/scripts/validate-candidates.sh')"
+meta_output="$(run_plan $'.agents/scripts/check-agent-sync.sh')"
 assert_contains "$meta_output" "run_lint=true"
 assert_contains "$meta_output" "run_eval=false"
 assert_contains "$meta_output" "run_light=false"

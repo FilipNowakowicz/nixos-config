@@ -14,7 +14,7 @@ let
     ];
     # The status line must print even when a step fails.
     bashOptions = [ ];
-    text = builtins.readFile ../files/agents/claude-statusline.sh;
+    text = builtins.readFile ../../agents/usage/claude-statusline.sh;
   };
 
   # Tells the quiet shell when a turn ends or Claude needs you, at that moment;
@@ -28,7 +28,7 @@ let
       pkgs.jq
     ];
     bashOptions = [ ];
-    text = builtins.readFile ../files/agents/claude-notify-hook.sh;
+    text = builtins.readFile ../../agents/usage/claude-notify-hook.sh;
   };
 in
 {
@@ -43,7 +43,7 @@ in
     [ -s "$settings" ] || printf '{}\n' >"$settings"
     tmp=$(mktemp "$settings.XXXXXX")
     if ${lib.getExe pkgs.jq} --arg command ${lib.getExe statusline} --arg hook ${lib.getExe notifyHook} \
-      -f ${../files/agents/claude-settings-usage.jq} "$settings" >"$tmp"; then
+      -f ${../../agents/usage/claude-settings-usage.jq} "$settings" >"$tmp"; then
       chmod --reference="$settings" "$tmp"
       run mv "$tmp" "$settings"
     else

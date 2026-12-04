@@ -1,5 +1,5 @@
 # Guards for Claude Code and Codex in every repository, not only ~/nix: one
-# script (home/files/agents/agent-guard.sh) denies reading secret files and
+# script (agents/hooks/agent-guard.sh) denies reading secret files and
 # commit, PR or issue texts with agent attribution. It is merged into each
 # CLI's user-level hook file, beside whatever hooks a repository adds.
 #
@@ -19,7 +19,7 @@ let
       gnused
       jq
     ];
-    text = builtins.readFile ../files/agents/agent-guard.sh;
+    text = builtins.readFile ../../agents/hooks/agent-guard.sh;
   };
 
   merge = pkgs.writeShellApplication {
@@ -28,7 +28,7 @@ let
       coreutils
       jq
     ];
-    text = builtins.readFile ../files/agents/agent-settings-merge.sh;
+    text = builtins.readFile ../../agents/hooks/agent-settings-merge.sh;
   };
 in
 {
@@ -36,9 +36,9 @@ in
 
   home.activation.agentGuards = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     run ${lib.getExe merge} "$HOME/.claude/settings.json" ${lib.getExe guard} \
-      ${../files/agents/claude-settings-agent-guard.jq}
+      ${../../agents/hooks/claude-settings-agent-guard.jq}
     run ${lib.getExe merge} "$HOME/.codex/hooks.json" ${lib.getExe guard} \
-      ${../files/agents/codex-hooks-agent-guard.jq}
+      ${../../agents/hooks/codex-hooks-agent-guard.jq}
 
     codex_config=$HOME/.codex/config.toml
     if ! ${pkgs.gnugrep}/bin/grep -qE '^project_doc_fallback_filenames[[:space:]]*=' "$codex_config" 2>/dev/null; then

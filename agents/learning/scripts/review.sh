@@ -300,7 +300,7 @@ review_batch() { # $1=batch number, $2=space-separated ids, $3=repo name, $4=1 i
     cat "$prompts/reviewer.md"
     [[ $is_primary -eq 1 ]] || sed "s|<REPO>|$name|g" "$prompts/reviewer-other-repo.md"
     printf '\nRepo: %s\nScripts: %s\nLoop docs: %s\nInbox: %s\nToday: %s\nBatch (review exactly these, no others): %s\n' \
-      "$name" "$script_dir" "$repo/.agents/learning/README.md" "$inbox" "$(date +%F)" "$batch_ids"
+      "$name" "$script_dir" "$repo/agents/learning/README.md" "$inbox" "$(date +%F)" "$batch_ids"
   } >"$run/reviewer-prompt.md"
 
   # The reviewer edits and validates unattended, so it runs without prompts;
@@ -394,7 +394,7 @@ review_batch() { # $1=batch number, $2=space-separated ids, $3=repo name, $4=1 i
 
   # Only the primary repo has merge-gate behind its agent surface; every other
   # repo's PR waits for the user.
-  local agent_surface='^(\.agents/|\.claude/|\.codex/|CLAUDE\.md$|hosts/[^/]+/CLAUDE\.md$|docs/|tests/)'
+  local agent_surface='^(\.agents/|\.claude/|\.codex/|agents/learning/|CLAUDE\.md$|hosts/[^/]+/CLAUDE\.md$|docs/|tests/)'
   outside=$(git -C "$wt" diff --name-only HEAD~1 | grep -Ev "$agent_surface" || true)
   if [[ $is_primary -eq 0 ]]; then
     verdict="waiting for you ($name)"

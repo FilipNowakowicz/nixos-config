@@ -82,7 +82,7 @@ allowed_best_form='^(invariant|test|ci-gate|hook|skill|subagent|doc|none)$'
 # deferred: still in the inbox, not reviewable before its deferred_until date.
 allowed_status='^(open|deferred|promoted|rejected|superseded|expired)$'
 # repo: this repo. global: every repo, promoted into the global instruction
-# file or a personal skill (home/files/agents/).
+# file or a personal skill (agents/).
 allowed_scope='^(repo|global)$'
 
 [ -d "$candidate_dir" ] || exit 0

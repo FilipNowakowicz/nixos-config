@@ -2,7 +2,7 @@
 """Print Claude Code and Codex usage limits and running sessions as JSON.
 
 Claude's limits and sessions come from what its status line records under
-$XDG_STATE_HOME/agent-usage (see home/files/agents/claude-statusline.sh), and
+$XDG_STATE_HOME/agent-usage (see agents/usage/claude-statusline.sh), and
 each session's state (busy, idle, or waiting on the person and why) from Claude
 Code's own registry in ~/.claude/sessions. Its transcript adds a title, what it
 is doing now, the subagents it has running and how full its context is; a

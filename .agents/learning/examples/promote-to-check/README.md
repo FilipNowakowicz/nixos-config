@@ -4,7 +4,7 @@ This fixture shows the intended off-ramp for a promoted learning that should
 become an executable assertion:
 
 ```bash
-bash .agents/learning/scripts/scaffold-promotion-check.sh \
+bash agents/learning/scripts/scaffold-promotion-check.sh \
   --candidate .agents/learning/examples/promote-to-check/example-promoted-candidate.yml \
   --check-name example-promoted-check \
   --validate-target docs \

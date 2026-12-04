@@ -56,7 +56,7 @@ idle. A background job that finished shows for ten minutes, then goes. A Codex
 session shows while it writes to its log or a Codex still runs in its folder.
 
 The notifications do not wait for a poll. Claude Code's Stop and Notification hooks
-(`home/files/agents/claude-notify-hook.sh`, set up by `home/profiles/agent-usage.nix`)
+(`agents/usage/claude-notify-hook.sh`, set up by `home/profiles/agent-usage.nix`)
 call `quiet-shell-ipc agentEvent` the moment a turn ends or a prompt opens, and say
 nothing when you are looking at that kitty window already. Claude Code's own
 terminal notifications are turned off, so each thing is said once.

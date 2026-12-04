@@ -16,7 +16,7 @@ let
       pkgs.gnused
       pkgs.jq
     ];
-    text = builtins.readFile ../../home/files/agents/agent-desktop-guard.sh;
+    text = builtins.readFile ../../agents/hooks/agent-desktop-guard.sh;
   };
   merge = pkgs.writeShellApplication {
     name = "agent-settings-merge";
@@ -24,9 +24,9 @@ let
       pkgs.coreutils
       pkgs.jq
     ];
-    text = builtins.readFile ../../home/files/agents/agent-settings-merge.sh;
+    text = builtins.readFile ../../agents/hooks/agent-settings-merge.sh;
   };
-  filter = ../../home/files/agents/claude-settings-agent-desktop.jq;
+  filter = ../../agents/hooks/claude-settings-agent-desktop.jq;
 in
 pkgs.runCommand "agent-desktop-guard-tests"
   {

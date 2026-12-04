@@ -11,7 +11,7 @@ let
       pkgs.gnused
       pkgs.jq
     ];
-    text = builtins.readFile ../files/agents/agent-desktop-guard.sh;
+    text = builtins.readFile ../../agents/hooks/agent-desktop-guard.sh;
   };
 
   mergeSettings = pkgs.writeShellApplication {
@@ -20,7 +20,7 @@ let
       pkgs.coreutils
       pkgs.jq
     ];
-    text = builtins.readFile ../files/agents/agent-settings-merge.sh;
+    text = builtins.readFile ../../agents/hooks/agent-settings-merge.sh;
   };
 in
 {
@@ -34,6 +34,6 @@ in
     run ${lib.getExe mergeSettings} \
       "$HOME/.claude/settings.json" \
       ${lib.getExe guard} \
-      ${../files/agents/claude-settings-agent-desktop.jq}
+      ${../../agents/hooks/claude-settings-agent-desktop.jq}
   '';
 }

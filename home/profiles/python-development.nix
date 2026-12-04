@@ -1,7 +1,7 @@
 { pkgs, lib, ... }:
 let
   globalAgentInstructions = pkgs.writeText "global-agent-instructions.md" (
-    builtins.readFile ../files/agents/global-development.md
+    builtins.readFile ../../agents/instructions.md
   );
   pythonShim =
     name:

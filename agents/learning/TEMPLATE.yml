@@ -23,7 +23,7 @@ proposed_upgrade: terse-action-for-reviewer
 # Optional: fill only when they add routing signal. Omit the rest.
 # agent: claude|codex|miner
 # scope: repo|global (global: applies in every repo; promoted into
-#   home/files/agents/global-development.md or a personal skill)
+#   agents/instructions.md or a personal skill)
 # repo: the repo it changes, as a path under ~ (trading, academic/algebra3);
 #   none means ~/nix. `agent-learning capture` fills it from the current checkout.
 # type: behavior-upgrade|repo-fix|workflow-gotcha|policy-gap|tooling-wish

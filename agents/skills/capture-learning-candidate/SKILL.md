@@ -9,7 +9,7 @@ When work surfaces something a _future_ agent should know, or a tool it should
 have, file one compact candidate into the learning inbox, from any repo. The
 learning review (`agent-learning review`) reviews the inbox with a different
 model and turns good candidates into checks, hooks, skills or docs in the repo
-the candidate names, with a PR there (see `~/nix/.agents/learning/README.md`).
+the candidate names, with a PR there (see `~/nix/agents/learning/README.md`).
 It also mines every day's sessions in every repo on its own, so capturing is
 optional: do it when you hold evidence the transcript alone would not show well.
 

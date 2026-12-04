@@ -9,8 +9,8 @@ You have no tools; work from the digest.
 The digest is grouped by project. "This repo" (named on the digest's second
 line) is the NixOS flake that also holds the user's agent setup for every
 project: the global instruction file both agents read everywhere
-(`home/files/agents/global-development.md`) and personal skills
-(`home/files/agents/skills/`). Give every candidate a `repo` and a `scope`:
+(`agents/instructions.md`) and personal skills
+(`agents/skills/`). Give every candidate a `repo` and a `scope`:
 
 - **One project** (`scope: repo`, `repo`: that project's name exactly as in
   its `# Project` heading): targets are paths in that repo. This holds for
