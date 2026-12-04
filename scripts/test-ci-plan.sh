@@ -47,9 +47,8 @@ assert_contains "$docs_output" "run_lint=true"
 assert_contains "$docs_output" "run_light=false"
 assert_contains "$docs_output" "hosts=false"
 assert_contains "$docs_output" "tests=false"
-assert_contains "$docs_output" "closure=false"
 
-desktop_output="$(run_plan $'home/neovim/packs/nix.nix')"
+desktop_output="$(run_plan $'home/profiles/desktop.nix')"
 assert_contains "$desktop_output" "docs_only=false"
 assert_contains "$desktop_output" "run_eval=true"
 assert_contains "$desktop_output" "run_lint=true"
@@ -58,10 +57,8 @@ assert_contains "$desktop_output" "hosts=true"
 assert_contains "$desktop_output" '{"name":"main-ci"}'
 assert_contains "$desktop_output" "run_packages=false"
 assert_not_contains "$desktop_output" '{"name":"homeserver-gcp"}'
-assert_contains "$desktop_output" "closure_homeserver=false"
 
 main_output="$(run_plan $'hosts/main/default.nix')"
-assert_contains "$main_output" "closure_main=true"
 assert_contains "$main_output" '{"name":"main-ci"}'
 
 server_output="$(run_plan $'modules/nixos/profiles/observability/backends.nix')"
@@ -70,7 +67,6 @@ assert_contains "$server_output" '{"name":"profile-security","command":"profile-
 assert_contains "$server_output" '{"name":"homeserver-gcp-smoke","command":"smoke-homeserver-gcp","target":""}'
 assert_contains "$server_output" "hosts=true"
 assert_contains "$server_output" '{"name":"main-ci"}'
-assert_contains "$server_output" "closure_main=true"
 
 homeserver_output="$(run_plan $'hosts/homeserver-gcp/default.nix')"
 assert_contains "$homeserver_output" "tests=true"
@@ -79,20 +75,16 @@ assert_contains "$homeserver_output" '{"name":"homeserver-gcp-smoke","command":"
 # before merge: homeserver-gcp deploys automatically afterwards.
 assert_contains "$homeserver_output" "hosts=true"
 assert_contains "$homeserver_output" '{"name":"homeserver-gcp"}'
-assert_contains "$homeserver_output" "closure_homeserver=true"
-assert_contains "$homeserver_output" "closure_main=false"
 assert_not_contains "$homeserver_output" '{"name":"main-ci"}'
 assert_not_contains "$homeserver_output" '{"name":"gcp-builder"}'
 
 server_home_output="$(run_plan $'home/users/user/server.nix')"
 assert_contains "$server_home_output" '{"name":"homeserver-gcp"}'
-assert_contains "$server_home_output" "closure_homeserver=true"
 assert_not_contains "$server_home_output" '{"name":"main-ci"}'
 
 builder_output="$(run_plan $'hosts/gcp-builder/default.nix')"
 assert_contains "$builder_output" "hosts=true"
 assert_contains "$builder_output" '{"name":"gcp-builder"}'
-assert_contains "$builder_output" "closure_builder=true"
 assert_not_contains "$builder_output" '{"name":"homeserver-gcp"}'
 assert_not_contains "$builder_output" '{"name":"main-ci"}'
 
@@ -100,9 +92,19 @@ all_hosts_output="$(run_plan $'modules/nixos/profiles/observability/backends.nix
 for host in main-ci installer homeserver-gcp gcp-builder; do
   assert_contains "$all_hosts_output" '{"name":"'"$host"'"}'
 done
-for selector in closure_main closure_homeserver closure_builder; do
-  assert_contains "$all_hosts_output" "$selector=true"
-done
+
+# Neovim runs for every Home Manager user, the homeserver's included.
+neovim_output="$(run_plan $'home/neovim/packs/nix.nix')"
+assert_contains "$neovim_output" '{"name":"main-ci"}'
+assert_contains "$neovim_output" '{"name":"homeserver-gcp"}'
+
+prebuild_output="$(run_plan $'scripts/builder-prebuild.sh')"
+assert_contains "$prebuild_output" '{"name":"gcp-builder"}'
+
+# A host runbook is documentation: no host build.
+runbook_output="$(run_plan $'hosts/gcp-builder/CLAUDE.md')"
+assert_contains "$runbook_output" "docs_only=true"
+assert_contains "$runbook_output" "hosts=false"
 
 installer_output="$(run_plan $'hosts/installer/default.nix')"
 assert_contains "$installer_output" "hosts=true"
@@ -122,11 +124,6 @@ unknown_module_output="$(run_plan $'modules/nixos/profiles/unknown.nix')"
 assert_contains "$unknown_module_output" "run_packages=true"
 assert_contains "$unknown_module_output" "tests=true"
 assert_contains "$unknown_module_output" '{"name":"main-ci"}'
-
-closure_output="$(run_plan $'scripts/closure-diff.sh')"
-assert_contains "$closure_output" "closure=true"
-assert_contains "$closure_output" "closure_main=true"
-assert_contains "$closure_output" "hosts=false"
 
 for path in flake/hosts.nix flake/checks.nix; do
   flake_dir_output="$(run_plan "$path")"
@@ -159,7 +156,6 @@ assert_contains "$meta_output" "run_light=false"
 assert_contains "$meta_output" "run_packages=false"
 assert_contains "$meta_output" "hosts=false"
 assert_contains "$meta_output" "tests=false"
-assert_contains "$meta_output" "closure=false"
 
 meta_docs_output="$(run_plan $'.claude/hooks/guard-bash.sh\nREADME.md')"
 assert_contains "$meta_docs_output" "run_lint=true"

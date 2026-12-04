@@ -36,6 +36,36 @@ awk -F: '/^start:/ { n++ } /^end:/ { exit n < 2 }' "$TEST_EVENTS"
 bash scripts/ci-builder-checks.sh >"$test_dir/pass.log"
 [[ $(wc -l <"$TEST_EVENTS") == 14 ]]
 
+# Closure report: every built host is diffed against BASE_REV, between markers.
+mkdir -p "$test_dir/bin"
+cat >"$test_dir/bin/nix" <<'STUB'
+#!/usr/bin/env bash
+case "$1 $2" in
+"build --no-link") printf '/nix/store/%s\n' "$(sha1sum <<<"${*: -1}" | cut -c1-8)" ;;
+"store diff-closures") echo 'hello: 1.0 → 1.1, +4.0 KiB' ;;
+"path-info --closure-size") printf '%s 1048576\n' "$3" ;;
+*) exit 9 ;;
+esac
+STUB
+chmod +x "$test_dir/bin/nix"
+base=0123456789abcdef0123456789abcdef01234567
+PATH="$test_dir/bin:$PATH" BASE_REV=$base REPO=owner/repo \
+  bash scripts/ci-builder-checks.sh >"$test_dir/report.log"
+report=$(sed -n '/^----- closure report begin -----$/,/^----- closure report end -----$/p' "$test_dir/report.log")
+for host in main-ci installer homeserver-gcp gcp-builder; do
+  grep -qx "### $host" <<<"$report"
+done
+grep -q 'hello: 1.0 → 1.1' <<<"$report"
+grep -q 'Closure size: 1.0MiB → 1.0MiB' <<<"$report"
+# A failed check, or a malformed base revision, produces no report.
+PATH="$test_dir/bin:$PATH" BASE_REV=$base REPO=owner/repo TEST_FAIL_COMMAND=host \
+  bash scripts/ci-builder-checks.sh >"$test_dir/report-fail.log" 2>&1 || true
+if grep -q 'closure report begin' "$test_dir/report-fail.log"; then exit 1; fi
+rc=0
+PATH="$test_dir/bin:$PATH" BASE_REV='main;rm' REPO=owner/repo \
+  bash scripts/ci-builder-checks.sh >/dev/null 2>&1 || rc=$?
+[[ $rc == 2 ]]
+
 # Docs-only: the same planned selectors launch no remote work.
 : >"$TEST_EVENTS"
 PLAN_LIGHT=false PLAN_PACKAGES=false PLAN_HOSTS=false PLAN_TESTS=false bash scripts/ci-builder-checks.sh >"$test_dir/docs.log"
