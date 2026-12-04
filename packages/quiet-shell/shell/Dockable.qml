@@ -52,19 +52,6 @@ Singleton {
         return own[id] ? own[id].glyph : "";
     }
 
-    // Quickshell learns only a new window's address, title and workspace from its
-    // openwindow event; the rest of Hyprland's record (lastIpcObject: pid, class,
-    // position) waits for a refresh. Ask for one each time a window opens, so a
-    // lookup by pid (AgentStatus.jump) also finds windows opened since the shell
-    // started.
-    Connections {
-        target: Hyprland
-        function onRawEvent(event) {
-            if (event.name === "openwindow")
-                Hyprland.refreshToplevels();
-        }
-    }
-
     // Windows, last focused first. Hyprland doesn't expose this order.
     property var recent: []
     Connections {

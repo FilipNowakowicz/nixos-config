@@ -9,6 +9,13 @@ flock -w 20 9
 external_output="DVI-I-1"
 internal_output="eDP-1"
 
+# While a tablet streams its own display (tablet-screen, hosts/main), it owns
+# the layout: the other screens mirror it. Leave them be; removing it fires
+# a hotplug that brings them back.
+if hyprctl monitors 2>/dev/null | grep -q "^Monitor TABLET "; then
+  exit 0
+fi
+
 external_connected() {
   hyprctl monitors 2>/dev/null | grep -q "^Monitor ${external_output} "
 }

@@ -205,6 +205,27 @@ General rule (this is the second instance after fprintd): any unfree/unfetchable
 backstop — an ungated blob makes that closure unfetchable and fails CI — so this
 note is just to apply the gate up front rather than discover it via a red gate.
 
+## Streaming to the Tablet
+
+`hosts/main/tablet-streaming.nix`: Sunshine (always on, tailnet ports from
+`acceptFrom.tablet` only) streams to Moonlight on the Galaxy Tab S8+. Capture
+is wlr screencopy and encode is VA-API H.264 on the Intel iGPU
+(`/dev/dri/by-path/pci-0000:00:02.0-render`); never NVENC or KMS capture, which crashed `main` in
+May 2026. The **Tablet screen** app runs `tablet-screen on`: a headless `TABLET`
+output at the client's mode, every other screen mirroring it, and
+`hypr-display-mode` standing aside while it exists. `tablet-screen off` (the
+app's undo, Sunshine's `ExecStopPost`, or by hand) removes it. Every stream
+holds a lid/idle inhibitor (`tablet-stream-inhibit.service`).
+
+- Pairing: open `https://localhost:47990` on `main` (web UI is local only),
+  enter the PIN Moonlight shows. Pairing state lives in `~/.config/sunshine`.
+- Logs: `journalctl --user -u sunshine`. `[wayland] Resolution:` is what the
+  client asked for: a soft picture there at 1280x720 or 1920x1080 means
+  Moonlight's resolution setting, not the encoder; it should be the tablet's
+  native 2800x1752.
+- Quitting the app in Moonlight runs the undo; only leaving the stream keeps
+  `TABLET` until the session is quit or Sunshine stops.
+
 ## Recovery Notes
 
 Runbook: [`.claude/main/recovery.md`](../../.claude/main/recovery.md)
@@ -215,7 +236,7 @@ Runbook: [`.claude/main/whonix.md`](../../.claude/main/whonix.md)
 
 ## Mullvad and Tailscale Coexistence
 
-Three mechanisms keep both VPNs running simultaneously:
+Four mechanisms keep both VPNs running simultaneously:
 
 1. **nftables mark** (`tailscale-mullvad-compat` table, priority filter−1): sets
    both the conntrack mark (`ct mark 0x00000f41`, Mullvad's split-tunnel mark)
@@ -238,6 +259,13 @@ suppress_prefixlength 0` rule (at whatever pref Mullvad chooses) finds these
    pref can never reliably beat a moving target.
 3. **Loose reverse-path filtering**: `firewall.checkReversePath = "loose"` to
    accept legitimate asymmetric tunneled return traffic.
+4. **Direct WireGuard paths** (`tailscaled-udp` route chain, same table):
+   packets from tailscaled's WireGuard socket (mark `0x80000`, UDP source port 41641) get Mullvad's marks and leave on the real interface, so peers such as
+   the tablet connect directly instead of through a DERP relay. Keep the port
+   match: tailscaled's DNS forwarder sends with the same mark, and without the
+   port every MagicDNS lookup would bypass Mullvad. Tailscale and the peers see
+   main's real public address; the control plane, DERP and all other traffic
+   stay in the tunnel.
 
 Both `tailscaled.postStart` and `mullvad-daemon.postStart` also run the bypass
 script so routing is re-asserted whenever either daemon restarts.

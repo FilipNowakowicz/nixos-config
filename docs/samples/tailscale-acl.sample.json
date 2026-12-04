@@ -5,11 +5,7 @@
       "dst": ["tag:server:53", "tag:server:2586", "tag:server:8443"],
       "src": ["tag:builder"]
     },
-    {
-      "action": "accept",
-      "dst": ["tag:server:22"],
-      "src": ["tag:ci"]
-    },
+    { "action": "accept", "dst": ["tag:server:22"], "src": ["tag:ci"] },
     {
       "action": "accept",
       "dst": ["tag:builder:22"],
@@ -52,6 +48,19 @@
     {
       "action": "accept",
       "dst": [
+        "tag:workstation:47984",
+        "tag:workstation:47989",
+        "tag:workstation:47998",
+        "tag:workstation:47999",
+        "tag:workstation:48000",
+        "tag:workstation:48002",
+        "tag:workstation:48010"
+      ],
+      "src": ["tag:tablet"]
+    },
+    {
+      "action": "accept",
+      "dst": [
         "tag:builder:22",
         "tag:server:22",
         "tag:server:53",
@@ -68,21 +77,16 @@
       "dst": ["autogroup:internet:*"],
       "src": ["autogroup:admin", "tag:phone", "tag:workstation"]
     },
-    {
-      "action": "accept",
-      "dst": ["*:*"],
-      "src": ["autogroup:admin"]
-    }
+    { "action": "accept", "dst": ["*:*"], "src": ["autogroup:admin"] }
   ],
-  "autoApprovers": {
-    "exitNode": ["tag:server"]
-  },
+  "autoApprovers": { "exitNode": ["tag:server"] },
   "tagOwners": {
     "tag:builder": ["autogroup:admin"],
     "tag:ci": ["autogroup:admin"],
     "tag:ci-builder": ["autogroup:admin"],
     "tag:phone": ["autogroup:admin"],
     "tag:server": ["autogroup:admin"],
+    "tag:tablet": ["autogroup:admin"],
     "tag:workstation": ["autogroup:admin"]
   }
 }

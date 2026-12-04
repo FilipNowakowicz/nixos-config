@@ -10,9 +10,14 @@ if os.getenv("DESKTOP_TEST") ~= "1" then
 			hl.exec_cmd("hypr-display-mode auto")
 		end
 	end)
+	-- The wallpaper daemon keeps no cache, so a screen that appears (a dock, the
+	-- tablet's TABLET) starts black, and so does one that comes back from
+	-- mirroring, which only the other screen's removal announces. Show the image
+	-- again on both, once the layout has settled.
 	for _, event in ipairs({ "monitor.added", "monitor.removed" }) do
 		hl.on(event, function()
 			hl.exec_cmd("hypr-display-mode hotplug")
+			hl.exec_cmd("wallpaper-show none 1")
 		end)
 	end
 end
@@ -37,6 +42,13 @@ hl.device({
 	sensitivity = -0.2,
 	accel_profile = "flat",
 })
+-- Sunshine's virtual keyboard (hosts/main/tablet-streaming.nix) types what the
+-- tablet's own layout already produced, sent as US key positions.
+hl.device({ name = "libvirtualhid-keyboard", kb_layout = "us", kb_variant = "" })
+-- Its touch and pen land on the tablet's own display while there is one; with
+-- no TABLET they fall back to the focused screen.
+hl.device({ name = "libvirtualhid-touchscreen", output = "TABLET" })
+hl.device({ name = "libvirtualhid-pen-tablet", output = "TABLET" })
 hl.gesture({ fingers = 3, direction = "horizontal", action = "workspace" })
 -- Up opens the overview; down drops the scratch terminal (SUPER+grave, below).
 hl.gesture({ fingers = 3, direction = "up", action = function()

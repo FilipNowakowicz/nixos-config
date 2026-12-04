@@ -18,6 +18,7 @@ oneshots = {
     "hypr-spotify-autostart",              # starts Spotify hidden, exits
     "notify-send",                         # posts one notification
     "quiet-shell-ipc",                     # one call into the running shell
+    "wallpaper-show",                      # asks the wallpaper daemon to redraw
 }
 text = open(sys.argv[1], encoding="utf-8").read()
 found = re.findall(r'(?<!dsp\.)\bhl\.exec_cmd\(\s*"([^"\s]+)', text)

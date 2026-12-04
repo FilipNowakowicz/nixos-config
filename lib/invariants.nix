@@ -279,6 +279,16 @@ rec {
                 "workstation->server:8443"
                 "workstation->workstation:22"
               ]
+              # Moonlight on the tablet streaming main's desktop from Sunshine.
+              ++ map (p: "tablet->workstation:${toString p}") [
+                47984
+                47989
+                47998
+                47999
+                48000
+                48002
+                48010
+              ]
             );
           in
           mkResult (
