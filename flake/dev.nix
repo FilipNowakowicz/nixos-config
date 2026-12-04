@@ -9,7 +9,6 @@
   allNixosConfigs,
   tailnetAcl,
   deploy-rs,
-  nixos-anywhere,
   flakeInputs,
   ciDeployNodes,
   invariantChecks,
@@ -130,10 +129,10 @@ in
           nh
           opentofu
           google-cloud-sdk
+          nixos-anywhere
         ])
         ++ [
           deploy-rs.packages.${system}.deploy-rs
-          nixos-anywhere.packages.${system}.nixos-anywhere
         ]
         ++ preCommitCheck.enabledPackages;
       shellHook = ''

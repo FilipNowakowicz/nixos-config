@@ -35,6 +35,8 @@ let
     "/run/current-system/sw/bin/systemctl status restic-backups-local.timer --no-pager"
     "/run/current-system/sw/bin/systemctl status restic-check-local.service --no-pager"
     "/run/current-system/sw/bin/systemctl status restic-check-local.timer --no-pager"
+    "/run/current-system/sw/bin/systemctl start restic-restore-canary-local.service"
+    "/run/current-system/sw/bin/systemctl status restic-restore-canary-local.service --no-pager"
     "/run/current-system/sw/bin/systemctl start btrbk-local.service"
     "/run/current-system/sw/bin/systemctl status btrbk-local.service --no-pager"
     "/run/current-system/sw/bin/systemctl status btrbk-local.timer --no-pager"

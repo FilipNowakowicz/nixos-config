@@ -32,18 +32,18 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    nixos-anywhere = {
-      url = "github:nix-community/nixos-anywhere";
-      inputs.nixpkgs.follows = "nixpkgs";
-      inputs.disko.follows = "disko";
-    };
-
     sops-nix = {
       url = "github:Mic92/sops-nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    impermanence.url = "github:nix-community/impermanence";
+    # Without these it locks its own nixpkgs and Home Manager, which only
+    # lengthen evaluation and lag ours by months.
+    impermanence = {
+      url = "github:nix-community/impermanence";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.home-manager.follows = "home-manager";
+    };
 
     lanzaboote = {
       url = "github:nix-community/lanzaboote";
@@ -67,7 +67,6 @@
       nixpkgs,
       flake-parts,
       deploy-rs,
-      nixos-anywhere,
       pre-commit-hooks,
       treefmt-nix,
       ...
@@ -192,7 +191,6 @@
             allNixosConfigs
             tailnetAcl
             deploy-rs
-            nixos-anywhere
             ciDeployNodes
             invariantChecks
             inventoryHostAssertions

@@ -36,7 +36,6 @@ in
         ffmpeg
         antigravity-cli
         gh
-        steam-run
       ]
     );
 
@@ -86,7 +85,6 @@ in
     zsh = {
       shellAliases = {
         theme = "theme-switch";
-        copilot = "steam-run gh copilot";
       };
 
       initContent = ''

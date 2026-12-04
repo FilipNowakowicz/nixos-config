@@ -87,6 +87,8 @@ let
       backup = {
         class = "standard";
         checkDay = "Thu";
+        # hosts/main/backups.nix (restore canary after each backup).
+        restoreTest = true;
       };
       hardware.diskById = "/dev/disk/by-id/nvme-eui.0025388401c2aa47";
     };
