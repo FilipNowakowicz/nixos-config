@@ -32,7 +32,7 @@ let
 
   treefmtEval = treefmt-nix.lib.evalModule pkgs ../treefmt.nix;
 
-  preCommitCheck = import ../pre-commit-hooks.nix {
+  preCommitCheck = import ./pre-commit-hooks.nix {
     inherit
       pkgs
       pre-commit-hooks
