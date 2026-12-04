@@ -64,6 +64,7 @@ let
   commonSystemInvariants = [
     invariants.observabilityStaysMinimal
     invariants.tailscaleStateIsPersisted
+    invariants.noUnitWritesIntoForeignStateDirectory
     invariants.tailscaleAutoconnectNormalizesPrefs
     (invariants.nixpkgsRegistryPinnedTo inputs.nixpkgs)
     invariants.rollbackRootInitrdToolsAvailable

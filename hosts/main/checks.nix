@@ -36,6 +36,22 @@ let
       mkResult (violations == [ ]) (lib.concatStringsSep "; " violations);
   };
 
+  # Agents in any repository run these outside a dev shell to read documents;
+  # each missing one cost a failed call and a hunt through /nix/store.
+  mainUserHasDocumentTools = {
+    name = "main user PATH has file and pdftotext";
+    check =
+      cfg:
+      let
+        names = map lib.getName cfg.home-manager.users.${cfg.profiles.primaryUser}.home.packages;
+        missing = lib.filter (name: !(builtins.elem name names)) [
+          "file"
+          "poppler-utils"
+        ];
+      in
+      mkResult (missing == [ ]) "main user packages lack: ${formatList missing}";
+  };
+
   mainSshIsTailnetOnly = {
     name = "main SSH stays tailnet-only";
     check =
@@ -511,6 +527,7 @@ let
   experienceInvariants = [
     mainBluetoothDriverHasBootTrigger
     mainInteractiveShellUsesNixIndexAndComma
+    mainUserHasDocumentTools
     invariants.obsClientUsesCanonicalUsername
   ];
 

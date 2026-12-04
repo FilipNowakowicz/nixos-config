@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-03-bound-exploratory-research-turns
+date: 2026-12-03
+expires: 2027-03-03
+status: rejected
+agent: miner-codex
+scope: "global"
+type: "behavior-upgrade"
+route: "promote-skill"
+best_form: "skill"
+dedupe_key: "research:unbounded-exploration-consumes-session-quota"
+cost: "The user had to redirect the investigation over quota use; the digest does not isolate how many of the 204 calls were avoidable."
+observation: "The user explicitly asked for less simultaneous exploration after a research session consumed the five-hour allowance faster than expected."
+proposed_upgrade: "Provide a bounded exploration skill: state the decision to be made, choose one cheap test that could change it, cap retrieved output, and record the result and next decision before widening the search. Do not treat parallel agents as a substitute for a total budget."
+evidence: ["8d6e5e984f94: “your last actions drained the 5h limit very quickly ... do less things at once”; the session logged 204 calls and 63,408 output tokens.","8d6e5e984f94: `for page in faq programs/elia application; do curl ...` returned `Warning: truncated output (original token count: 2808)`."]
+targets: ["home/files/agents/skills/bounded-exploration/SKILL.md"]
+resolved: 2026-12-04
+resolution: "Evidence is one user remark in one session. The lesson ('state the decision, run one cheap test, cap output') is too vague to trigger reliably as a skill. The agents' built-in delegation guidance and the existing delegate-research skill already cover spending less on exploration."

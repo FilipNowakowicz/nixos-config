@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-03-supply-document-inspection-tools
+date: 2026-12-03
+expires: 2027-03-03
+status: promoted
+agent: miner-codex
+scope: "repo"
+type: "repo-fix"
+route: "implement-fix"
+best_form: "test"
+dedupe_key: "workstation:missing-document-inspection-tools"
+cost: "Four missing-command errors across three projects, plus a failed store lookup."
+observation: "Agents in unrelated checkouts could not run `pdftotext` or `file`. Searching the Nix store for an executable added another failed command."
+proposed_upgrade: "Expose `pdftotext` and `file` through the managed main workstation profile. Test both with `command -v` on the PATH an agent shell receives, outside a project dev shell; do not add dependencies to the affected projects."
+evidence: ["2446c977d86b: `command not found: pdftotext`; the fallback `ls /nix/store/*/bin/pdftotext(N) ...` produced `xargs: failed to run command ‘{}’`.","8d6e5e984f94: `command not found: pdftotext` and `command not found: file`.","b2053d7c330d: `file $H` returned `command not found: file`."]
+targets: ["home/users/user/main.nix","flake/checks.nix"]
+resolved: 2026-12-04
+resolution: "pdftotext was already added in #666, but `file` was still missing from the agent PATH. Added `file` next to poppler-utils in home/users/user/main.nix, and added the invariant mainUserHasDocumentTools (hosts/main/checks.nix) so both packages stay in main's user packages."

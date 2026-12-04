@@ -1,0 +1,16 @@
+schema: learning-candidate/v1
+id: 2026-11-28-b2-download-cap-from-restic-check-subset
+date: 2026-11-28
+expires: 2027-02-26
+status: superseded
+route: implement-fix
+best_form: test
+evidence: [modules/nixos/profiles/backup.nix:80, "homeserver restic-backups-b2 2026-11-27T23:16Z: Stat config 403; direct b2_download_file_by_name returned code download_cap_exceeded", "main restic-check-local 2026-11-27T07:05 manual run: 1G incoming IP traffic", "main restic-check-local failed 2026-11-02/09/16/23: B2 repo unreachable after ~5min"]
+observation: weekly restic check --read-data-subset=1G on each host draws on one shared B2 account's daily download/Class B cap; one 1G check exhausts it, after which every restic run on any host (even backup, which reads config first) fails with a bare 403 until 00:00 UTC
+proposed_upgrade: shrink --read-data-subset (e.g. 200M) and stagger the hosts' check days; add a test bounding the summed per-day check download below the cap; document diagnosing 403s via a direct b2_download_file_by_name call (JSON code) since restic truncates the body
+type: repo-fix
+dedupe_key: backups:b2-download-cap-restic-check
+triggers: [restic 403, download_cap_exceeded, B2 repo unreachable, restic-check]
+targets: [modules/nixos/profiles/backup.nix, docs/backups.md]
+resolved: 2026-12-04
+resolution: "#660 already did this: checks read 300M (lib/backup-check.nix explains the 1 GB shared cap), check days are staggered per host through the registry's backup.checkDay with an invariant, and docs/backups.md covers the caps."
