@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-04-surface-authorized-switch-workflow
+date: 2026-12-04
+expires: 2027-03-04
+status: superseded
+agent: miner-codex
+scope: "repo"
+type: "workflow-gotcha"
+route: "promote-doc"
+best_form: "doc"
+dedupe_key: "main-switch:agent-does-not-find-existing-workflow"
+cost: "One explicit reminder to rediscover an existing operator workflow."
+observation: "During desktop trials the user had to remind the agent that an agent-operated switch workflow existed. In a concurrent session the user explicitly withheld permission to switch."
+proposed_upgrade: "Put a short pointer to the verified switch workflow in the repo instruction file agents read before desktop work. Distinguish permission to build or open a PR from permission to activate; when activation is authorized, use the existing workflow instead of asking the operator to perform it."
+evidence: ["b2053d7c330d: “you have a thing to switch on your own, it should be in your memory maybe its not now? it should also be in claude.md files no?”","ed2d0bdad1eb: “open pr and don't switch yet cause i have other agents working”."]
+targets: ["CLAUDE.md"]
+resolved: 2026-12-04
+resolution: "The root CLAUDE.md already names the agent switch workflow twice: Deploy Commands (line 34, `sudo nixos-switch-main`, `--rev <commit>`) and Preferences (line 160, switch UI changes from the branch with `sudo -n nixos-switch-main --rev` before merging). The user saying not to switch while other agents were working was an instruction for that one session, and agents already follow explicit user instructions, so no rule needs to be written for it."

@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-04-compare-window-effects-with-fixed-padding
+date: 2026-12-04
+expires: 2027-03-04
+status: rejected
+agent: miner-codex
+scope: "repo"
+type: "workflow-gotcha"
+route: "implement-fix"
+best_form: "test"
+dedupe_key: "hyprland:effect-previews-confounded-by-kitty-padding"
+cost: "The comparison needed another user turn and did not yield a usable preference between effects."
+observation: "When comparing border and glow options, the user could distinguish the loss of terminal padding but not the intended effects. A single-window preview also cannot demonstrate a glow intended only for multiple windows."
+proposed_upgrade: "Create a repeatable visual comparison with fixed Kitty content, padding, window geometry and focus. Capture the same two-window scene with each effect, label the changed setting, and include a one-window control to check that neither outline nor glow appears there."
+evidence: ["b2053d7c330d: “i dont see the difference between these, i only see that 2 and 3 have no space betwen the edge and text in kitty”.","b2053d7c330d: “glow shouldn't show up if there is only one window, same behaviour as we have for the outline.”"]
+targets: ["home/files/hypr/hyprland.lua","home/files/kitty/kitty.conf"]
+resolved: 2026-12-04
+resolution: "This is a one-off: a border and glow comparison went wrong because the preview also lost the Kitty padding. The proposed fix, a repeatable two-window screenshot setup with a one-window control, is a feature request, not a lesson that would have saved time. The 'glow only with multiple windows' part is a design requirement for that feature. The general advice to change one variable at a time is too vague to be worth its context cost."

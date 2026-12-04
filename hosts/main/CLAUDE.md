@@ -225,6 +225,10 @@ holds a lid/idle inhibitor (`tablet-stream-inhibit.service`).
   native 2800x1752.
 - Quitting the app in Moonlight runs the undo; only leaving the stream keeps
   `TABLET` until the session is quit or Sunshine stops.
+- A stream change works only if, after a minute connected, opening a window
+  and switching workspaces still show on the tablet; a first frame proves
+  nothing (a picture froze at ~30 s). If it freezes, read the Sunshine journal
+  while the client is still connected.
 
 ## Recovery Notes
 

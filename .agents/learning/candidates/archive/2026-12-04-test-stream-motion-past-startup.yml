@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-04-test-stream-motion-past-startup
+date: 2026-12-04
+expires: 2027-03-04
+status: promoted
+agent: miner-codex
+scope: "repo"
+type: "workflow-gotcha"
+route: "implement-fix"
+best_form: "test"
+dedupe_key: "tablet-streaming:initial-connection-misses-frozen-video"
+cost: "The user had to report the freeze and offer a live connection for diagnosis after setup."
+observation: "The tablet connected, but its picture froze after about 30 seconds. Pairing and an initial frame did not establish that the desktop remained usable."
+proposed_upgrade: "Add a tablet acceptance test to the streaming runbook: stay connected for at least a minute, then open and close a terminal and switch workspaces. Pass only if the tablet shows each change promptly. If it freezes, capture host-side streaming diagnostics while the client is still connected rather than assuming the bitrate warning identifies the cause."
+evidence: ["ed2d0bdad1eb: “after i used it for like 30 seconds its just frozen i opened a terminal and closed it and switched between workspaces and its frozen.”","ed2d0bdad1eb: “i'm still connected so you can see whats happening”; the worktree commit command included “WIP: H.264 only, runbook”."]
+targets: ["docs/ (tablet-streaming runbook)"]
+resolved: 2026-12-04
+resolution: "Real and repeatable: pairing and a first frame were treated as proof the tablet stream worked, but the picture froze after about 30 s. An automated test of a live Moonlight stream can't run in CI, so this went in as a 4-line acceptance step in the Streaming to the Tablet section of hosts/main/CLAUDE.md: after a minute connected, open a window and switch workspaces, and if it freezes, read the Sunshine journal while the client is still connected."
