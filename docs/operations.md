@@ -213,13 +213,15 @@ untargeted plan; `tf-drift` covers only the homeserver resources.
 
 ```bash
 GOOGLE_OAUTH_ACCESS_TOKEN="$(gcloud auth print-access-token)" \
-  tofu -chdir=infra init -input=false -upgrade
+  tofu -chdir=infra init -input=false -lockfile=readonly
 GOOGLE_OAUTH_ACCESS_TOKEN="$(gcloud auth print-access-token)" \
   tofu -chdir=infra plan -input=false -lock=false -detailed-exitcode \
   -var bootstrap_ssh_public_key=placeholder
 ```
 
-Merge only on "No changes" (exit `0`). The plan is read-only; the state picks
+`-lockfile=readonly` installs exactly the version the PR locks and verifies
+its checksums; `-upgrade` could pick an even newer release and plan that
+instead. Merge only on "No changes" (exit `0`). The plan is read-only; the state picks
 up the new provider's schema on the next real `apply`.
 
 ## Homeserver Smoke Tests
