@@ -75,5 +75,48 @@ pkgs.runCommand "scan-plaintext-secrets-check"
       exit 1
     fi
 
+    # --staged mode (the pre-commit hook) checks the index copy, not the file.
+    # 6. Staged secret whose working-tree copy is already clean → exit 1
+    new_fixture staged-secret
+    printf 'api_key = "%s"\n' "$fake_key" > secret.txt
+    git add secret.txt
+    printf 'clean\n' > secret.txt
+    if bash "$scan" --staged secret.txt; then
+      echo "expected exit 1 for a staged plaintext secret" >&2
+      exit 1
+    fi
+
+    # 7. An allowlist entry counts only once it is staged
+    echo "secret.txt" > .plaintext-secrets-allowlist
+    if bash "$scan" --staged secret.txt; then
+      echo "expected exit 1 while the allowlist entry is unstaged" >&2
+      exit 1
+    fi
+    git add .plaintext-secrets-allowlist
+    bash "$scan" --staged secret.txt || { echo "expected exit 0 with a staged allowlist entry" >&2; exit 1; }
+
+    # 8. A path with no index copy (deleted) is skipped → exit 0
+    bash "$scan" --staged gone.txt || { echo "expected exit 0 for an unstaged path" >&2; exit 1; }
+
+    # 9. A match early in a large staged file still fails: grep -q stops
+    #    reading early, which must not be mistaken for "no match".
+    new_fixture staged-large
+    { printf 'api_key = "%s"\n' "$fake_key"; head -c 1048576 /dev/zero | tr '\0' 'x'; echo; } > big.txt
+    git add big.txt
+    if bash "$scan" --staged big.txt; then
+      echo "expected exit 1 for a secret at the top of a large staged file" >&2
+      exit 1
+    fi
+
+    # 10. Non-SOPS staged file under hosts/*/secrets/ → exit 1
+    new_fixture staged-invalid-secrets
+    mkdir -p hosts/main/secrets
+    printf 'plain content\n' > hosts/main/secrets/plain.txt
+    git add hosts/main/secrets/plain.txt
+    if bash "$scan" --staged hosts/main/secrets/plain.txt; then
+      echo "expected exit 1 for a staged non-SOPS file in secrets dir" >&2
+      exit 1
+    fi
+
     touch "$out"
   ''

@@ -1,21 +1,42 @@
 #!/usr/bin/env bash
-# Scan tracked files for plaintext credentials. Mirrors the no-plaintext-secrets
-# pre-commit hook, but operates on all tracked files instead of staged ones —
-# intended for CI to catch anything that slipped past local hooks.
+# Scan files for plaintext credentials. One implementation for both callers:
 #
-# Usage: scan-plaintext-secrets.sh
+#   scan-plaintext-secrets.sh                 every tracked file, as it is in the
+#                                             working tree (CI)
+#   scan-plaintext-secrets.sh --staged PATH…  the staged copy of each PATH, with
+#                                             the staged allowlist (the
+#                                             no-plaintext-secrets pre-commit hook)
+#
+# PLAINTEXT_SECRET_PATTERN_FILE overrides the pattern file; the pre-commit hook
+# sets it because its copy of this script is not next to scripts/lib/.
 set -euo pipefail
 
 # Resolve the shared pattern relative to this script before changing directory,
 # so the single source of truth in scripts/lib/ stays authoritative even when
 # the script runs from a different working tree (e.g. the Nix check fixtures).
-script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-pattern="$(<"$script_dir/lib/plaintext-secret-pattern.txt")"
+script_dir="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+pattern_file="${PLAINTEXT_SECRET_PATTERN_FILE:-$script_dir/lib/plaintext-secret-pattern.txt}"
+pattern="$(<"$pattern_file")"
+
+mode=tracked
+if [[ ${1:-} == --staged ]]; then
+  mode=staged
+  shift
+fi
 
 repo_root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 cd "$repo_root"
 
 allowlist_file=".plaintext-secrets-allowlist"
+
+# Prints the content being checked: the index copy when staged, else the file.
+content() {
+  if [[ $mode == staged ]]; then
+    git show ":$1" 2>/dev/null
+  else
+    cat -- "$1"
+  fi
+}
 
 is_valid_secrets_path() {
   local path="$1"
@@ -24,7 +45,9 @@ is_valid_secrets_path() {
     return 0
     ;;
   *.yaml | *.yml)
-    grep -Eq '^[[:space:]]*sops:' "$path"
+    # Process substitution, not a pipe: with pipefail, grep -q exiting early
+    # would SIGPIPE the writer and turn a match into a failure.
+    grep -Eq '^[[:space:]]*sops:' < <(content "$path")
     return
     ;;
   *)
@@ -33,49 +56,79 @@ is_valid_secrets_path() {
   esac
 }
 
+allowlist=()
+if [[ $mode == staged ]]; then
+  allowlist_text=$(git show ":$allowlist_file" 2>/dev/null || true)
+elif [[ -f $allowlist_file ]]; then
+  allowlist_text=$(<"$allowlist_file")
+else
+  allowlist_text=
+fi
+while IFS= read -r line; do
+  [[ -z $line || $line =~ ^[[:space:]]*# ]] && continue
+  allowlist+=("$line")
+done <<<"$allowlist_text"
+
 is_allowlisted() {
-  local path="$1"
-  [[ -f $allowlist_file ]] || return 1
-  while IFS= read -r line; do
-    [[ -z $line || $line =~ ^[[:space:]]*# ]] && continue
+  local path="$1" entry
+  for entry in "${allowlist[@]}"; do
     # shellcheck disable=SC2053
-    if [[ $path == $line ]]; then
+    if [[ $path == $entry ]]; then
       return 0
     fi
-  done <"$allowlist_file"
+  done
   return 1
 }
 
 has_failed=0
-while IFS= read -r path; do
-  [[ -z $path || ! -f $path ]] && continue
+check_path() {
+  local path="$1"
+  if [[ $mode == staged ]]; then
+    # Deleted or unstaged paths have no index copy to scan.
+    git cat-file -e ":$path" 2>/dev/null || return 0
+  else
+    [[ -f $path ]] || return 0
+  fi
 
   case "$path" in
   hosts/*/secrets/*)
     if is_valid_secrets_path "$path"; then
-      continue
+      return 0
     fi
     echo "Invalid file under hosts/*/secrets/*: $path" >&2
     echo "Allowed file types are .enc, .age, and SOPS-managed .yaml/.yml." >&2
     has_failed=1
-    continue
+    return 0
     ;;
   esac
 
   case "$path" in
   *.enc | *.age | .sops.yaml | flake.lock | result | result-*)
-    continue
+    return 0
     ;;
   esac
 
   if is_allowlisted "$path"; then
-    continue
+    return 0
   fi
 
-  if grep -Einq "$pattern" "$path"; then
+  if grep -Eiq -- "$pattern" < <(content "$path"); then
     echo "Potential plaintext secret in: $path" >&2
+    if [[ $mode == staged ]]; then
+      echo "Stage an entry in $allowlist_file and re-run the commit if this is intentional." >&2
+    fi
     has_failed=1
   fi
-done < <(git ls-files)
+}
+
+if [[ $mode == staged ]]; then
+  for path in "$@"; do
+    [[ -n $path ]] && check_path "$path"
+  done
+else
+  while IFS= read -r path; do
+    [[ -n $path ]] && check_path "$path"
+  done < <(git ls-files)
+fi
 
 exit "$has_failed"
