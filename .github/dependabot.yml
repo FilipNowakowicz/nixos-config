@@ -1,4 +1,6 @@
-# Keeps the SHA-pinned GitHub Actions current. Repository settings require
+# Keeps the SHA-pinned GitHub Actions and the OpenTofu providers current.
+#
+# GitHub Actions: SHA-pinned. Repository settings require
 # full-length SHA pins, and Dependabot rewrites the SHA and its `# vX` comment
 # together. One grouped PR a week; it runs through merge-gate like any other.
 # Minor/patch PRs auto-merge (dependabot-auto-merge.yml); majors wait for review.
@@ -17,4 +19,19 @@ updates:
       default-days: 7
     groups:
       github-actions:
+        patterns: ["*"]
+
+  # infra/ pins the Google provider (providers.tf) and locks it
+  # (.terraform.lock.hcl). CI has no GCP credentials, so it cannot plan the
+  # bump: these PRs never auto-merge. Before merging one, run a full
+  # `tofu plan` on it and expect "No changes" (docs/operations.md,
+  # "Provider Updates").
+  - package-ecosystem: opentofu
+    directory: /infra
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      opentofu-providers:
         patterns: ["*"]
