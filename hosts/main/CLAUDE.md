@@ -219,7 +219,10 @@ holds a lid/idle inhibitor (`tablet-stream-inhibit.service`).
 
 - Pairing: open `https://localhost:47990` on `main` (web UI is local only),
   enter the PIN Moonlight shows. Pairing state lives in `~/.config/sunshine`.
-- Logs: `journalctl --user -u sunshine`.
+- Logs: `journalctl --user -u sunshine`. `[wayland] Resolution:` is what the
+  client asked for: a soft picture there at 1280x720 or 1920x1080 means
+  Moonlight's resolution setting, not the encoder; it should be the tablet's
+  native 2800x1752.
 - Quitting the app in Moonlight runs the undo; only leaving the stream keeps
   `TABLET` until the session is quit or Sunshine stops.
 

@@ -2,7 +2,7 @@
 # desktop as hardware-encoded video; Moonlight on the tablet shows it and sends
 # touch, pen, keyboard and mouse back. Moonlight lists two apps:
 #
-#   Desktop       the laptop screen as it is
+#   Laptop screen the laptop screen as it is
 #   Tablet screen a display sized to the tablet (TABLET), which the laptop
 #                 screen mirrors, so everything is laid out for the tablet
 #
@@ -57,6 +57,34 @@ let
     ];
     text = builtins.readFile ./tablet-screen.sh;
   };
+
+  # Moonlight shows each app as box art with the name only on a long press,
+  # so the two apps get pictures that tell them apart: a laptop and a tablet.
+  boxArt =
+    pkgs.runCommand "sunshine-box-art"
+      {
+        nativeBuildInputs = [ pkgs.imagemagick ];
+        font = "${pkgs.dejavu_fonts}/share/fonts/truetype/DejaVuSans-Bold.ttf";
+      }
+      ''
+        mkdir $out
+        art() {
+          local out=$1 title=$2 subtitle=$3
+          shift 3
+          magick -size 600x800 xc:'#1e1e2e' \
+            -fill none -stroke '#cdd6f4' -strokewidth 14 -draw "stroke-linejoin round" "$@" \
+            -stroke none -font "$font" -gravity north \
+            -fill '#cdd6f4' -pointsize 64 -annotate +0+560 "$title" \
+            -fill '#7f849c' -pointsize 34 -annotate +0+650 "$subtitle" \
+            "$out"
+        }
+        art $out/laptop.png Laptop "the laptop's screen" \
+          -draw "roundrectangle 130,230 470,450 14,14" \
+          -draw "polyline 130,450 80,490 520,490 470,450"
+        art $out/tablet.png Tablet "sized to the tablet" \
+          -draw "roundrectangle 90,220 510,490 30,30" \
+          -draw "fill #cdd6f4 stroke none circle 300,240 300,246"
+      '';
 in
 {
   assertions = [
@@ -112,12 +140,12 @@ in
 
     applications.apps = [
       {
-        name = "Desktop";
-        image-path = "desktop.png";
+        name = "Laptop screen";
+        image-path = "${boxArt}/laptop.png";
       }
       {
         name = "Tablet screen";
-        image-path = "desktop.png";
+        image-path = "${boxArt}/tablet.png";
         prep-cmd = [
           {
             do = "${lib.getExe tabletScreen} on";
