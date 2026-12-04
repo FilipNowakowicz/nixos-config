@@ -3,16 +3,12 @@
   imports = [
     # The packs read `fleet.skipHeavyPackages`.
     ../fleet.nix
-    ./browsing.nix
-    ./coding.nix
     ./latex.nix
-    ./learning.nix
   ];
 
+  # A pack is worth an option when it configures something, not when it only
+  # installs one package: single apps go in the host's home.packages.
   options.workflowPacks = {
-    browsing.enable = lib.mkEnableOption "browser workflow pack (Chromium)";
-    coding.enable = lib.mkEnableOption "coding workflow pack (VS Code)";
     latex.enable = lib.mkEnableOption "LaTeX workflow pack (TeX Live, latexmk, PDF viewer)";
-    learning.enable = lib.mkEnableOption "learning workflow pack (Anki flashcard app)";
   };
 }

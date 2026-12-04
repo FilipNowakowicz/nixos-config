@@ -1,4 +1,9 @@
-{ pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 {
   imports = [
     ../../profiles/agent-desktop.nix
@@ -36,32 +41,34 @@
     };
   };
 
-  workflowPacks = {
-    browsing.enable = true;
-    coding.enable = true;
-    latex.enable = true;
-    learning.enable = true;
-  };
+  workflowPacks.latex.enable = true;
 
-  home.packages = with pkgs; [
-    # This machine's dock and panel policy, called from hyprland.lua.
-    (writeShellApplication {
-      name = "hypr-display-mode";
-      runtimeInputs = [
-        gnugrep
-        hyprland
-        util-linux
-      ];
-      text = builtins.readFile ../../files/scripts/hypr-display-mode.sh;
-    })
+  home.packages =
+    with pkgs;
+    [
+      # This machine's dock and panel policy, called from hyprland.lua.
+      (writeShellApplication {
+        name = "hypr-display-mode";
+        runtimeInputs = [
+          gnugrep
+          hyprland
+          util-linux
+        ];
+        text = builtins.readFile ../../files/scripts/hypr-display-mode.sh;
+      })
 
-    galaxy-buds-client
+      galaxy-buds-client
 
-    # file, and pdftotext, pdfinfo and pdftoppm: agents reach for these to
-    # read documents in any repository (hosts/main/checks.nix keeps them).
-    file
-    poppler-utils
-  ];
+      # file, and pdftotext, pdfinfo and pdftoppm: agents reach for these to
+      # read documents in any repository (hosts/main/checks.nix keeps them).
+      file
+      poppler-utils
+    ]
+    # Large GUI apps; CI's lean profile skips them.
+    ++ lib.optionals (!config.fleet.skipHeavyPackages) [
+      anki
+      chromium
+    ];
 
   services.easyeffects = {
     enable = true;
