@@ -234,15 +234,6 @@ in
           UMask = "0077";
           ExecStart = lib.getExe initScript;
           TimeoutStartSec = "5min";
-          PrivateTmp = true;
-          ProtectSystem = "strict";
-          ProtectHome = true;
-          NoNewPrivileges = true;
-          RestrictAddressFamilies = [
-            "AF_INET"
-            "AF_INET6"
-            "AF_UNIX"
-          ];
         };
       };
 
@@ -255,32 +246,37 @@ in
       };
     };
 
-    services.nginx.virtualHosts.attic = {
-      onlySSL = true;
-      serverName = cfg.fqdn;
-      listen = [
-        {
-          addr = "0.0.0.0";
-          inherit (cfg) port;
-          ssl = true;
-        }
-      ];
-      inherit (cfg) sslCertificate sslCertificateKey;
-      extraConfig = ''
-        add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
-        add_header X-Content-Type-Options "nosniff" always;
-      '';
-      locations."/" = {
-        proxyPass = local;
-        # Pushes stream NARs of any size and downloads stream reassembled
-        # chunks. Buffering either would spool them to this host's disk.
+    services = {
+      # Only talks to atticd on loopback; the sandbox comes from the baseline.
+      hardened.atticd-init = { };
+
+      nginx.virtualHosts.attic = {
+        onlySSL = true;
+        serverName = cfg.fqdn;
+        listen = [
+          {
+            addr = "0.0.0.0";
+            inherit (cfg) port;
+            ssl = true;
+          }
+        ];
+        inherit (cfg) sslCertificate sslCertificateKey;
         extraConfig = ''
-          client_max_body_size 0;
-          proxy_request_buffering off;
-          proxy_buffering off;
-          proxy_read_timeout 600s;
-          proxy_send_timeout 600s;
+          add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+          add_header X-Content-Type-Options "nosniff" always;
         '';
+        locations."/" = {
+          proxyPass = local;
+          # Pushes stream NARs of any size and downloads stream reassembled
+          # chunks. Buffering either would spool them to this host's disk.
+          extraConfig = ''
+            client_max_body_size 0;
+            proxy_request_buffering off;
+            proxy_buffering off;
+            proxy_read_timeout 600s;
+            proxy_send_timeout 600s;
+          '';
+        };
       };
     };
   };

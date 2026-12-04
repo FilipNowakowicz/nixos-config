@@ -640,6 +640,10 @@ in
         "alloy/config.alloy".text = alloyConfig;
       };
 
+      # Alloy only reads the journal and pushes it to Loki; its writable state
+      # is the unit's own StateDirectory, which ProtectSystem=strict allows.
+      services.hardened.alloy = lib.mkIf cfg.collectors.logs.enable { };
+
       # mkIf sits on the attribute, not on the required `text` leaf: guarding
       # the leaf still registers an empty submodule instance, and any later read
       # of `text` throws "accessed but has no value defined" (fixed in #334).

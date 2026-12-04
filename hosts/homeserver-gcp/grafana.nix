@@ -1,4 +1,5 @@
 {
+  config,
   pkgs,
   hostMeta,
   ...
@@ -21,7 +22,7 @@ in
       wantedBy = [ "multi-user.target" ];
       environment = {
         LISTEN_ADDR = "127.0.0.1:3180";
-        TAILSCALE_BIN = "${pkgs.tailscale}/bin/tailscale";
+        TAILSCALE_BIN = "${config.services.tailscale.package}/bin/tailscale";
         DEFAULT_ROLE = "Viewer";
         ROLE_MAP_JSON = builtins.toJSON { };
       };
@@ -30,17 +31,6 @@ in
         Restart = "on-failure";
         RestartSec = 2;
         DynamicUser = true;
-        ReadWritePaths = [ "/var/run/tailscale" ];
-        BindPaths = [ "/var/run/tailscale:/var/run/tailscale" ];
-        NoNewPrivileges = true;
-        PrivateTmp = true;
-        ProtectSystem = "strict";
-        ProtectHome = true;
-        RestrictAddressFamilies = [
-          "AF_INET"
-          "AF_INET6"
-          "AF_UNIX"
-        ];
       };
     };
 
@@ -54,6 +44,13 @@ in
         "grafana-tailscale-auth.service"
       ];
     };
+  };
+
+  # Talks to tailscaled over its Unix socket and answers nginx on loopback,
+  # so it needs no IP traffic beyond localhost.
+  services.hardened.grafana-tailscale-auth.extraConfig = {
+    IPAddressDeny = "any";
+    IPAddressAllow = "localhost";
   };
 
   services.grafana.settings = {

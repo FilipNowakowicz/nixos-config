@@ -58,6 +58,12 @@ in
 
     };
 
+    # nixpkgs' unit only sets ProtectSystem=full; Loki writes nothing outside
+    # its data directory and serves loopback only.
+    services.hardened.loki = lib.mkIf cfg.loki.enable {
+      extraConfig.ReadWritePaths = [ config.services.loki.dataDir ];
+    };
+
     systemd.tmpfiles.rules = lib.mkIf cfg.loki.enable [
       "d /var/lib/loki 0750 loki loki -"
       "d /var/lib/loki/chunks 0750 loki loki -"

@@ -16,7 +16,7 @@
   ...
 }:
 let
-  inherit (config.lib.profiles.observability) mkPromScript;
+  inherit (config.lib.profiles.observability) mkPromScript nodeExporterTextfileDir;
   hostRegistry = import ../../lib/hosts.nix;
 
   peers = lib.filterAttrs (
@@ -65,4 +65,7 @@ in
       };
     };
   };
+
+  # Reads tailscaled's socket, writes one textfile sample.
+  services.hardened.tailnet-presence.extraConfig.ReadWritePaths = [ nodeExporterTextfileDir ];
 }
