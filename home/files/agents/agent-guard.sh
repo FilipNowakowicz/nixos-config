@@ -66,9 +66,9 @@ check_bash() { # $1=command
   # Attribution: the whole text, heredoc bodies included, plus any message file.
   if grep -qE '(^|[;&|[:space:]])(git([[:space:]]+-[cC][[:space:]]+[^[:space:]]+)*[[:space:]]+commit|gh[[:space:]]+(pr|issue)[[:space:]]+(create|edit|comment|merge))' <<<"$cmd"; then
     check_attribution "$cmd"
-    for file in $(grep -oE '(-F|--file|--body-file)[ =][^ ;&|]+' <<<"$cmd" | sed -E 's/^(-F|--file|--body-file)[ =]//'); do
-      [[ $file != - && -r $file ]] && check_attribution "$(head -c 200000 "$file")"
-    done
+    while IFS= read -r file; do
+      [[ -n $file && $file != - && -r $file ]] && check_attribution "$(head -c 200000 "$file")"
+    done < <(grep -oE '(-F|--file|--body-file)[ =][^ ;&|]+' <<<"$cmd" | sed -E 's/^(-F|--file|--body-file)[ =]//')
   fi
   # Secrets: each statement's command name and its plain-word arguments. Quoted
   # strings are dropped so that text mentioning a file is not a read of it.
@@ -95,7 +95,7 @@ check_bash() { # $1=command
     for ((j = 0; j < ${#words[@]} - 1; j++)); do
       [[ ${words[$j]} == '<' ]] && is_secret "${words[$((j + 1))]}" && secret_reason "${words[$((j + 1))]}"
     done
-  done < <(tr ';|&\n' '\n\n\n\n' <<<"$dequoted" | sed -E 's/^[[:space:]]*[({]*[[:space:]]*//; s/[[:space:]]*[)}][[:space:]]*$//')
+  done < <(tr ';|&' '\n' <<<"$dequoted" | sed -E 's/^[[:space:]]*[({]*[[:space:]]*//; s/[[:space:]]*[)}][[:space:]]*$//')
 }
 
 guard() {
