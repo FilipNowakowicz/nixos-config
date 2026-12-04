@@ -16,7 +16,9 @@ let
     set -eu
     # Hold the switch lock from the first generation read through the reboot
     # request. A concurrent deploy or rollback could change the decision.
-    exec 9>/run/nixos/switch-to-configuration.lock
+    # The first switch after boot normally creates this directory.
+    ${pkgs.coreutils}/bin/mkdir -p -m 0755 /run/nixos
+    exec 9>>/run/nixos/switch-to-configuration.lock
     if ! ${pkgs.util-linux}/bin/flock --nonblock 9; then
       echo "A deploy is switching the system; not rebooting tonight."
       exit 0

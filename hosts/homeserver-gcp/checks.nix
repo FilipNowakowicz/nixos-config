@@ -118,13 +118,8 @@ in
       substitute ${service.serviceConfig.ExecStart} check-reboot \
         --replace-fail /run/ "$PWD/run/" \
         --replace-fail ${pkgs.systemd}/bin/systemctl ${mockSystemctl}
-      mkdir -p run/nixos
-
-      # The switch owns the lock. Even the generation links are unavailable.
-      ${pkgs.util-linux}/bin/flock run/nixos/switch-to-configuration.lock bash check-reboot
-      test ! -e reboot-requested
-
-      mkdir run/{booted-system,current-system}
+      # Fresh boot, before the first activation has created /run/nixos.
+      mkdir -p run/{booted-system,current-system}
       for part in kernel initrd kernel-modules; do
         touch "$part"
         ln -s "$PWD/$part" "run/booted-system/$part"
@@ -132,6 +127,13 @@ in
       done
       bash check-reboot
       test ! -e reboot-requested
+      test -f run/nixos/switch-to-configuration.lock
+
+      # The switch owns the lock. Even the current generation is unavailable.
+      mv run/current-system run/switching
+      ${pkgs.util-linux}/bin/flock run/nixos/switch-to-configuration.lock bash check-reboot
+      test ! -e reboot-requested
+      mv run/switching run/current-system
 
       touch new-kernel
       ln -sfn "$PWD/new-kernel" run/current-system/kernel
