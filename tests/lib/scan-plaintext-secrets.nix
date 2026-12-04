@@ -138,5 +138,25 @@ pkgs.runCommand "scan-plaintext-secrets-check"
     fi
     chmod 644 locked.txt
 
+    # 13. A file named "-" is read as a file, and the files after it still are
+    new_fixture dash-name
+    printf 'clean\n' > ./-
+    printf 'api_key = "%s"\n' "$fake_key" > z-secret.txt
+    git add -A
+    if bash "$scan"; then
+      echo "expected exit 1 for a secret listed after a file named -" >&2
+      exit 1
+    fi
+
+    # 14. A broken index fails the scan instead of listing nothing
+    new_fixture broken-index
+    printf 'clean\n' > a.txt
+    git add a.txt
+    printf 'garbage' > .git/index
+    if bash "$scan" 2>/dev/null; then
+      echo "expected exit 1 when git ls-files fails" >&2
+      exit 1
+    fi
+
     touch "$out"
   ''

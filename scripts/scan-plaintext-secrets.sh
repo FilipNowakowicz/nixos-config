@@ -34,7 +34,8 @@ content() {
   if [[ $mode == staged ]]; then
     git show ":$1" 2>/dev/null
   else
-    cat -- "$1"
+    # A redirect, not `cat -- "$1"`: cat reads a file named "-" as stdin.
+    cat <"$1"
   fi
 }
 
@@ -138,9 +139,13 @@ if [[ $mode == staged ]]; then
   done
 else
   # NUL-separated, so names Git would quote (non-ASCII, say) are still found.
+  # Listed to a file first, so a failing git ls-files fails the scan.
+  file_list=$(mktemp)
+  trap 'rm -f "$file_list"' EXIT
+  git ls-files -z >"$file_list"
   while IFS= read -r -d '' path; do
     check_path "$path"
-  done < <(git ls-files -z)
+  done <"$file_list"
 fi
 
 exit "$has_failed"
