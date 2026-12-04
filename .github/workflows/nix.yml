@@ -80,8 +80,6 @@ jobs:
       hosts_matrix: ${{ steps.plan.outputs.hosts_matrix }}
       tests: ${{ steps.plan.outputs.tests }}
       tests_matrix: ${{ steps.plan.outputs.tests_matrix }}
-      closure: ${{ steps.plan.outputs.closure }}
-      closure_main: ${{ steps.plan.outputs.closure_main }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -119,6 +117,7 @@ jobs:
     outputs:
       available: ${{ steps.probe.outputs.available || 'false' }}
       completed: ${{ steps.checks.outputs.completed || 'false' }}
+      closure_report: ${{ steps.report.outputs.closure_report }}
     env:
       # tag:ci-builder cannot query the tailnet DNS resolver.
       BUILDER_FQDN: 100.106.144.121
@@ -182,13 +181,29 @@ jobs:
           PLAN_TESTS: ${{ needs.changes.outputs.tests }}
           PLAN_HOSTS_MATRIX: ${{ needs.changes.outputs.hosts_matrix }}
           PLAN_TESTS_MATRIX: ${{ needs.changes.outputs.tests_matrix }}
+          # Each built host is diffed against this commit (ci-builder-checks.sh).
+          BASE_REV: ${{ github.event.pull_request.base.sha }}
+          REPO: ${{ github.repository }}
         run: |
           bash scripts/on-builder.sh env \
             "PLAN_LIGHT=$PLAN_LIGHT" "PLAN_PACKAGES=$PLAN_PACKAGES" \
             "PLAN_HOSTS=$PLAN_HOSTS" "PLAN_TESTS=$PLAN_TESTS" \
             "PLAN_HOSTS_MATRIX=$PLAN_HOSTS_MATRIX" "PLAN_TESTS_MATRIX=$PLAN_TESTS_MATRIX" \
-            nix shell --inputs-from . nixpkgs#git nixpkgs#jq -c bash scripts/ci-builder-checks.sh
+            "BASE_REV=$BASE_REV" "REPO=$REPO" \
+            nix shell --inputs-from . nixpkgs#git nixpkgs#jq -c bash scripts/ci-builder-checks.sh |
+            tee "$RUNNER_TEMP/builder-checks.log"
           echo 'completed=true' >> "$GITHUB_OUTPUT"
+
+      - name: Extract closure report
+        id: report
+        if: steps.checks.outcome == 'success'
+        run: |
+          # Extract, then truncate: head closing a pipe would SIGPIPE sed.
+          sed -n '/^----- closure report begin -----$/,/^----- closure report end -----$/{//!p}' \
+            "$RUNNER_TEMP/builder-checks.log" > "$RUNNER_TEMP/closure-report.md"
+          report=$(head -c 60000 "$RUNNER_TEMP/closure-report.md")
+          delimiter="EOF_$(openssl rand -hex 8)"
+          printf 'closure_report<<%s\n%s\n%s\n' "$delimiter" "$report" "$delimiter" >> "$GITHUB_OUTPUT"
 
       - name: Remove temporary SSH key
         if: always()
@@ -431,75 +446,34 @@ jobs:
           RESTORED_BYTES: ${{ steps.setup-nix.outputs.store-cache-restored-bytes }}
         run: bash scripts/write-cache-summary.sh "$CACHE_LABEL" "$RESTORED_BYTES" "$CACHE_HIT"
 
-  closure-diff:
-    if: |
-      github.event_name == 'pull_request'
-      && needs.changes.outputs.closure == 'true'
-      && (needs.hosts.result == 'success' || needs.hosts.result == 'skipped')
-    needs: [push-policy, changes, hosts]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    outputs:
-      summary: ${{ steps.diff.outputs.summary }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-
-      - id: setup-nix
-        uses: ./.github/actions/setup-nix
-        with:
-          enable-eval-cache: "true"
-          enable-store-cache: "true"
-          cache-key-suffix: closure-main
-
-      - name: Compute closure diffs
-        id: diff
-        env:
-          DIFF_MAIN: ${{ needs.changes.outputs.closure_main }}
-          BASE_REF: origin/${{ github.base_ref }}
-        run: |
-          TARGET_REF="HEAD"
-
-          {
-            echo "<!-- closure-diff-report -->"
-            echo "# Closure Size Report"
-            echo
-
-            if [[ "$DIFF_MAIN" == "true" ]]; then
-              bash scripts/closure-diff.sh "$BASE_REF" "$TARGET_REF" "main" || echo "Failed to diff main"
-            fi
-          } > /tmp/closure-summary.md
-
-          {
-            echo "summary<<EOF"
-            cat /tmp/closure-summary.md
-            echo "EOF"
-          } >> "$GITHUB_OUTPUT"
-
   closure-diff-comment:
+    # The builder builds every planned host and diffs it against the base; the
+    # GitHub-hosted fallback builds hosts without a diff.
     if: |
-      always()
+      !cancelled()
       && github.event_name == 'pull_request'
-      && needs.changes.outputs.closure == 'true'
-      && (needs.hosts.result == 'success' || needs.hosts.result == 'skipped')
-    needs: [changes, hosts, closure-diff]
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && needs.changes.outputs.hosts == 'true'
+    needs: [changes, builder]
     runs-on: ubuntu-latest
     permissions:
       contents: read
       issues: write
+      # Commenting on a pull request needs this too; issues: write alone is 403.
+      pull-requests: write
     steps:
       - name: Upsert closure diff comment
         env:
-          SUMMARY: ${{ needs.closure-diff.outputs.summary }}
+          REPORT: ${{ needs.builder.outputs.closure_report }}
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
-            const body =
-              process.env.SUMMARY ||
-              "<!-- closure-diff-report -->\nClosure diff computation skipped or failed.";
             const marker = "<!-- closure-diff-report -->";
+            const report =
+              process.env.REPORT ||
+              "No diff: gcp-builder was unavailable, a planned check failed, " +
+              "or only the installer (an ISO, not diffed) was built.";
+            const body = `${marker}\n## Closure diff against the base branch\n\n${report}`;
 
             try {
               const comments = await github.paginate(github.rest.issues.listComments, {

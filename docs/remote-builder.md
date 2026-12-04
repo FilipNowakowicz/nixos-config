@@ -227,6 +227,10 @@ Only same-repository `pull_request` events with heavy checks selected by
 `scripts/ci-plan.sh` may use it. Fork PRs never enter the credential-bearing job,
 and docs-only plans do not authenticate, join the tailnet or start the VM.
 The `skip-builder` PR label opts out; adding/removing it triggers a fresh run.
+When every planned check passes, the builder also diffs each host it built
+against the PR's base commit (`nix store diff-closures`, plus closure sizes),
+and `closure-diff-comment` posts that as one PR comment. The GitHub-hosted
+fallback builds hosts without a diff.
 Push and merge-group events retain the existing GitHub-hosted jobs.
 Evaluation and lint always retain their existing GitHub-hosted jobs.
 

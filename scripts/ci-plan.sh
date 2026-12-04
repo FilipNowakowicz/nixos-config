@@ -10,8 +10,8 @@ event_name="${GITHUB_EVENT_NAME:-}"
 base_sha="${BASE_SHA:-}"
 
 ci_core_change='^(\.github/workflows/nix\.yml|\.github/actions/setup-nix/|scripts/(ci-plan|ci-builder-checks|ci-merge-gate|test-ci-builder|lib/builder|on-builder|validate|check-doc-links|doctor)\.sh)'
-flake_or_lib_change='^(flake\.nix|flake\.lock|lib/)'
-closure_script_change='^scripts/closure-diff\.sh'
+# flake/ holds the host assembly and check wiring that flake.nix imports.
+flake_or_lib_change='^(flake\.nix|flake\.lock|flake/|lib/)'
 tests_change='^tests/nixos/'
 docs_change='^(README\.md|docs/|.*\.md$|.*/CLAUDE\.md$|AGENTS\.md$)'
 # Agent/editor tooling: standalone scripts and config that are never an input
@@ -20,13 +20,17 @@ meta_change='^(\.agents/|\.claude/|\.codex/|\.gemini/)'
 package_change='^packages/'
 main_change='^hosts/main/'
 homeserver_change='^hosts/homeserver-gcp/'
+# prebuilt.nix embeds builder-prebuild.sh in the builder's own closure.
+builder_change='^(hosts/gcp-builder/|scripts/builder-prebuild\.sh)'
 installer_change='^hosts/installer/'
 module_all_hosts='^modules/nixos/(default\.nix|services/|profiles/(base|backup|security|sops-base|user)\.nix|profiles/observability/)'
 module_desktop_hosts='^modules/nixos/(profiles/(desktop|observability-client)\.nix|hardware/nvidia-prime\.nix)'
 module_machine_hosts='^modules/nixos/profiles/impermanence-base\.nix'
 home_all_hosts='^home/(profiles/base\.nix|users/user/common\.nix)'
-home_desktop_hosts='^home/(desktop/|neovim/|profiles/desktop\.nix|profiles/workflow-packs/|users/user/desktop\.nix|theme/|files/(nvim/|firefox|hypr|kitty|scripts/theme-switch\.sh))'
+home_desktop_hosts='^home/(desktop/|profiles/desktop\.nix|profiles/workflow-packs/|users/user/desktop\.nix|theme/|files/(firefox|hypr|kitty|scripts/theme-switch\.sh))'
 home_server_hosts='^home/users/user/server\.nix'
+# common.nix enables Neovim for every Home Manager user: main and homeserver-gcp.
+home_neovim_hosts='^home/(neovim/|files/nvim/)'
 # Everything the booted desktop tests load: the shell, the Lua config, the
 # generated theme files they both read, and the module that wires them up.
 quiet_shell_change='^(packages/quiet-shell/|tests/quiet-shell/|home/desktop/|home/files/hypr/|home/theme/)'
@@ -38,15 +42,17 @@ run_light=false
 run_packages=false
 main_ci=false
 installer_build=false
+homeserver_build=false
+builder_build=false
 profile_tests=false
 homeserver_gcp_smoke=false
 quiet_shell_smoke=false
-closure_main=false
 
 select_all_hosts() {
   main_ci=true
   installer_build=true
-  closure_main=true
+  homeserver_build=true
+  builder_build=true
 }
 
 select_all_tests() {
@@ -57,7 +63,11 @@ select_all_tests() {
 
 select_desktop_hosts() {
   main_ci=true
-  closure_main=true
+}
+
+# Markdown under home/ is deployed (agent instructions, skills), not docs.
+is_docs_path() {
+  [[ ! $1 =~ ^home/ ]] && grep -qE "${docs_change}" <<<"$1"
 }
 
 changed_files="${CI_CHANGED_FILES:-}"
@@ -82,6 +92,7 @@ fi
 if [[ -n $changed_files ]]; then
   unknown_module_changed=false
   unknown_home_changed=false
+  build_files=""
 
   # Any change runs lint; only build-affecting paths add eval/light below.
   run_lint=true
@@ -89,14 +100,17 @@ if [[ -n $changed_files ]]; then
   while IFS= read -r path; do
     [[ -z $path ]] && continue
 
-    if ! grep -qE "${docs_change}" <<<"$path"; then
+    if ! is_docs_path "$path"; then
       docs_only=false
     fi
 
-    if ! grep -qE "${docs_change}|${meta_change}" <<<"$path"; then
-      run_eval=true
-      run_light=true
+    # Docs and agent tooling never select hosts or tests, even under hosts/.
+    if is_docs_path "$path" || grep -qE "${meta_change}" <<<"$path"; then
+      continue
     fi
+    run_eval=true
+    run_light=true
+    build_files+="$path"$'\n'
 
     if
       [[ $path =~ ^modules/nixos/ ]] &&
@@ -107,58 +121,58 @@ if [[ -n $changed_files ]]; then
 
     if
       [[ $path =~ ^home/ ]] &&
-        ! grep -qE "${home_all_hosts}|${home_desktop_hosts}|${home_server_hosts}" <<<"$path"
+        ! grep -qE "${home_all_hosts}|${home_desktop_hosts}|${home_server_hosts}|${home_neovim_hosts}" <<<"$path"
     then
       unknown_home_changed=true
     fi
   done <<<"$changed_files"
 
-  if grep -qE "${ci_core_change}|${flake_or_lib_change}" <<<"$changed_files"; then
+  if grep -qE "${ci_core_change}|${flake_or_lib_change}" <<<"$build_files"; then
     run_packages=true
     select_all_hosts
     select_all_tests
   fi
 
-  if grep -qE "${package_change}" <<<"$changed_files"; then
+  if grep -qE "${package_change}" <<<"$build_files"; then
     run_packages=true
   fi
 
-  if grep -qE "${tests_change}" <<<"$changed_files"; then
+  if grep -qE "${tests_change}" <<<"$build_files"; then
     select_all_tests
   fi
 
-  if grep -qE "${quiet_shell_change}" <<<"$changed_files"; then
+  if grep -qE "${quiet_shell_change}" <<<"$build_files"; then
     quiet_shell_smoke=true
   fi
 
-  if grep -qE "${closure_script_change}" <<<"$changed_files"; then
-    closure_main=true
-  fi
-
-  if grep -qE "${main_change}" <<<"$changed_files"; then
+  if grep -qE "${main_change}" <<<"$build_files"; then
     main_ci=true
-    closure_main=true
   fi
 
-  if grep -qE "${homeserver_change}" <<<"$changed_files"; then
+  if grep -qE "${homeserver_change}" <<<"$build_files"; then
     homeserver_gcp_smoke=true
+    homeserver_build=true
   fi
 
-  if grep -qE "${installer_change}" <<<"$changed_files"; then
+  if grep -qE "${builder_change}" <<<"$build_files"; then
+    builder_build=true
+  fi
+
+  if grep -qE "${installer_change}" <<<"$build_files"; then
     installer_build=true
   fi
 
-  if grep -qE "${module_all_hosts}" <<<"$changed_files"; then
+  if grep -qE "${module_all_hosts}" <<<"$build_files"; then
     select_all_hosts
     select_all_tests
   fi
 
-  if grep -qE "${module_desktop_hosts}" <<<"$changed_files"; then
+  if grep -qE "${module_desktop_hosts}" <<<"$build_files"; then
     select_desktop_hosts
     profile_tests=true
   fi
 
-  if grep -qE "${module_machine_hosts}" <<<"$changed_files"; then
+  if grep -qE "${module_machine_hosts}" <<<"$build_files"; then
     select_all_hosts
   fi
 
@@ -168,12 +182,22 @@ if [[ -n $changed_files ]]; then
     select_all_tests
   fi
 
-  if grep -qE "${home_all_hosts}" <<<"$changed_files"; then
+  if grep -qE "${home_all_hosts}" <<<"$build_files"; then
     select_all_hosts
   fi
 
-  if grep -qE "${home_desktop_hosts}" <<<"$changed_files"; then
+  if grep -qE "${home_desktop_hosts}" <<<"$build_files"; then
     select_desktop_hosts
+  fi
+
+  if grep -qE "${home_neovim_hosts}" <<<"$build_files"; then
+    select_desktop_hosts
+    homeserver_build=true
+  fi
+
+  # The server Home Manager role is only used by homeserver-gcp.
+  if grep -qE "${home_server_hosts}" <<<"$build_files"; then
+    homeserver_build=true
   fi
 
   if [[ $unknown_home_changed == "true" ]]; then
@@ -205,6 +229,14 @@ if [[ $installer_build == "true" ]]; then
   hosts_matrix+="${sep}"'{"name":"installer"}'
   sep=","
 fi
+if [[ $homeserver_build == "true" ]]; then
+  hosts_matrix+="${sep}"'{"name":"homeserver-gcp"}'
+  sep=","
+fi
+if [[ $builder_build == "true" ]]; then
+  hosts_matrix+="${sep}"'{"name":"gcp-builder"}'
+  sep=","
+fi
 hosts_matrix+=']}'
 
 tests_matrix='{"include":['
@@ -225,7 +257,7 @@ if [[ $quiet_shell_smoke == "true" ]]; then
 fi
 tests_matrix+=']}'
 
-if [[ $main_ci == "true" || $installer_build == "true" ]]; then
+if [[ $main_ci == "true" || $installer_build == "true" || $homeserver_build == "true" || $builder_build == "true" ]]; then
   emit_bool hosts true
 else
   emit_bool hosts false
@@ -237,18 +269,11 @@ else
   emit_bool tests false
 fi
 
-if [[ $closure_main == "true" ]]; then
-  emit_bool closure true
-else
-  emit_bool closure false
-fi
-
 emit_bool docs_only "$docs_only"
 emit_bool run_eval "$run_eval"
 emit_bool run_lint "$run_lint"
 emit_bool run_light "$run_light"
 emit_bool run_packages "$run_packages"
-emit_bool closure_main "$closure_main"
 
 {
   echo "hosts_matrix<<EOF"
@@ -262,4 +287,3 @@ emit_bool closure_main "$closure_main"
 echo "Selected hosts: $hosts_matrix"
 echo "Selected tests: $tests_matrix"
 echo "Job selectors: docs_only=$docs_only eval=$run_eval lint=$run_lint light=$run_light packages=$run_packages"
-echo "Closure selectors: main=$closure_main"

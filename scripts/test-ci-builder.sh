@@ -21,7 +21,7 @@ fi
 STUB
 cd "$test_dir/repo"
 export PLAN_LIGHT=true PLAN_PACKAGES=true PLAN_HOSTS=true PLAN_TESTS=true
-export PLAN_HOSTS_MATRIX='{"include":[{"name":"main-ci"},{"name":"installer"}]}'
+export PLAN_HOSTS_MATRIX='{"include":[{"name":"main-ci"},{"name":"installer"},{"name":"homeserver-gcp"},{"name":"gcp-builder"}]}'
 export PLAN_TESTS_MATRIX='{"include":[{"name":"profile-security","command":"profile-test","target":"profile-security"}]}'
 rc=0
 TEST_FAIL_COMMAND=light bash scripts/ci-builder-checks.sh >"$test_dir/fail.log" 2>&1 || rc=$?
@@ -29,12 +29,55 @@ TEST_FAIL_COMMAND=light bash scripts/ci-builder-checks.sh >"$test_dir/fail.log" 
 grep -q 'FAIL light (exit 42)' "$test_dir/fail.log"
 grep -q 'intentional-check-failure' "$test_dir/fail.log"
 grep -q 'PASS profile-security' "$test_dir/fail.log"
-[[ $(wc -l <"$TEST_EVENTS") == 10 ]]
+[[ $(wc -l <"$TEST_EVENTS") == 14 ]]
 # At least two commands started before the first completed.
 awk -F: '/^start:/ { n++ } /^end:/ { exit n < 2 }' "$TEST_EVENTS"
 : >"$TEST_EVENTS"
 bash scripts/ci-builder-checks.sh >"$test_dir/pass.log"
-[[ $(wc -l <"$TEST_EVENTS") == 10 ]]
+[[ $(wc -l <"$TEST_EVENTS") == 14 ]]
+
+# Closure report: every built host is diffed against BASE_REV, between markers.
+mkdir -p "$test_dir/bin"
+# The Nix sandbox has no /usr/bin/env: name bash by its path.
+printf '#!%s\n' "$(command -v bash)" >"$test_dir/bin/nix"
+cat >>"$test_dir/bin/nix" <<'STUB'
+case "$1 $2" in
+"build --no-link")
+  target=${*: -1}
+  [[ $target =~ \#nixosConfigurations\.(main-ci|homeserver-gcp|gcp-builder)\.config\.system\.build\.toplevel$ ]] || exit 9
+  [[ ${TEST_BASE_FAIL:-} == 1 && $target == github:* ]] && exit 1
+  printf '/nix/store/%s\n' "$(sha1sum <<<"$target" | cut -c1-8)"
+  ;;
+"store diff-closures") echo 'hello: 1.0 → 1.1, +4.0 KiB' ;;
+"path-info --closure-size") printf '%s 1048576\n' "$3" ;;
+*) exit 9 ;;
+esac
+STUB
+chmod +x "$test_dir/bin/nix"
+base=0123456789abcdef0123456789abcdef01234567
+PATH="$test_dir/bin:$PATH" BASE_REV=$base REPO=owner/repo \
+  bash scripts/ci-builder-checks.sh >"$test_dir/report.log"
+report=$(sed -n '/^----- closure report begin -----$/,/^----- closure report end -----$/p' "$test_dir/report.log")
+for host in main-ci homeserver-gcp gcp-builder; do
+  grep -qx "### $host" <<<"$report"
+done
+# The installer is an ISO package: built, never diffed.
+if grep -qx '### installer' <<<"$report"; then exit 1; fi
+grep -q 'hello: 1.0 → 1.1' <<<"$report"
+grep -q 'Closure size: 1.0MiB → 1.0MiB' <<<"$report"
+# A base closure that does not build still ends the report and passes.
+PATH="$test_dir/bin:$PATH" BASE_REV=$base REPO=owner/repo TEST_BASE_FAIL=1 \
+  bash scripts/ci-builder-checks.sh >"$test_dir/report-base.log"
+grep -qx -- '----- closure report end -----' "$test_dir/report-base.log"
+[[ $(grep -c '^No diff: ' "$test_dir/report-base.log") == 3 ]]
+# A failed check, or a malformed base revision, produces no report.
+PATH="$test_dir/bin:$PATH" BASE_REV=$base REPO=owner/repo TEST_FAIL_COMMAND=host \
+  bash scripts/ci-builder-checks.sh >"$test_dir/report-fail.log" 2>&1 || true
+if grep -q 'closure report begin' "$test_dir/report-fail.log"; then exit 1; fi
+rc=0
+PATH="$test_dir/bin:$PATH" BASE_REV='main;rm' REPO=owner/repo \
+  bash scripts/ci-builder-checks.sh >/dev/null 2>&1 || rc=$?
+[[ $rc == 2 ]]
 
 # Docs-only: the same planned selectors launch no remote work.
 : >"$TEST_EVENTS"
