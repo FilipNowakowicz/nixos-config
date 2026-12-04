@@ -69,19 +69,18 @@ let
       ''
         mkdir $out
         art() {
-          local out=$1 title=$2 subtitle=$3
-          shift 3
+          local out=$1 title=$2
+          shift 2
           magick -size 600x800 xc:'#1e1e2e' \
             -fill none -stroke '#cdd6f4' -strokewidth 14 -draw "stroke-linejoin round" "$@" \
             -stroke none -font "$font" -gravity north \
             -fill '#cdd6f4' -pointsize 64 -annotate +0+560 "$title" \
-            -fill '#7f849c' -pointsize 34 -annotate +0+650 "$subtitle" \
             "$out"
         }
-        art $out/laptop.png Laptop "the laptop's screen" \
+        art $out/laptop.png Laptop \
           -draw "roundrectangle 130,230 470,450 14,14" \
           -draw "polyline 130,450 80,490 520,490 470,450"
-        art $out/tablet.png Tablet "sized to the tablet" \
+        art $out/tablet.png Tablet \
           -draw "roundrectangle 90,220 510,490 30,30" \
           -draw "fill #cdd6f4 stroke none circle 300,240 300,246"
       '';
