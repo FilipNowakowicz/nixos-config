@@ -45,8 +45,8 @@ which repo (none means the nix flake). Check both: the miner can misjudge.
 - `repo`: this repo, as above.
 - `global`: every repo the user works in. Promote it into the global
   instruction file both agents read everywhere,
-  `home/files/agents/global-development.md`, or a personal skill under
-  `home/files/agents/skills/<name>/SKILL.md` (every directory there is linked
+  `agents/instructions.md`, or a personal skill under
+  `agents/skills/<name>/SKILL.md` (every directory there is linked
   into both agents' skill folders by `home/profiles/agent-skills.nix`). Prefer
   a skill to prose here too. Never put a cross-repo lesson in this repo's
   `CLAUDE.md` or `.agents/skills/`, and never put a lesson about this repo in
@@ -72,9 +72,9 @@ Claude Code and Codex both work in this repo. Keep them in sync:
 - Do not touch secrets (`secrets/`, `*.enc`, `*.age`, `.sops.yaml`), `disko.nix`,
   `flake.lock`, or hardware configs. If a fix needs them, defer.
 - Changes outside the agent surface (`.agents/`, `.claude/`, `.codex/`,
-  `CLAUDE.md` files, `docs/`, `tests/`) are allowed when they are the right
+  `agents/learning/`, `CLAUDE.md` files, `docs/`, `tests/`) are allowed when they are the right
   fix, but the PR then waits for the user. Prefer the agent surface when
-  equally good. `global` promotions are outside it on purpose: they reach
+  equally good. `global` promotions (the rest of `agents/`) are outside it on purpose: they reach
   every repo, so the user reads them first.
 - Do not edit the inbox; the wrapper archives what you decided.
 

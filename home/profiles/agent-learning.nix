@@ -4,7 +4,7 @@
 # week has passed): each a separate model with fresh context in its own
 # worktree of origin/main, which verifies a batch against the source and
 # implements or rejects it in one PR. PRs auto-merge through merge-gate when
-# they only touch the agent surface. See .agents/learning/README.md.
+# they only touch the agent surface. See agents/learning/README.md.
 #
 # The miner runs on Codex and the reviewer on Claude, so the two subscriptions
 # share the load and the model that files a lesson never judges it.
@@ -22,11 +22,11 @@ let
   # The scripts and prompts are copied into the store, so a run uses what was
   # deployed, not whatever branch ~/nix has checked out.
   learning = lib.fileset.toSource {
-    root = ../../.agents/learning;
+    root = ../../agents/learning;
     fileset = lib.fileset.unions [
-      ../../.agents/learning/scripts
-      ../../.agents/learning/prompts
-      ../../.agents/learning/TEMPLATE.yml
+      ../../agents/learning/scripts
+      ../../agents/learning/prompts
+      ../../agents/learning/TEMPLATE.yml
     ];
   };
 

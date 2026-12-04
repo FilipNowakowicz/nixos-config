@@ -1,5 +1,5 @@
 # Personal agent skills that apply in any repository (GitHub repo setup,
-# release cleanup, ...). Each directory under home/files/agents/skills/ is
+# release cleanup, ...). Each directory under agents/skills/ is
 # linked into the user-level skill directory of both Claude Code and Codex,
 # so the two agents share one versioned source.
 #
@@ -12,7 +12,7 @@
 # .agents/skills there), next to the code they drive.
 { lib, ... }:
 let
-  skillsDir = ../files/agents/skills;
+  skillsDir = ../../agents/skills;
   skillNames = builtins.attrNames (
     lib.filterAttrs (_: type: type == "directory") (builtins.readDir skillsDir)
   );

@@ -84,13 +84,14 @@ shared profiles changed, build all affected hosts.
 - **Claude Code and Codex CLI** both do full repo work here from this one
   `CLAUDE.md` (Codex reads it through `.codex/config.toml`). Do not add
   `CODEX.md`/`AGENTS.md` copies.
-- **Skills** — repo skills live in `.agents/skills/` (Claude reads them through
-  the `.claude/skills` symlink) and both agents list them by description, so
-  they are not repeated here. Personal cross-repo skills live in
-  `home/files/agents/skills/` (`home/profiles/agent-skills.nix`). The global
-  instruction file for both agents is rendered from
-  `home/files/agents/global-development.md`
-  (`home/profiles/python-development.nix`).
+- **Two agent folders.** `agents/` is what nix installs for both agents in
+  every repo: global instructions, personal skills, global hooks, the learning
+  loop ([`agents/README.md`](agents/README.md) maps it; `home/profiles/agent-*.nix`
+  wire it). `.agents/` is this repo's own: its skills (Claude reads them
+  through the `.claude/skills` symlink; both agents list them by description,
+  so they are not repeated here), repo map, helper scripts, and the loop's
+  outputs for this repo. A lesson for every repo goes in `agents/`, never in
+  this `CLAUDE.md` or `.agents/skills/`.
 - **Hooks** — `.claude/hooks/` guards, wired for both agents
   (`.agents/scripts/check-agent-sync.sh` fails when they drift): edits to
   secrets are denied (use `sops`); `disko.nix` edits, destructive block-device
@@ -111,7 +112,7 @@ reject them, one PR per batch, auto-merging via `merge-gate` when a PR only
 touches the agent surface. `agent-learning status` shows the queue and the
 cost of recent runs; the SessionStart hook lists open candidates. Promotion
 prefers assertion/test > hook > skill > subagent > prose. See
-[`.agents/learning/README.md`](.agents/learning/README.md).
+[`agents/learning/README.md`](agents/learning/README.md).
 
 ## Secrets (sops-nix)
 

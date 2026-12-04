@@ -11,6 +11,7 @@ learning_archive() {
   if [[ -n ${LEARNING_ARCHIVE:-} ]]; then
     printf '%s\n' "$LEARNING_ARCHIVE"
   else
-    printf '%s\n' "$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/candidates/archive"
+    # This repo's archive: agents/learning/scripts -> .agents/learning.
+    printf '%s\n' "$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)/.agents/learning/candidates/archive"
   fi
 }

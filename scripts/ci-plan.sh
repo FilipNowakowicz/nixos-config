@@ -29,6 +29,9 @@ module_machine_hosts='^modules/nixos/profiles/impermanence-base\.nix'
 home_all_hosts='^home/(profiles/base\.nix|users/user/common\.nix)'
 home_desktop_hosts='^home/(desktop/|profiles/desktop\.nix|profiles/workflow-packs/|users/user/desktop\.nix|theme/|files/(firefox|hypr|kitty|scripts/theme-switch\.sh))'
 home_server_hosts='^home/users/user/server\.nix'
+# The agent setup for every repo (agents/) and its wiring are imported by
+# main's user only (home/users/user/main.nix).
+home_main_hosts='^(agents/|home/profiles/(agent-[a-z-]+|python-development)\.nix$)'
 # common.nix enables Neovim for every Home Manager user: main and homeserver-gcp.
 home_neovim_hosts='^home/(neovim/|files/nvim/)'
 # Everything the booted desktop tests load: the shell, the Lua config, the
@@ -65,9 +68,10 @@ select_desktop_hosts() {
   main_ci=true
 }
 
-# Markdown under home/ is deployed (agent instructions, skills), not docs.
+# Markdown under home/ and agents/ is deployed (agent instructions, skills),
+# not docs.
 is_docs_path() {
-  [[ ! $1 =~ ^home/ ]] && grep -qE "${docs_change}" <<<"$1"
+  [[ ! $1 =~ ^(home|agents)/ ]] && grep -qE "${docs_change}" <<<"$1"
 }
 
 changed_files="${CI_CHANGED_FILES:-}"
@@ -121,7 +125,7 @@ if [[ -n $changed_files ]]; then
 
     if
       [[ $path =~ ^home/ ]] &&
-        ! grep -qE "${home_all_hosts}|${home_desktop_hosts}|${home_server_hosts}|${home_neovim_hosts}" <<<"$path"
+        ! grep -qE "${home_all_hosts}|${home_desktop_hosts}|${home_server_hosts}|${home_neovim_hosts}|${home_main_hosts}" <<<"$path"
     then
       unknown_home_changed=true
     fi
@@ -193,6 +197,10 @@ if [[ -n $changed_files ]]; then
   if grep -qE "${home_neovim_hosts}" <<<"$build_files"; then
     select_desktop_hosts
     homeserver_build=true
+  fi
+
+  if grep -qE "${home_main_hosts}" <<<"$build_files"; then
+    main_ci=true
   fi
 
   # The server Home Manager role is only used by homeserver-gcp.

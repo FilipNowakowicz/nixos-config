@@ -7,8 +7,8 @@ description: Use when reviewing the learning-candidate inbox by hand, deduplicat
 
 Review compact learning candidates in the inbox
 (`~/.local/state/agent-learning/inbox/`, outside git; see
-`.agents/learning/scripts/common.sh`). The learning review (`agent-learning review`)
-does this unattended with `.agents/learning/prompts/reviewer.md`; use this
+`agents/learning/scripts/common.sh`). The learning review (`agent-learning review`)
+does this unattended with `agents/learning/prompts/reviewer.md`; use this
 skill when the user asks for a review by hand. Do not run it as part of normal
 task wrap-up.
 
@@ -35,7 +35,7 @@ test, or invariant should not be promoted to `CLAUDE.md`.
 For candidates already promoted by review and routed `implement-fix` with
 `best_form: test`, `best_form: assertion`, `best_form: invariant`, or
 `best_form: check`, use
-`.agents/learning/scripts/scaffold-promotion-check.sh` to create the failing
+`agents/learning/scripts/scaffold-promotion-check.sh` to create the failing
 check stub and `scripts/validate.sh` wiring before writing prose. The generated
 stub is intentionally red until you replace its TODO body with the real
 assertion, and it keeps a back-reference to the candidate for audit.
@@ -44,10 +44,10 @@ assertion, and it keeps a back-reference to the candidate for audit.
 
 ### 1. Triage from metadata
 
-1. Run `bash .agents/learning/scripts/validate-candidates.sh`.
-2. Run `bash .agents/learning/scripts/review-candidates.sh` — read status counts,
+1. Run `bash agents/learning/scripts/validate-candidates.sh`.
+2. Run `bash agents/learning/scripts/review-candidates.sh` — read status counts,
    the route/form grouping, and the **Expired open candidates** list.
-3. Run `bash .agents/learning/scripts/check-candidate-liveness.sh` — it flags
+3. Run `bash agents/learning/scripts/check-candidate-liveness.sh` — it flags
    open candidates whose evidence already landed (PR merged / commit on HEAD).
 4. Choose a small batch by `route`, `best_form`, or related `targets`. Open only
    the candidate files in that batch.
