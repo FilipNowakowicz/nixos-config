@@ -1,0 +1,16 @@
+# Keeps the SHA-pinned GitHub Actions current. Repository settings require
+# full-length SHA pins, and Dependabot rewrites the SHA and its `# vX` comment
+# together. One grouped PR a week; it runs through merge-gate like any other.
+# Its PRs get no Actions secrets, so the builder job falls back to hosted runners.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/*
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      github-actions:
+        patterns: ["*"]
