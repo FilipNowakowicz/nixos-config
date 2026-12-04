@@ -26,10 +26,13 @@ let
     fileset = lib.fileset.unions [
       ../../.agents/learning/scripts
       ../../.agents/learning/prompts
+      ../../.agents/learning/TEMPLATE.yml
     ];
   };
 
   # `agent-learning mine|review|status`: the units below, and by hand.
+  # `agent-learning query|capture|template`: the capture-learning-candidate
+  # skill, from any repo.
   cli = pkgs.writeShellApplication {
     name = "agent-learning";
     # claude and codex come from the user profile on PATH; nix for the
@@ -48,14 +51,27 @@ let
       util-linux
     ];
     text = ''
+      export LEARNING_ARCHIVE=''${LEARNING_ARCHIVE:-${home}/nix/.agents/learning/candidates/archive}
       case ''${1:-} in
       mine | review | status)
         command=$1
         shift
         exec bash ${learning}/scripts/"$command".sh "$@"
         ;;
+      query)
+        shift
+        exec bash ${learning}/scripts/query-candidates.sh "$@"
+        ;;
+      capture)
+        shift
+        exec bash ${learning}/scripts/file-candidate.sh --repo-from-cwd "$@"
+        ;;
+      template)
+        exec cat ${learning}/TEMPLATE.yml
+        ;;
       *)
         echo "usage: agent-learning mine [--replay RUN_DIR] [--no-review] | review [--force] [--plan] | status [N]" >&2
+        echo "       agent-learning query TERMS... | capture FILE.yml | template" >&2
         exit 2
         ;;
       esac

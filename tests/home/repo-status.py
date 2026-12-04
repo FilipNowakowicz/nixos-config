@@ -87,7 +87,13 @@ esac
         ],
     }]))
 
-    repo(home / "academic" / "algebra3")
+    algebra = repo(home / "academic" / "algebra3")
+    # Instructions and a skill only Claude Code can see.
+    (algebra / "CLAUDE.md").write_text("x\n")
+    (algebra / ".claude/skills/lecture").mkdir(parents=True)
+    (algebra / ".claude/skills/lecture/SKILL.md").write_text("x\n")
+    git(algebra, "add", "-A")
+    git(algebra, "commit", "-q", "-m", "agent files")
     repo(home / "other" / "archived")
     repo(home / ".hidden")
     inbox = home / ".local/state/agent-learning/inbox"
@@ -120,7 +126,28 @@ esac
     check("PR #7 Open work [open-work] ci fail: merge-gate review required" in report, "PR line with CI state")
     check(report.rstrip().endswith("learning inbox: 3 open candidates, 1 note for other repos"), "inbox line")
 
+    check("  agents: Codex cannot see CLAUDE.md (no AGENTS.md, no CLAUDE.md fallback); "
+          "Codex cannot see skills: lecture" in report, "blind spots")
+    check(report.count("agents:") == 1, "nix has no agent files, so no blind spots")
+
+    # The global Codex fallback and shared skills clear them.
+    (home / ".codex").mkdir()
+    (home / ".codex/config.toml").write_text('project_doc_fallback_filenames = ["CLAUDE.md"]\n')
+    (algebra / ".agents").mkdir()
+    (algebra / ".claude/skills").rename(algebra / ".agents/skills")
+    (algebra / ".claude/skills").symlink_to("../.agents/skills")
+    report = run(str(algebra))
+    check("agents:" not in report, "fallback and linked skills leave nothing to flag")
+    (algebra / "AGENTS.md").write_text("y\n")
+    report = run(str(algebra))
+    check("Codex reads AGENTS.md, not CLAUDE.md" in report, "separate AGENTS.md")
+    (algebra / "CLAUDE.md").write_text("@AGENTS.md\n")
+    report = run(str(algebra))
+    check("agents:" not in report, "CLAUDE.md importing AGENTS.md")
+    git(algebra, "checkout", "-q", "--", "CLAUDE.md")
+    (algebra / "AGENTS.md").unlink()
+
     report = run(REPO_STATUS_REPOS=str(home / "academic" / "algebra3"))
-    check(report.startswith("academic/algebra3  main  clean\n") and "nix" not in report, "override list")
+    check(report.startswith("academic/algebra3  main  ") and "nix" not in report, "override list")
 
 print("repo-status tests passed")

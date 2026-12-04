@@ -19,12 +19,12 @@ let
     text = builtins.readFile ../../home/files/agents/agent-desktop-guard.sh;
   };
   merge = pkgs.writeShellApplication {
-    name = "claude-settings-agent-desktop";
+    name = "agent-settings-merge";
     runtimeInputs = [
       pkgs.coreutils
       pkgs.jq
     ];
-    text = builtins.readFile ../../home/files/agents/claude-settings-agent-desktop.sh;
+    text = builtins.readFile ../../home/files/agents/agent-settings-merge.sh;
   };
   filter = ../../home/files/agents/claude-settings-agent-desktop.jq;
 in

@@ -24,6 +24,8 @@ proposed_upgrade: terse-action-for-reviewer
 # agent: claude|codex|miner
 # scope: repo|global (global: applies in every repo; promoted into
 #   home/files/agents/global-development.md or a personal skill)
+# repo: the repo it changes, as a path under ~ (trading, academic/algebra3);
+#   none means ~/nix. `agent-learning capture` fills it from the current checkout.
 # type: behavior-upgrade|repo-fix|workflow-gotcha|policy-gap|tooling-wish
 # cost: what the missing check/skill/hook cost, e.g. "3 CI reruns, ~40 turns"
 # dedupe_key: area:short-normalized-problem
