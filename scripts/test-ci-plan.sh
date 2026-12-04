@@ -174,7 +174,7 @@ assert_contains "$meta_docs_output" "run_eval=false"
 assert_contains "$meta_docs_output" "run_light=false"
 assert_contains "$meta_docs_output" "hosts=false"
 
-meta_plus_host_output="$(run_plan $'.agents/repo-map/scripts/index.sh\nhosts/main/default.nix')"
+meta_plus_host_output="$(run_plan $'.agents/scripts/check-agent-sync.sh\nhosts/main/default.nix')"
 assert_contains "$meta_plus_host_output" "run_light=true"
 assert_contains "$meta_plus_host_output" '{"name":"main-ci"}'
 

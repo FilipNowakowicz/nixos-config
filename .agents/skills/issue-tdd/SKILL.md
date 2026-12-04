@@ -28,8 +28,6 @@ Turn a vague goal into a testable issue:
    - Use `gh issue view <number>` for GitHub issues.
    - For roadmap items, read the linked doc section and nearby context.
 2. Inspect only enough repo context to scope the work.
-   - Use `repo-map-query` before broad exploration when relevant files are not
-     obvious.
    - Do not start implementation.
 3. Draft the issue in implementation-ready form.
    - Use `issue-driven-development` for acceptance criteria and proving checks.
