@@ -90,6 +90,11 @@ in
       # and Moonlight takes HEVC whenever it is offered. It has no AV1 encoder.
       hevc_mode = 1;
       av1_mode = 1;
+      # Sunshine picks the iGPU's low-power encoder, which only does constant
+      # QP, so this rather than Moonlight's bitrate sets the picture quality.
+      # The default 28 smears text; 20 is sharp, and the extra bits cost
+      # bandwidth, not encode time, on the direct tailnet path.
+      qp = 20;
       # Stream TABLET when the Tablet screen app made it; without it Sunshine
       # falls back to the first screen, the laptop's.
       output_name = "TABLET";
