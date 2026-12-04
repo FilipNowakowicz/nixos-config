@@ -1,7 +1,13 @@
 # Invariants that guard hosts/homeserver-gcp alone, beside the config they
 # read. flake/checks.nix layers `invariants` on the fleet baseline for
 # `invariants-homeserver-gcp` and feeds `inventoryAssertions` to the inventory.
-{ lib, invariants, ... }:
+{
+  lib,
+  pkgs,
+  invariants,
+  nixosConfigurations,
+  ...
+}:
 let
   inherit (invariants) mkResult requirePaths;
 
@@ -95,6 +101,47 @@ let
   };
 in
 {
+  checks.homeserver-kernel-reboot =
+    let
+      service = nixosConfigurations.homeserver-gcp.config.systemd.services.reboot-if-kernel-changed;
+      mockSystemctl = pkgs.writeShellScript "mock-systemctl" ''
+        set -eu
+        test "$1" = reboot
+        if ${pkgs.util-linux}/bin/flock --nonblock "$PWD/run/nixos/switch-to-configuration.lock" true; then
+          echo "Switch lock was released before the reboot request" >&2
+          exit 1
+        fi
+        touch reboot-requested
+      '';
+    in
+    pkgs.runCommand "homeserver-kernel-reboot" { } ''
+      substitute ${service.serviceConfig.ExecStart} check-reboot \
+        --replace-fail /run/ "$PWD/run/" \
+        --replace-fail ${pkgs.systemd}/bin/systemctl ${mockSystemctl}
+      # Fresh boot, before the first activation has created /run/nixos.
+      mkdir -p run/{booted-system,current-system}
+      for part in kernel initrd kernel-modules; do
+        touch "$part"
+        ln -s "$PWD/$part" "run/booted-system/$part"
+        ln -s "$PWD/$part" "run/current-system/$part"
+      done
+      bash check-reboot
+      test ! -e reboot-requested
+      test -f run/nixos/switch-to-configuration.lock
+
+      # The switch owns the lock. Even the current generation is unavailable.
+      mv run/current-system run/switching
+      ${pkgs.util-linux}/bin/flock run/nixos/switch-to-configuration.lock bash check-reboot
+      test ! -e reboot-requested
+      mv run/switching run/current-system
+
+      touch new-kernel
+      ln -sfn "$PWD/new-kernel" run/current-system/kernel
+      bash check-reboot
+      test -e reboot-requested
+      touch "$out"
+    '';
+
   invariants = invariants.deployTargetAccessAssertions ++ [
     homeserverSshAndHttpsTailscaleOnly
     homeserverGcpB2BackupUsesCriticalPolicy

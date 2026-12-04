@@ -241,6 +241,12 @@ failed units, AdGuard UDP/TCP DNS, Prometheus, Loki and Grafana health. Health
 failures are visible failures; a reachable but unhealthy system may require
 manual rollback after deploy-rs has confirmed activation.
 
+A deploy never reboots. A new kernel takes effect at 03:30 (Europe/Warsaw)
+the next night, when `reboot-if-kernel-changed` (`kernel-reboot.nix`) finds the
+booted kernel, initrd or modules differ from the activated system's; it skips
+the night if a switch holds `/run/nixos/switch-to-configuration.lock`. Expect
+about a minute without tailnet DNS then.
+
 This host grants its deploy user broad passwordless sudo: merge access to
 `main` and the deployment credentials are root-equivalent. Required reviewers
 on the `homeserver-gcp-deploy` environment can add a manual gate.
