@@ -94,6 +94,11 @@ with tempfile.TemporaryDirectory() as tmp:
             "secondary": {"used_percent": 12.0, "window_minutes": 10080, "resets_at": NOW + 86400},
             "plan_type": "plus",
         }}}),
+        # The credits-only bucket Codex logs once the plan's limit is spent: no
+        # windows. It comes last but must not hide the windows above.
+        json.dumps({"type": "event_msg", "payload": {"rate_limits": {
+            "limit_id": "premium", "primary": None, "secondary": None, "plan_type": "plus",
+        }}}),
         '{"type": "event_msg", "payl',
     ]))
     touch(log, NOW - 2 * 86400)

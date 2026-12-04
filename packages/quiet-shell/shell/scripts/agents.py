@@ -766,7 +766,10 @@ def codex(root, auth_path, now, titles=None, brief_only=False):
                 except ValueError:
                     continue
                 found = _find(record, "rate_limits")
-                if found:
+                # Codex also logs a credits-only bucket ("premium") whose windows
+                # are null, and writes it once the plan's own limit is spent; it
+                # must not hide the windows an earlier record still has.
+                if found and (found.get("primary") or found.get("secondary")):
                     limits = found
                     seen = int(at)
                     break
