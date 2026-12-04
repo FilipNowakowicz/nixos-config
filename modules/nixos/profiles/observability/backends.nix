@@ -58,15 +58,22 @@ in
 
     };
 
-    # nixpkgs' unit only sets ProtectSystem=full; Loki writes nothing outside
-    # its data directory and serves loopback only.
+    # nixpkgs' unit sets ProtectSystem=full at normal priority, which beats the
+    # baseline's mkDefault "strict", so it is forced on the unit below
+    # (extraConfig's type would merge mkForce away). Loki writes nothing outside
+    # its data directory and serves loopback only. ProcSubset=pid costs only
+    # Loki's own process_start_time_seconds (it needs /proc/stat), which
+    # nothing reads.
     services.hardened.loki = lib.mkIf cfg.loki.enable {
       extraConfig.ReadWritePaths = [ config.services.loki.dataDir ];
     };
 
-    systemd.tmpfiles.rules = lib.mkIf cfg.loki.enable [
-      "d /var/lib/loki 0750 loki loki -"
-      "d /var/lib/loki/chunks 0750 loki loki -"
-    ];
+    systemd = lib.mkIf cfg.loki.enable {
+      services.loki.serviceConfig.ProtectSystem = lib.mkForce "strict";
+      tmpfiles.rules = [
+        "d /var/lib/loki 0750 loki loki -"
+        "d /var/lib/loki/chunks 0750 loki loki -"
+      ];
+    };
   };
 }
