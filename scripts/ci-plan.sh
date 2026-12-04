@@ -65,6 +65,11 @@ select_desktop_hosts() {
   main_ci=true
 }
 
+# Markdown under home/ is deployed (agent instructions, skills), not docs.
+is_docs_path() {
+  [[ ! $1 =~ ^home/ ]] && grep -qE "${docs_change}" <<<"$1"
+}
+
 changed_files="${CI_CHANGED_FILES:-}"
 if [[ $event_name == "pull_request" ]]; then
   docs_only=true
@@ -95,12 +100,12 @@ if [[ -n $changed_files ]]; then
   while IFS= read -r path; do
     [[ -z $path ]] && continue
 
-    if ! grep -qE "${docs_change}" <<<"$path"; then
+    if ! is_docs_path "$path"; then
       docs_only=false
     fi
 
     # Docs and agent tooling never select hosts or tests, even under hosts/.
-    if grep -qE "${docs_change}|${meta_change}" <<<"$path"; then
+    if is_docs_path "$path" || grep -qE "${meta_change}" <<<"$path"; then
       continue
     fi
     run_eval=true

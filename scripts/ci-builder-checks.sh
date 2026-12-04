@@ -47,7 +47,8 @@ if [[ ${PLAN_HOSTS:-false} == true ]]; then
     case $host in
     main-ci | installer | homeserver-gcp | gcp-builder)
       add_check "host-$host" host "$host"
-      built_hosts+=("$host")
+      # The installer builds an ISO package, not a nixosConfiguration.
+      [[ $host == installer ]] || built_hosts+=("$host")
       ;;
     *)
       echo "Unexpected CI host: $host" >&2
@@ -136,7 +137,9 @@ if [[ $failed == 0 && ${#built_hosts[@]} -gt 0 && -n ${BASE_REV:-} ]]; then
       echo '```'
     else
       echo 'No diff: building or comparing the closures failed.'
-      cat "$log_dir/base-$host.log" "$log_dir/head-$host.log" 2>/dev/null | tail -n 3 | sed 's/^/    /'
+      # The head build never ran if the base one failed: no head log.
+      { cat "$log_dir/base-$host.log" "$log_dir/head-$host.log" 2>/dev/null || true; } |
+        tail -n 3 | sed 's/^/    /'
     fi
     echo
   done

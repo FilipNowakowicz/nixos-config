@@ -38,10 +38,16 @@ bash scripts/ci-builder-checks.sh >"$test_dir/pass.log"
 
 # Closure report: every built host is diffed against BASE_REV, between markers.
 mkdir -p "$test_dir/bin"
-cat >"$test_dir/bin/nix" <<'STUB'
-#!/usr/bin/env bash
+# The Nix sandbox has no /usr/bin/env: name bash by its path.
+printf '#!%s\n' "$(command -v bash)" >"$test_dir/bin/nix"
+cat >>"$test_dir/bin/nix" <<'STUB'
 case "$1 $2" in
-"build --no-link") printf '/nix/store/%s\n' "$(sha1sum <<<"${*: -1}" | cut -c1-8)" ;;
+"build --no-link")
+  target=${*: -1}
+  [[ $target =~ \#nixosConfigurations\.(main-ci|homeserver-gcp|gcp-builder)\.config\.system\.build\.toplevel$ ]] || exit 9
+  [[ ${TEST_BASE_FAIL:-} == 1 && $target == github:* ]] && exit 1
+  printf '/nix/store/%s\n' "$(sha1sum <<<"$target" | cut -c1-8)"
+  ;;
 "store diff-closures") echo 'hello: 1.0 → 1.1, +4.0 KiB' ;;
 "path-info --closure-size") printf '%s 1048576\n' "$3" ;;
 *) exit 9 ;;
@@ -52,11 +58,18 @@ base=0123456789abcdef0123456789abcdef01234567
 PATH="$test_dir/bin:$PATH" BASE_REV=$base REPO=owner/repo \
   bash scripts/ci-builder-checks.sh >"$test_dir/report.log"
 report=$(sed -n '/^----- closure report begin -----$/,/^----- closure report end -----$/p' "$test_dir/report.log")
-for host in main-ci installer homeserver-gcp gcp-builder; do
+for host in main-ci homeserver-gcp gcp-builder; do
   grep -qx "### $host" <<<"$report"
 done
+# The installer is an ISO package: built, never diffed.
+if grep -qx '### installer' <<<"$report"; then exit 1; fi
 grep -q 'hello: 1.0 → 1.1' <<<"$report"
 grep -q 'Closure size: 1.0MiB → 1.0MiB' <<<"$report"
+# A base closure that does not build still ends the report and passes.
+PATH="$test_dir/bin:$PATH" BASE_REV=$base REPO=owner/repo TEST_BASE_FAIL=1 \
+  bash scripts/ci-builder-checks.sh >"$test_dir/report-base.log"
+grep -qx -- '----- closure report end -----' "$test_dir/report-base.log"
+[[ $(grep -c '^No diff: ' "$test_dir/report-base.log") == 3 ]]
 # A failed check, or a malformed base revision, produces no report.
 PATH="$test_dir/bin:$PATH" BASE_REV=$base REPO=owner/repo TEST_FAIL_COMMAND=host \
   bash scripts/ci-builder-checks.sh >"$test_dir/report-fail.log" 2>&1 || true

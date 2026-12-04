@@ -198,8 +198,10 @@ jobs:
         id: report
         if: steps.checks.outcome == 'success'
         run: |
-          report=$(sed -n '/^----- closure report begin -----$/,/^----- closure report end -----$/{//!p}' \
-            "$RUNNER_TEMP/builder-checks.log" | head -c 60000)
+          # Extract, then truncate: head closing a pipe would SIGPIPE sed.
+          sed -n '/^----- closure report begin -----$/,/^----- closure report end -----$/{//!p}' \
+            "$RUNNER_TEMP/builder-checks.log" > "$RUNNER_TEMP/closure-report.md"
+          report=$(head -c 60000 "$RUNNER_TEMP/closure-report.md")
           delimiter="EOF_$(openssl rand -hex 8)"
           printf 'closure_report<<%s\n%s\n%s\n' "$delimiter" "$report" "$delimiter" >> "$GITHUB_OUTPUT"
 

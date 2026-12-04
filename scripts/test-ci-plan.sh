@@ -101,6 +101,11 @@ assert_contains "$neovim_output" '{"name":"homeserver-gcp"}'
 prebuild_output="$(run_plan $'scripts/builder-prebuild.sh')"
 assert_contains "$prebuild_output" '{"name":"gcp-builder"}'
 
+# Markdown under home/ is deployed (agent instructions), not documentation.
+agents_md_output="$(run_plan $'home/files/agents/global-development.md')"
+assert_contains "$agents_md_output" "docs_only=false"
+assert_contains "$agents_md_output" '{"name":"main-ci"}'
+
 # A host runbook is documentation: no host build.
 runbook_output="$(run_plan $'hosts/gcp-builder/CLAUDE.md')"
 assert_contains "$runbook_output" "docs_only=true"
