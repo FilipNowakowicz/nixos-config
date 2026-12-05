@@ -23,6 +23,15 @@ digest stops at --max-chars (near 40k tokens). The
 output is grouped by project, so the miner can tell a lesson for this repo
 from one for every repo or for another repo alone.
 
+Likely credentials are kept from the miner: a value piped into `sudo -S`, a
+word with a digit or symbol near "password" or "passphrase", and well-known
+token formats are replaced by [redacted] wherever they appear in the digest.
+A letters-only password stated in prose alone is not caught. Events a forked or
+resumed session copied from another transcript (same Claude record uuid, same
+Codex call_id, or the same message under the same Codex root session) are kept
+only in the first transcript read, so a parent's history is not counted again
+in every fork.
+
 Only the standard library is used, so the script runs with `python3 -I`.
 """
 
@@ -49,6 +58,20 @@ INJECTED = (
     "This session is being continued",
     "Base directory for this skill",
 )
+REDACTED = "[redacted]"
+# PASS in `echo PASS | sudo -S` or `printf '%s\n' PASS | sudo -S -p '' ...`.
+SUDO_STDIN_RE = re.compile(
+    r"\b(?:echo|printf)\s+(?:(['\"])%s[^'\"]*\1\s+)?(['\"]?)([^\s'\"|;&$]{3,})\2\s*\|\s*sudo\b"
+    r"[^|;&\n]*?\s(?:-S|--stdin)\b"
+)
+PASSWORD_WORD_RE = re.compile(r"(?i)\b(?:password|passwd|passphrase|passcode)\b")
+# Well-known token formats and private-key blocks.
+TOKEN_RE = re.compile(
+    r"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}"
+    r"|AGE-SECRET-KEY-1[0-9A-Z]{20,}|xox[abprs]-[\w-]{10,})"
+    r"|-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)",
+    re.DOTALL,
+)
 
 
 def clip(text, n):
@@ -64,6 +87,44 @@ def text_of(content):
             part.get("text", "") for part in content if isinstance(part, dict)
         )
     return ""
+
+
+def piped_to_sudo(text):
+    return {m.group(3) for m in SUDO_STDIN_RE.finditer(text)}
+
+
+def stated_passwords(prompt):
+    """Words with a digit or symbol within four words of "password" in what
+    the user wrote."""
+    found = set()
+    words = prompt.split()
+    for i, word in enumerate(words):
+        if not PASSWORD_WORD_RE.search(word):
+            continue
+        for near in words[max(0, i - 4) : i + 5]:
+            near = near.strip(".,;:?!\"'`()[]{}")
+            if len(near) >= 4 and re.search(r"[0-9!@#$%^&*]", near) and not PASSWORD_WORD_RE.search(near):
+                found.add(near)
+    return found
+
+
+def redact(text, secrets):
+    text = TOKEN_RE.sub(REDACTED, text)
+    for value in sorted(secrets, key=len, reverse=True):
+        text = re.sub(rf"(?<![A-Za-z0-9]){re.escape(value)}(?![A-Za-z0-9])", REDACTED, text)
+    return text
+
+
+class Inherited:
+    """Whether an event was already read from another transcript: forks and
+    resumed sessions copy their parent's history, which would otherwise be
+    counted once per copy."""
+
+    def __init__(self):
+        self.owner = {}
+
+    def __call__(self, key, path):
+        return bool(key and key[-1]) and self.owner.setdefault(key, path) != path
 
 
 def read_jsonl(path):
@@ -114,7 +175,7 @@ class Session:
         return "\n".join(out)
 
 
-def claude_session(path):
+def claude_session(path, inherited):
     s = Session("claude", path)
     pending = {}
     for rec in read_jsonl(path):
@@ -122,7 +183,7 @@ def claude_session(path):
         s.cwd = rec.get("cwd") or s.cwd
         if kind == "ai-title":
             s.title = clip(rec.get("aiTitle") or rec.get("title") or "", 80)
-        if rec.get("isSidechain"):
+        if rec.get("isSidechain") or inherited(("claude", rec.get("uuid")), path):
             continue
         msg = rec.get("message") or {}
         content = msg.get("content")
@@ -161,13 +222,16 @@ def claude_session(path):
     return s
 
 
-def codex_session(path, wanted):
+def codex_session(path, wanted, inherited):
     s = Session("codex", path)
-    last = "?"
+    last, root = "?", None
     for rec in read_jsonl(path):
         kind, p = rec.get("type"), rec.get("payload") or {}
         if kind == "session_meta":
-            s.cwd = p.get("cwd", "")
+            # A fork repeats its parent's session_meta; the first one is its own.
+            if root is None:
+                root = p.get("session_id") or p.get("id") or str(path)
+                s.cwd = p.get("cwd", "")
             if not wanted(s.cwd):
                 return None
         elif kind == "event_msg" and p.get("type") == "token_count":
@@ -175,6 +239,14 @@ def codex_session(path, wanted):
             s.output_tokens = usage.get("output_tokens", s.output_tokens) or s.output_tokens
         elif kind == "response_item":
             t = p.get("type")
+            if p.get("call_id"):
+                key = ("codex-call", p["call_id"])
+            elif t == "message":
+                key = ("codex-msg", root, p.get("role"), text_of(p.get("content")))
+            else:
+                key = None
+            if inherited(key, path):
+                continue
             if t == "message" and p.get("role") == "user":
                 text = text_of(p.get("content")).strip()
                 if text and not text.startswith(INJECTED):
@@ -273,6 +345,7 @@ def main():
     args = ap.parse_args()
 
     project_of = Projects(args.home, args.repo, args.worktrees, args.only_repo)
+    inherited = Inherited()
 
     def recent(path):
         try:
@@ -287,12 +360,14 @@ def main():
             # Claude names a project directory after its path with / and .
             # replaced by -; scratch sessions under /tmp are not work.
             if d.is_dir() and not d.name.startswith("-tmp-"):
-                sessions += [claude_session(f) for f in d.glob("*.jsonl") if recent(f)]
+                sessions += [claude_session(f, inherited) for f in sorted(d.glob("*.jsonl")) if recent(f)]
     codex = Path(args.codex_sessions)
     if codex.is_dir():
         for f in sorted(codex.rglob("*.jsonl")):
             if recent(f):
-                s = codex_session(f, lambda cwd: project_of(cwd) is not None)
+                # Rollout names start with their time, so a parent is read
+                # before its forks.
+                s = codex_session(f, lambda cwd: project_of(cwd) is not None, inherited)
                 if s:
                     sessions.append(s)
 
@@ -319,7 +394,14 @@ def main():
         note = f", {left_out[project]} lower-friction left out for length" if left_out[project] else ""
         out.append(f"# Project {project} ({counts[project]} sessions{note})\n")
         out += [s.render() + "\n" for s in mine]
-    sys.stdout.write("\n".join(out))
+    text = "\n".join(out)
+    secrets = piped_to_sudo(text)
+    for s in sessions:
+        for cmd in s.commands:
+            secrets |= piped_to_sudo(cmd)
+        for prompt in s.prompts:
+            secrets |= piped_to_sudo(prompt) | stated_passwords(prompt)
+    sys.stdout.write(redact(text, secrets))
 
 
 if __name__ == "__main__":

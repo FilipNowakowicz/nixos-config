@@ -40,6 +40,15 @@ args[last]="$TEST_REMOTE_HOME/${args[last]#*:}"
 STUB
 cat >"$test_dir/bin/nix" <<'STUB'
 #!/usr/bin/env bash
+# The preflight's name lookups: quiet-shell-smoke is a VM test, not a check.
+if [[ ${1:-} == eval && ${TEST_NIX_EVAL:-0} == 1 ]]; then
+  case "$2 $3 $5" in
+    *'set: true') echo true ;;
+    *'.#legacyPackages.x86_64-linux.ciTests '*'"quiet-shell-smoke"'*) echo true ;;
+    *) echo false ;;
+  esac
+  exit 0
+fi
 printf 'local nix invoked\n' >&2
 exit 37
 STUB
@@ -74,6 +83,21 @@ bash scripts/on-builder.sh bash verify.sh 'argument with spaces' "quote's and \"
 grep -Fxq 'gcloud' "$TEST_EVENTS"
 grep -Fxq 'remote verified' "$TEST_EVENTS"
 [[ -z $(find "$TEST_REMOTE_HOME/work" -mindepth 1 -maxdepth 1 -name 'run-*' -print) ]]
+
+# A flake output that does not exist stops before the builder starts, and
+# the miss names where the output is.
+: >"$TEST_EVENTS"
+rc=0
+TEST_NIX_EVAL=1 bash scripts/on-builder.sh nix build .#checks.x86_64-linux.quiet-shell-smoke -L \
+  2>"$test_dir/missing.log" || rc=$?
+[[ $rc == 1 ]]
+[[ ! -s $TEST_EVENTS ]]
+grep -Fq 'did you mean .#legacyPackages.x86_64-linux.ciTests.quiet-shell-smoke?' "$test_dir/missing.log"
+# An existing one goes ahead to the builder.
+rc=0
+TEST_NIX_EVAL=1 bash scripts/on-builder.sh nix build .#legacyPackages.x86_64-linux.ciTests.quiet-shell-smoke \
+  >/dev/null 2>&1 || rc=$?
+grep -Fxq 'gcloud' "$TEST_EVENTS"
 
 # Fail startup, then prove the warning occurs before validate invokes local nix.
 # Nix is stubbed, so a regression cannot accidentally start a local build.

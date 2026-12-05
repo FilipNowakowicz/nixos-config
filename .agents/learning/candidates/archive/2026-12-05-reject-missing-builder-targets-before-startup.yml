@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-05-reject-missing-builder-targets-before-startup
+date: 2026-12-05
+expires: 2027-03-05
+status: promoted
+agent: miner-codex
+scope: "repo"
+type: "tooling-wish"
+route: "implement-fix"
+best_form: "test"
+dedupe_key: "builder:missing-flake-target-discovered-after-vm-start"
+cost: "One blocked local invocation followed by a needless VM startup and failed remote build invocation."
+observation: "The heavy-build guard redirected a guessed check name to the remote builder. The builder started successfully, only to report that the check did not exist."
+proposed_upgrade: "Add a cheap preflight for named repo checks that verifies the attribute name without building it, and lists matching check or VM-test targets on a miss. Test with a fake builder launcher that an unknown check produces a useful diagnostic and never starts the VM."
+evidence: ["a95b241e435e: `bash scripts/on-builder.sh nix build .#checks.x86_64-linux.quiet-shell-smoke -L` printed `remote builder: gcp-builder ready` followed by `does not provide attribute`."]
+targets: ["scripts/on-builder.sh","scripts/validate.sh","flake/checks.nix"]
+resolved: 2026-12-05
+resolution: "Reproduced: `.#checks.x86_64-linux.quiet-shell-smoke` does not exist (VM tests are under `legacyPackages.<system>.ciTests`), and on-builder.sh started the VM before finding out. on-builder.sh now asks local Nix whether a `checks`/`packages`/`ciTests` name exists before starting the builder (about 0.1–0.5 s, names only). On a miss it exits 1 and suggests where the name does exist; if local Nix cannot evaluate, it defers to the builder. test-on-builder.sh checks with a stubbed nix that a miss never calls gcloud and prints the suggestion, and that an existing name still starts the builder. Against the real flake it prints `did you mean .#legacyPackages.x86_64-linux.ciTests.quiet-shell-smoke?`."

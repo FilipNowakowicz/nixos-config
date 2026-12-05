@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-05-provide-readonly-sqlite-inspection
+date: 2026-12-05
+expires: 2027-03-05
+status: promoted
+agent: miner-codex
+scope: "global"
+type: "workflow-gotcha"
+route: "promote-skill"
+best_form: "skill"
+dedupe_key: "sqlite:inspection-assumes-cli-on-path"
+cost: "At least three failed inspections across two projects, counting the shared review transcript only once."
+observation: "Agents in two projects tried the sqlite3 CLI for routine inspection on a workstation where it was unavailable."
+proposed_upgrade: "Provide a small SQLite inspection skill with copyable commands for listing tables, reading schema and checking integrity. Use the CLI if present; otherwise use Python's sqlite3 module through the project's runner. Open existing databases read-only so a mistyped path fails instead of creating an empty database."
+evidence: ["5040627cc028 and 09142b5c2e78: `sqlite3 local/workspace/state.sqlite3` failed with `command not found: sqlite3` in both sessions.","c3d3f0b76ae1: `sqlite3 -readonly /dev/null 'PRAGMA integrity_check;'` failed with `zsh:2: command not found: sqlite3` during backup review."]
+targets: ["agents/skills/sqlite-inspect/SKILL.md"]
+resolved: 2026-12-05
+resolution: "Confirmed `sqlite3` is not on PATH on main. A skill would only describe a workaround, so I fixed the cause: `sqlite` is added to the base Home Manager profile next to jq and ripgrep, which puts the CLI on PATH in every project. main-ci evaluates with sqlite in the home packages. This is outside the agent surface, so the PR waits for the user."

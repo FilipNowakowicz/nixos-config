@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-05-deduplicate-inherited-session-events
+date: 2026-12-05
+expires: 2027-03-05
+status: promoted
+agent: miner-codex
+scope: "repo"
+type: "repo-fix"
+route: "implement-fix"
+best_form: "test"
+dedupe_key: "learning-digest:shared-transcript-prefix-counted-per-session"
+cost: "Three common probes occupy 12 digest entries; a reviewer could mistake one missing-tool observation for four."
+observation: "Four review-session entries repeat the same user request, source reads and missing-tool output before their later commands diverge. Treating those excerpts as independent attempts inflates the evidence for recurrence."
+proposed_upgrade: "Add a digest fixture with a parent transcript, two children sharing its prefix and a genuinely independent retry. Emit inherited events once, retain the child-specific work, and count the independent retry. Use event identity or fork lineage where available rather than deduplicating on command text alone."
+evidence: ["c3d3f0b76ae1, 464c19b9e7b1, b7a8ea150942 and 246324d5400b all show `sed -n '1804,1848p'` on the same store source followed by `zsh:2: command not found: sqlite3` and the same backup-script excerpt."]
+targets: [".agents/learning/","tests/home/agent-scripts.nix"]
+resolved: 2026-12-05
+resolution: "Confirmed: the three Codex subagent rollouts carry `forked_from_id`, repeat the parent's session_meta and copy its items with identical call_ids. Claude resumed or forked transcripts also repeat record uuids (1306 shared uuids across files in the last 14 days). digest.py now keeps each event only in the first transcript it reads, keyed by Claude record uuid, Codex call_id, or Codex message under the root session_id. Codex rollouts are read in time order, so the parent is read first. The test covers a parent, two forks, a genuine retry with a new call_id, and a resumed Claude file. On real data the shared `sed -n '1804,1848p'` excerpt now appears once instead of four times."
