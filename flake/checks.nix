@@ -65,6 +65,7 @@ let
     invariants.observabilityStaysMinimal
     invariants.tailscaleStateIsPersisted
     invariants.noUnitWritesIntoForeignStateDirectory
+    invariants.pathTriggeredUnitsHaveNoStartLimit
     invariants.tailscaleAutoconnectNormalizesPrefs
     (invariants.nixpkgsRegistryPinnedTo inputs.nixpkgs)
     invariants.rollbackRootInitrdToolsAvailable

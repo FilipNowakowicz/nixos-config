@@ -182,7 +182,15 @@ in
             };
           };
           agent-learning-review = {
-            Unit = unit "Review learning candidates when enough are waiting";
+            # The inbox path unit starts the gate once per candidate filed, and
+            # each start below the threshold or during mining ends in
+            # milliseconds. On 2026-12-05 the miner filed seven at once: the
+            # default limit of five starts in ten seconds left this unit and
+            # its path unit failed, and also refused the miner's own start of
+            # the gate. Concurrent runs are already serialised by review.lock.
+            Unit = unit "Review learning candidates when enough are waiting" // {
+              StartLimitIntervalSec = 0;
+            };
             Service = {
               Type = "oneshot";
               ExecStart = "${lib.getExe cli} review";
