@@ -127,6 +127,10 @@ in
       output_name = "TABLET";
       # The web UI (pairing PINs, settings) only from main itself.
       origin_web_ui_allowed = "pc";
+      # With the tray icon, a fatal startup error (a port already taken) leaves
+      # Sunshine running with only the web UI, and systemd never restarts it.
+      # Without the tray it exits, and Restart below brings it back.
+      system_tray = "disabled";
       # Hold off lid and idle suspend for every stream. The undo also drops
       # TABLET, in case a session ended without its app's own undo.
       global_prep_cmd = builtins.toJSON [
@@ -161,7 +165,17 @@ in
     # back anyway.
     # `-`: at logout Hyprland is already gone, and that is not a failure.
     serviceConfig.ExecStopPost = "-${lib.getExe tabletScreen} off";
+    # Sunshine exits 0 after a fatal bind error, which the module's
+    # Restart=on-failure ignores. An explicit stop or logout still stays down.
+    serviceConfig.Restart = lib.mkForce "always";
   };
+
+  # Keep the kernel from handing Sunshine's ports to outgoing connections or
+  # listeners at boot: 2026-12-05 something took 48010 (inside the ephemeral
+  # range) before Sunshine started, and the stream never came up. Binding
+  # explicitly is unaffected.
+  boot.kernel.sysctl."net.ipv4.ip_local_reserved_ports" =
+    "${toString (port - 5)}-${toString (port + 21)}";
 
   # The upstream module enables Avahi to advertise Sunshine on the LAN. The
   # tablet reaches main over the tailnet, which carries no mDNS, and Moonlight
