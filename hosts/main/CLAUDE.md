@@ -224,6 +224,10 @@ holds a lid/idle inhibitor (`tablet-stream-inhibit.service`).
   client asked for: a soft picture there at 1280x720 or 1920x1080 means
   Moonlight's resolution setting, not the encoder; it should be the tablet's
   native 2800x1752.
+- Sunshine's ports (47984-48010) are reserved from the kernel's ephemeral
+  range (`ip_local_reserved_ports`): on 2026-12-05 something took 48010 at boot,
+  Sunshine hit `Couldn't bind RTSP server` and the tablet could not connect. The
+  tray is off so such an error exits and `Restart=always` retries.
 - Quitting the app in Moonlight runs the undo; only leaving the stream keeps
   `TABLET` until the session is quit or Sunshine stops.
 - A stream change works only if, after a minute connected, opening a window
