@@ -15,6 +15,8 @@
     jq
     less
     ripgrep
+    # Agents reach for sqlite3 to inspect databases in any project.
+    sqlite
     tree
     unzip
     which

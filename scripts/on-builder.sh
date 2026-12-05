@@ -20,6 +20,30 @@ if [[ $# -eq 0 ]]; then
   exit 2
 fi
 
+# A misspelled check, package or VM test would only fail after the VM has
+# started. Ask local Nix whether the name exists (it reads names, evaluates
+# nothing under them) and stop here when it does not. When local Nix cannot
+# tell, leave it to the builder.
+has_output() {
+  [[ $(nix eval --json "$1" --apply "set: builtins.hasAttr \"$2\" set" 2>/dev/null) == true ]]
+}
+if [[ $1 == nix ]]; then
+  for arg in "${@:2}"; do
+    [[ $arg =~ ^\.#(checks\.[^.]+|packages\.[^.]+|legacyPackages\.[^.]+\.ciTests)\.([A-Za-z0-9_-]+)$ ]] || continue
+    parent=".#${BASH_REMATCH[1]}" name=${BASH_REMATCH[2]}
+    nix eval --json "$parent" --apply 'set: true' >/dev/null 2>&1 || continue
+    has_output "$parent" "$name" && continue
+    system=$(cut -d. -f2 <<<"${BASH_REMATCH[1]}")
+    echo "on-builder: $arg does not exist; the builder was not started." >&2
+    for other in ".#checks.$system" ".#legacyPackages.$system.ciTests" ".#packages.$system"; do
+      if [[ $other != "$parent" ]] && has_output "$other" "$name"; then
+        echo "  did you mean $other.$name? (VM tests are under legacyPackages.$system.ciTests)" >&2
+      fi
+    done
+    exit 1
+  done
+fi
+
 if [[ ${BUILDER_READY:-0} == 1 ]]; then
   resolve_builder_fqdn
 else

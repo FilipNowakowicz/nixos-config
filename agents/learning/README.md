@@ -108,7 +108,9 @@ Two sources feed the inbox:
   filed under its git checkout, linked worktrees under their repo, and the
   digest is grouped by project with this repo first. To keep it bounded, this
   repo may fill 90k characters, any other project 30k, and the whole digest
-  160k (about 40k tokens), most friction first. The miner (Codex by default,
+  160k (about 40k tokens), most friction first. Likely credentials (a value
+  piped into `sudo -S`, a token near "password") are redacted, and a fork's or
+  resumed session's copy of its parent's history is counted once. The miner (Codex by default,
   Claude Sonnet as fallback, no tools) turns that into at most 8 candidates,
   deduplicated against the inbox and archive. It sees patterns across sessions
   that no single session can.

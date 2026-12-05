@@ -111,4 +111,89 @@ with tempfile.TemporaryDirectory() as tmp:
     small = run(home, "--max-chars", "2000")
     check(len(small) < 2600, "the whole digest is bounded", small)
 
+# Credentials are redacted; the session and its diagnostic stay.
+with tempfile.TemporaryDirectory() as tmp:
+    home = Path(tmp)
+    (home / "nix" / ".git").mkdir(parents=True)
+    cp = home / ".claude" / "projects" / "-home-nix"
+    cp.mkdir(parents=True)
+    cwd = f"{home}/nix"
+
+    def bash_fail(i, cmd, out):
+        return [
+            {"type": "assistant", "cwd": cwd, "message": {"content": [{"type": "tool_use", "id": f"s{i}", "name": "Bash", "input": {"command": cmd}}]}},
+            {"type": "user", "cwd": cwd, "message": {"content": [{"type": "tool_result", "tool_use_id": f"s{i}", "is_error": True, "content": out}]}},
+        ]
+
+    recs = [{"type": "user", "cwd": cwd, "message": {"role": "user", "content": "Use the sudo password Hx7#pq9 and the token ghp_" + "A" * 36}}]
+    for i in range(3):
+        recs += bash_fail(i, "printf '%s\\n' Hx7#pq9 | sudo -S -p '' tailscale debug netmap", "Exit code 1 netmap-diagnostic-error")
+    (cp / "aaaa-pw-session-111111111111.jsonl").write_text("\n".join(json.dumps(r) for r in recs) + "\n")
+    # Stated before the word, and used only in a command elsewhere.
+    recs = [{"type": "user", "cwd": cwd, "message": {"role": "user", "content": "use the 4821 sudo password, rotate it later"}}]
+    recs += bash_fail(9, "echo 9137 | sudo -S true", "Exit code 1 keyd-diagnostic-error")
+    (cp / "bbbb-pw-session-222222222222.jsonl").write_text("\n".join(json.dumps(r) for r in recs) + "\n")
+
+    digest = run(home)
+    for secret in ("Hx7#pq9", "4821", "9137", "ghp_AAAA"):
+        check(secret not in digest, f"{secret} is redacted", digest)
+    for kept in ("111111111111", "222222222222", "netmap-diagnostic-error", "keyd-diagnostic-error", "tailscale debug netmap", "[redacted]"):
+        check(kept in digest, f"{kept} is kept", digest)
+
+# A private-key header with no END line (a clipped output) redacts its own
+# block only, not the rest of the digest.
+import importlib.util
+
+spec = importlib.util.spec_from_file_location("digest", DIGEST)
+digest_mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(digest_mod)
+whole = "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXk\n-----END OPENSSH PRIVATE KEY-----"
+check(digest_mod.TOKEN_RE.sub("[redacted]", f"a {whole} b") == "a [redacted] b", "a whole key block is redacted", whole)
+clipped = "Failed: -----BEGIN OPENSSH PRIVATE KEY----- b3BlbnNz\n\n## s2 useful lesson\n## s3 more"
+out = digest_mod.TOKEN_RE.sub("[redacted]", clipped)
+check("b3BlbnNz" not in out, "a clipped key is redacted", out)
+check("## s2 useful lesson" in out and "## s3 more" in out, "later sessions survive a clipped key", out)
+heading = "x -----BEGIN RSA PRIVATE KEY----- abc\n## next session"
+check("## next session" in digest_mod.TOKEN_RE.sub("[redacted]", heading), "a heading ends a clipped key", heading)
+
+# A fork's copy of its parent's history is counted once; its own work and a
+# genuine retry are kept.
+with tempfile.TemporaryDirectory() as tmp:
+    home = Path(tmp)
+    (home / "nix" / ".git").mkdir(parents=True)
+    cwd = f"{home}/nix"
+    sessions = home / ".codex" / "sessions" / "2026"
+    sessions.mkdir(parents=True)
+
+    def item(payload):
+        return {"type": "response_item", "payload": payload}
+
+    def call(cid, cmd, out):
+        return [
+            item({"type": "custom_tool_call", "call_id": cid, "input": f'exec_command({{cmd:"{cmd}"}})'}),
+            item({"type": "custom_tool_call_output", "call_id": cid, "output": out}),
+        ]
+
+    root = {"type": "session_meta", "payload": {"id": "root", "session_id": "root", "cwd": cwd}}
+    history = [root, item({"type": "message", "role": "user", "content": [{"type": "input_text", "text": "PARENT-ASK"}]})]
+    history += call("c1", "sqlite3 db", "zsh: command not found: sqlite3")
+    (sessions / "rollout-1-parent.jsonl").write_text("\n".join(json.dumps(r) for r in history) + "\n")
+    for n, own in ((2, call("c2", "sqlite3 db", "zsh: command not found: sqlite3")), (3, call("c3", "make child3", "child3 error: boom"))):
+        meta = {"type": "session_meta", "payload": {"id": f"child{n}", "session_id": "root", "forked_from_id": "root", "cwd": cwd}}
+        recs = [meta, *history, *own]
+        (sessions / f"rollout-{n}-child.jsonl").write_text("\n".join(json.dumps(r) for r in recs) + "\n")
+    # Claude copies records with their uuid into a resumed session's file.
+    cp = home / ".claude" / "projects" / "-home-nix"
+    cp.mkdir(parents=True)
+    rec = {"type": "user", "uuid": "u1", "cwd": cwd, "message": {"role": "user", "content": "CLAUDE-ASK"}}
+    own = {"type": "user", "uuid": "u2", "cwd": cwd, "message": {"role": "user", "content": "CLAUDE-RESUMED"}}
+    (cp / "a.jsonl").write_text(json.dumps(rec) + "\n")
+    (cp / "b.jsonl").write_text(json.dumps(rec) + "\n" + json.dumps(own) + "\n")
+
+    digest = run(home)
+    check(digest.count("PARENT-ASK") == 1, "the parent's prompt is counted once", digest)
+    check(digest.count("command not found: sqlite3") == 2, "the copied failure once, the genuine retry once", digest)
+    check("child3 error" in digest, "the fork's own work is kept", digest)
+    check(digest.count("CLAUDE-ASK") == 1 and "CLAUDE-RESUMED" in digest, "a resumed Claude session is counted once", digest)
+
 print("agent-learning digest tests passed")

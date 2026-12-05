@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-05-validate-sunshine-port-reservations
+date: 2026-12-05
+expires: 2027-03-05
+status: superseded
+agent: miner-codex
+scope: "repo"
+type: "repo-fix"
+route: "implement-fix"
+best_form: "invariant"
+dedupe_key: "sunshine:listener-ports-overlap-unreserved-ephemeral-range"
+cost: "A post-reboot availability report required live socket inspection, a service restart and a configuration change."
+observation: "Sunshine's configured listeners fell within the host's ephemeral port range, with no reservations. PR #707 fixed the configuration; the reusable lesson is to check that relationship as the port settings change."
+proposed_upgrade: "Add an evaluated host invariant for Sunshine-enabled configurations: every required listener port inside the effective ephemeral range must also be in the reserved-port set. Derive expected ports from the service configuration and accept equivalent reservation ranges rather than matching #707's literal string."
+evidence: ["b12ddbad2a62: `sysctl net.ipv4.ip_local_port_range net.ipv4.ip_local_reserved_ports` showed `32768 60999` and no reservations; the socket listing included ports 47989 and 48010.","b12ddbad2a62: PR #707, “Keep Sunshine's ports out of the ephemeral range and restart it when it fails to start”."]
+targets: ["tests/lib/invariants.nix","hosts/main/"]
+resolved: 2026-12-05
+resolution: "PR #707 already derives the reservation from the configured base port (`ip_local_reserved_ports = port-5 … port+21`), the same offsets that define every Sunshine listener in hosts/main/tablet-streaming.nix. Changing the port therefore moves both together, and an existing assertion already ties those offsets to the host registry. A separate invariant would only repeat the same arithmetic."
