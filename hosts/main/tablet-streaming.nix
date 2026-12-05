@@ -168,6 +168,9 @@ in
     # Sunshine exits 0 after a fatal bind error, which the module's
     # Restart=on-failure ignores. An explicit stop or logout still stays down.
     serviceConfig.Restart = lib.mkForce "always";
+    # The module allows 5 starts per 500 s; keep retrying every 5 s instead of
+    # giving up for good if a port stays taken through a few attempts.
+    unitConfig.StartLimitIntervalSec = lib.mkForce "0";
   };
 
   # Keep the kernel from handing Sunshine's ports to outgoing connections or
