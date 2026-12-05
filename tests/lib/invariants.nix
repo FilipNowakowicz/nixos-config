@@ -293,7 +293,62 @@ let
   checkResumeTimer =
     svc: (invariants.persistentNetworkTimersSurviveResume.check (resumeTimerConfig svc)).passed;
 
+  # A system path unit `watch` and a Home Manager one `inbox`, each starting a
+  # service whose start limit the arguments set (null: systemd's default).
+  checkPathStartLimit =
+    {
+      system ? null,
+      user ? null,
+      unit ? null,
+    }:
+    (invariants.pathTriggeredUnitsHaveNoStartLimit.check {
+      systemd = {
+        paths.watch.pathConfig = {
+          PathChanged = "/etc";
+        }
+        // lib.optionalAttrs (unit != null) { Unit = unit; };
+        services.${if unit == null then "watch" else lib.removeSuffix ".service" unit}.unitConfig =
+          lib.optionalAttrs (system != null)
+            { StartLimitIntervalSec = system; };
+      };
+      home-manager.users.user.systemd.user = {
+        paths.inbox.Path.PathChanged = "/inbox";
+        services.inbox.Unit = lib.optionalAttrs (user != null) { StartLimitIntervalSec = user; };
+      };
+    }).passed;
+
   failures = lib.runTests {
+    testPathStartLimitAcceptsUnlimitedUnits = {
+      expr = checkPathStartLimit {
+        system = 0;
+        user = 0;
+      };
+      expected = true;
+    };
+    testPathStartLimitAcceptsStringZeroAndUnitOverride = {
+      expr = checkPathStartLimit {
+        system = "0";
+        user = 0;
+        unit = "save.service";
+      };
+      expected = true;
+    };
+    testPathStartLimitRejectsDefaultSystemLimit = {
+      expr = checkPathStartLimit { user = 0; };
+      expected = false;
+    };
+    testPathStartLimitRejectsDefaultUserLimit = {
+      expr = checkPathStartLimit { system = 0; };
+      expected = false;
+    };
+    testPathStartLimitRejectsFiniteInterval = {
+      expr = checkPathStartLimit {
+        system = 10;
+        user = 0;
+      };
+      expected = false;
+    };
+
     testResumeTimerAcceptsLeadingWaitProbe = {
       expr = checkResumeTimer {
         serviceConfig.ExecStartPre = [

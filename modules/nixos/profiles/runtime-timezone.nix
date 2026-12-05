@@ -60,6 +60,9 @@ in
       };
       services.save-timezone = {
         description = "Keep the chosen timezone across reboots";
+        # A switch writes /etc many times in a row; past the default start
+        # limit this unit and save-timezone.path would stay failed.
+        startLimitIntervalSec = 0;
         serviceConfig.Type = "oneshot";
         script = ''
           target=$(readlink /etc/localtime) || exit 0

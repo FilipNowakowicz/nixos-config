@@ -722,6 +722,48 @@ rec {
       ) "Give the writer its own directory outside the owner's managed one: ${formatList violations}";
   };
 
+  # A path unit fails for good once the unit it starts hits its start limit
+  # (default: five starts in ten seconds), and nothing starts it again until a
+  # reset-failed or reboot. A burst of writes does that to a quick oneshot: on
+  # 2026-12-05 the learning miner filed seven candidates in a second, and both
+  # agent-learning-review units stayed failed. Every path-triggered unit, system
+  # and Home Manager, needs StartLimitIntervalSec = 0; the path unit's own
+  # TriggerLimit* still guards against a runaway loop.
+  pathTriggeredUnitsHaveNoStartLimit = {
+    name = "path-triggered units have no start limit";
+    check =
+      cfg:
+      let
+        unlimited = unitConfig: toString (unitConfig.StartLimitIntervalSec or "") == "0";
+        # A path unit starts Unit=, or the service of its own name.
+        serviceOf = name: unit: lib.removeSuffix ".service" (if unit == null then name else unit);
+        system = lib.mapAttrsToList (
+          name: path:
+          let
+            svc = serviceOf name (path.pathConfig.Unit or null);
+          in
+          lib.optional (
+            (path.enable or true) && !unlimited (cfg.systemd.services.${svc}.unitConfig or { })
+          ) "${svc}.service"
+        ) (cfg.systemd.paths or { });
+        user = lib.mapAttrsToList (
+          userName: hm:
+          lib.mapAttrsToList (
+            name: path:
+            let
+              svc = serviceOf name (path.Path.Unit or null);
+            in
+            lib.optional (
+              !unlimited (hm.systemd.user.services.${svc}.Unit or { })
+            ) "${userName}: ${svc}.service"
+          ) (hm.systemd.user.paths or { })
+        ) (cfg.home-manager.users or { });
+        violations = lib.flatten (system ++ user);
+      in
+      mkResult (violations == [ ])
+        "Set StartLimitIntervalSec = 0 on these path-triggered units, or a burst of path events leaves them and their path unit failed: ${formatList violations}";
+  };
+
   # An impermanent host that loses /var/lib/tailscale re-registers a new node
   # identity on every boot (new IP, orphaned device, ACL tags lost).
   tailscaleStateIsPersisted = {
