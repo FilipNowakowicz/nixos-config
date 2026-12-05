@@ -140,6 +140,22 @@ with tempfile.TemporaryDirectory() as tmp:
     for kept in ("111111111111", "222222222222", "netmap-diagnostic-error", "keyd-diagnostic-error", "tailscale debug netmap", "[redacted]"):
         check(kept in digest, f"{kept} is kept", digest)
 
+# A private-key header with no END line (a clipped output) redacts its own
+# block only, not the rest of the digest.
+import importlib.util
+
+spec = importlib.util.spec_from_file_location("digest", DIGEST)
+digest_mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(digest_mod)
+whole = "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXk\n-----END OPENSSH PRIVATE KEY-----"
+check(digest_mod.TOKEN_RE.sub("[redacted]", f"a {whole} b") == "a [redacted] b", "a whole key block is redacted", whole)
+clipped = "Failed: -----BEGIN OPENSSH PRIVATE KEY----- b3BlbnNz\n\n## s2 useful lesson\n## s3 more"
+out = digest_mod.TOKEN_RE.sub("[redacted]", clipped)
+check("b3BlbnNz" not in out, "a clipped key is redacted", out)
+check("## s2 useful lesson" in out and "## s3 more" in out, "later sessions survive a clipped key", out)
+heading = "x -----BEGIN RSA PRIVATE KEY----- abc\n## next session"
+check("## next session" in digest_mod.TOKEN_RE.sub("[redacted]", heading), "a heading ends a clipped key", heading)
+
 # A fork's copy of its parent's history is counted once; its own work and a
 # genuine retry are kept.
 with tempfile.TemporaryDirectory() as tmp:

@@ -69,7 +69,10 @@ PASSWORD_WORD_RE = re.compile(r"(?i)\b(?:password|passwd|passphrase|passcode)\b"
 TOKEN_RE = re.compile(
     r"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}"
     r"|AGE-SECRET-KEY-1[0-9A-Z]{20,}|xox[abprs]-[\w-]{10,})"
-    r"|-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)",
+    r"|-----BEGIN [A-Z ]*PRIVATE KEY-----.*?"
+    # A clipped key has no END line: stop at a blank line or the next heading
+    # instead of swallowing the rest of the digest.
+    r"(?:-----END [A-Z ]*PRIVATE KEY-----|(?=\n\s*\n|\n#)|\Z)",
     re.DOTALL,
 )
 
