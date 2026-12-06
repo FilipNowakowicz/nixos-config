@@ -160,6 +160,12 @@ Important covered state:
   prepare step writes a verified SQLite copy to `local/restic-snapshot/`, and
   that copy is what gets backed up. To restore, place it as
   `local/workspace/state.sqlite3`.
+- fintrack: `~/.config/fintrack/{categories,config}.toml`, bank
+  `state/sessions.json`, and a verified ledger copy in
+  `~/.local/share/fintrack/restic-snapshot/` (the live `ledger.sqlite` is never
+  read; the timer writes it at 07:00/19:00). To restore, place the copy as
+  `ledger.sqlite` and keep modes at 600. `enablebanking.pem` is left out: reissue
+  it in the Enable Banking dashboard.
 - Not covered by design: tracked code (on GitHub), linked worktrees,
   downloaded data (Betfair archives, course PDFs, lecture videos), and VM
   images (re-downloadable; they persist locally only).

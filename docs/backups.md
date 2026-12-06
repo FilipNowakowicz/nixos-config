@@ -48,7 +48,10 @@ Its complete configured path list is:
   `.config/mozilla/firefox`, `.config/spotify`, `.config/discord`, `.config/gh`,
   `.config/gcloud`, `.local/share/Anki2`, `.config/chromium`,
   `.local/share/kwalletd`, `.codex`, `.claude`, `.claude.json`,
-  `.local/share/quiet-shell/notes.md`, and `.config/sops`.
+  `.local/share/quiet-shell/notes.md`, `.config/sops`, and fintrack's
+  `.config/fintrack/{categories,config}.toml`, `.local/share/fintrack/state/sessions.json`
+  and a verified ledger copy in `.local/share/fintrack/restic-snapshot/`
+  (not `enablebanking.pem`, `raw/`, `rates/`).
 - Under `/etc`: `machine-id`, `ssh/ssh_host_ed25519_key`,
   `ssh/ssh_host_ed25519_key.pub`, `NetworkManager/system-connections`, and
   `mullvad-vpn`.
