@@ -6,7 +6,8 @@
 # Thresholds:
 #   DiskUsageHigh     — filesystem > 80% for 5 min (excludes tmpfs/overlay/squashfs)
 #   SystemdUnitFailed — any unit in failed state for > 2 min
-#   ResticBackupStale — backup older than 26 h (daily + 2 h buffer)
+#   ResticBackupStale — backup older than 26 h (daily + 2 h buffer), for 45 m
+#                       so a post-suspend catch-up run (lock wait included) can finish first
 #   ResticCheckStale  — integrity check older than 8 d (weekly + 1 d buffer)
 #   ResticRestoreCanaryStale — restore canary older than 2 d
 #   RestoreDrillStale — full-service restore drill older than ~100 d (quarterly + buffer)
@@ -100,7 +101,10 @@ in
           {
             alert = "ResticBackupStale";
             expr = "(time() - ${metrics.backup}) / 3600 > 26";
-            for = "0m";
+            # Grace for the catch-up run after a suspend through the daily slot:
+            # the stamp is stale at wake-up and refreshed once the backup ends,
+            # which can wait up to 30 m (--retry-lock) on a running check's lock.
+            for = "45m";
             labels.severity = "critical";
             annotations = {
               summary = "Restic backup stale on {{ $labels.instance }}";
