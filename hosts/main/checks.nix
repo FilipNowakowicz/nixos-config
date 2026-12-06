@@ -626,10 +626,10 @@ let
           service.Unit.OnFailure != [ "notify-failure@%n.service" ]
         ) "service must start notify-failure@%n.service on failure")
         (lib.optionalString (
-          builtins.match "/nix/store/[^ /]+-uv-[^ /]+/bin/uv run --frozen fintrack sync" (
+          builtins.match "/nix/store/[^ /]+-uv-[^ /]+/bin/uv run --frozen fintrack sync --html" (
             toString service.Service.ExecStart
           ) == null
-        ) "service must run exactly `uv run --frozen fintrack sync`")
+        ) "service must run exactly `uv run --frozen fintrack sync --html`")
         (lib.optionalString (
           !(service.Service ? ExecCondition && service.Service ? ExecStartPost)
         ) "service must keep the sync gate: a catch-up run could spend the bank's daily calls twice")
@@ -641,6 +641,19 @@ let
         (lib.optionalString (
           service.Service.WorkingDirectory != "%h/finance-tracking"
         ) "service must run in ~/finance-tracking")
+        (lib.optionalString (
+          units.timers.fintrack-consent.Timer.OnCalendar != "*-*-* 09:00:00"
+          || units.timers.fintrack-consent.Timer.Persistent != true
+        ) "consent timer must run daily at 09:00 and be Persistent")
+        (lib.optionalString (
+          builtins.match "/nix/store/[^ /]+-uv-[^ /]+/bin/uv run --frozen fintrack eb sessions --warn-days 14" (
+            toString units.services.fintrack-consent.Service.ExecStart
+          ) == null
+        ) "consent service must run `uv run --frozen fintrack eb sessions --warn-days 14`")
+        (lib.optionalString (
+          units.services.fintrack-consent.Unit.OnFailure != [ "notify-failure@%n.service" ]
+          || units.services.fintrack-consent.Service ? ExecCondition
+        ) "consent check must alert on failure and must not be gated")
         (lib.optionalString (
           notifier.Unit ? OnFailure
         ) "the notifier must not have its own OnFailure, or a failed post loops")

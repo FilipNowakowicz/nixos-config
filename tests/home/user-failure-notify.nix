@@ -47,6 +47,12 @@ pkgs.runCommand "user-failure-notify-tests" { } ''
   grep -q s3cret <<<"$argv" && { echo "token leaked into argv" >&2; exit 1; }
   grep -qx 'header = "Authorization: Bearer s3cret"' "$STATE/config"
 
+  NOTIFY_TITLE="fintrack: bank consent needs renewing" NOTIFY_DETAIL="Re-link." \
+    ${pkgs.lib.getExe notify} fintrack-consent.service
+  argv=$(<"$STATE/argv")
+  grep -qx 'Title: fintrack: bank consent needs renewing' <<<"$argv"
+  grep -q 'Re-link. fintrack-consent failed' <<<"$argv"
+
   status=0
   CURL_STATUS=22 ${pkgs.lib.getExe notify} fintrack-sync.service 2>/dev/null || status=$?
   [ "$status" = 22 ] || { echo "a failed post exited $status, not 22" >&2; exit 1; }
