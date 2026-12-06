@@ -1,6 +1,6 @@
 ---
 name: github-repo-setup
-description: Use when setting up or auditing a GitHub repository for a solo/portfolio project — git init and first push if it isn't on GitHub yet, a short README if one doesn't exist, description and topics, branch protection (PR required, admin-bypassable), and hiding unused tabs (Wiki/Projects/Discussions) while keeping Issues on.
+description: Use when setting up or auditing a GitHub repository for a solo/portfolio project — git init and first push if it isn't on GitHub yet, a short README if one doesn't exist, description and topics, branch protection (PRs merge without a review, no force-push or delete), and hiding unused tabs (Wiki/Projects/Discussions) while keeping Issues on.
 ---
 
 # GitHub Repo Setup
@@ -82,18 +82,14 @@ roadmap is worth keeping even for a solo repo).
 First check what's already there — `gh api
 repos/{owner}/{repo}/branches/{branch}/protection` — and if it returns
 something non-default, ask before replacing it. Otherwise apply the
-baseline (PR required, one approval, admin-bypassable, no force-push/delete):
+baseline (no required review, so a solo author can merge their own PR; no force-push or delete):
 
 ```
 cat > /tmp/branch_protection.json <<'EOF'
 {
   "required_status_checks": null,
   "enforce_admins": false,
-  "required_pull_request_reviews": {
-    "required_approving_review_count": 1,
-    "dismiss_stale_reviews": false,
-    "require_code_owner_reviews": false
-  },
+  "required_pull_request_reviews": null,
   "restrictions": null,
   "allow_force_pushes": false,
   "allow_deletions": false
@@ -103,9 +99,10 @@ gh api repos/{owner}/{repo}/branches/{branch}/protection -X PUT \
   -H "Accept: application/vnd.github+json" --input /tmp/branch_protection.json
 ```
 
-`enforce_admins: false` is what makes it admin-bypassable — PRs are required
-for everyone else, but the repo owner can still push straight to the default
-branch when they choose to.
+There is deliberately no required review: a solo author cannot approve their
+own PR, so a review rule only forces an `--admin` bypass on every merge.
+Protection still blocks force-pushes and deletion of the default branch.
+`enforce_admins: false` keeps the owner able to push straight to it.
 
 ### 8. Known limitation: sidebar widgets (Releases / Packages / Deployments)
 
