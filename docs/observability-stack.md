@@ -132,8 +132,8 @@ Their names remain only here and in that guard and its regression tests.
 The cutover finished in November 2026: Prometheus keeps 30 days, accepts
 remote write on the authenticated `/obs/prometheus/api/v1/write` route,
 evaluates the shared rules and alerts through the loopback Alertmanager (ntfy
-since #630). Old Mimir/Tempo state is gone from the homeserver; only an empty
-`/var/lib/private/opentelemetry-collector` directory remains. Never remove
+since #630). Old Mimir, Tempo and collector state was removed from the homeserver
+(2026-12-06). Never remove
 `/var/lib/prometheus2`, `/var/lib/alertmanager`, `/var/lib/loki`,
 `/var/lib/grafana` or AdGuard state. Learning records about the old stack in
 `.agents/learning/candidates/archive/` are superseded by this decision (#475).
