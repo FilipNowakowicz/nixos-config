@@ -193,7 +193,7 @@ gcp-builder --validity 2y --pull fleet --push fleet`, with the JWT secret in
 
 ## Provisioning & First Deploy
 
-Runbook: [`.claude/homeserver-gcp/provisioning.md`](../../.claude/homeserver-gcp/provisioning.md)
+Runbook: [`runbooks/provisioning.md`](runbooks/provisioning.md)
 
 ## Manual deploy
 
@@ -294,7 +294,10 @@ with Tailscale down the host looks unreachable. The remaining channels are:
   `backup.class = "critical"` policy from `modules/nixos/profiles/backup.nix`.
   AdGuard is backed up from `/var/lib/restic-staging/adguardhome` (root-owned
   staging copy) instead of the raw DynamicUser tree. Restore runbook:
-  [`.claude/homeserver-gcp/restore-adguard.md`](../../.claude/homeserver-gcp/restore-adguard.md).
+  [`runbooks/restore-adguard.md`](runbooks/restore-adguard.md).
+- **Telemetry is disposable** — Prometheus, Alertmanager and Loki history is
+  deliberately not backed up; do not add it to restic
+  ([decision](../../docs/backups.md#disposable-telemetry)).
 - **Restore canary** — `restic-restore-canary-b2.service` restores the latest
   `/var/lib/restic-backup-canary/homeserver-gcp.txt` from B2 (writes
   `restic_last_restore_test_timestamp_seconds`) **and** restores the Grafana

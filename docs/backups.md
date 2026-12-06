@@ -191,6 +191,18 @@ it. The registry explicitly treats it as disposable:
 The installer and CI configurations are generated/test outputs, not additional
 persistent backed-up hosts.
 
+## Disposable telemetry
+
+Homeserver Prometheus (`/var/lib/prometheus2`), Alertmanager and Loki state is
+**disposable by decision** (2026-12-06), not an unbacked gap. It stays out of
+the restic list and has no restore exercise; GCE disk snapshots may roll it back
+in place, but losing it is accepted. After a rebuild, metrics and logs start
+empty, and Alertmanager silences and notification history are gone. Alert
+rules, dashboards and scrape targets are declarative, and Grafana's database is
+backed up, so nothing configured is lost, only history. Revisit only if a
+consumer needs telemetry history to survive host loss (see
+[observability stack](observability-stack.md#decision-minimal-personal-server-stack)).
+
 ## Key escrow (cross-host recovery)
 
 [The escrow runbook](key-escrow.md) calls for the personal age key
@@ -226,14 +238,9 @@ These are review questions, not instructions to delete data or change policy.
   source work outside `~/nix`, and application state elsewhere in `/home/user`
   have same-disk `@home` snapshot coverage, but no declared off-host coverage.
   Decide which data matters; this inventory does not assert such files exist.
-- Homeserver Prometheus, Alertmanager, and Loki state uses local directories under
-  `/var/lib` ([backend configuration](../modules/nixos/profiles/observability/backends.nix))
-  outside the restic list. They rely on GCE disk snapshots for backup, with no
-  independent B2 copy or corresponding restore exercise. Decide whether telemetry
-  history and alerting state are disposable.
 - Homeserver Tailscale identity and other unlisted runtime state have
   disk-snapshot coverage only. The pre-baked SSH host identity is also stored
-  encrypted in Git (see [provisioning](../.claude/homeserver-gcp/provisioning.md));
+  encrypted in Git (see [provisioning](../hosts/homeserver-gcp/runbooks/provisioning.md));
   recovering it requires a working sops decryption identity. Other declarative
   credentials/configuration can likewise be reconstructed from Git plus keys.
 - Disposable agent work is lost on disk loss unless pushed/copied elsewhere.

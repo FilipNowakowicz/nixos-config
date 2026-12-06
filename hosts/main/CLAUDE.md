@@ -35,7 +35,13 @@ anything is committed. Ask the user first: it is their screen.
   and an invalid name passed to `hl.gesture` or `hl.animation` is rejected with
   an error, which is a quick way to check one.
 - `Hyprland --verify-config -c home/files/hypr/hyprland.lua` checks the file
-  before a commit.
+  before a commit. Verification can fire `config.reloaded` without a
+  compositor, so that handler checks for active monitors before running the
+  display helper.
+- The theme switcher links `hypr-colors.lua` to `~/.config/hypr/colors.lua`,
+  which the config loads; Hyprlock keeps its own
+  colour format. A source change needs `validate.sh flake-eval`, the
+  `theme-module` check and `validate.sh host main-ci`.
 
 ## Storage Model
 
@@ -188,11 +194,11 @@ btrbk/Restic, `bootctl`, `efibootmgr -b XXXX -B`, `nix-gc-14d` and
 
 ## USBGuard: Adding a New USB Device
 
-Runbook: [`.claude/main/usbguard.md`](../../.claude/main/usbguard.md)
+Runbook: [`runbooks/usbguard.md`](runbooks/usbguard.md)
 
 ## DisplayLink External Monitor (USB dock)
 
-Runbook: [`.claude/main/displaylink.md`](../../.claude/main/displaylink.md)
+Runbook: [`runbooks/displaylink.md`](runbooks/displaylink.md)
 
 `modules/nixos/hardware/displaylink.nix` adds the driver when
 `hardware.displaylinkDock.enable = true` (off by default; also gated
@@ -237,11 +243,11 @@ holds a lid/idle inhibitor (`tablet-stream-inhibit.service`).
 
 ## Recovery Notes
 
-Runbook: [`.claude/main/recovery.md`](../../.claude/main/recovery.md)
+Runbook: [`runbooks/recovery.md`](runbooks/recovery.md)
 
 ## Whonix KVM
 
-Runbook: [`.claude/main/whonix.md`](../../.claude/main/whonix.md)
+Runbook: [`runbooks/whonix.md`](runbooks/whonix.md)
 
 ## Mullvad and Tailscale Coexistence
 

@@ -49,9 +49,8 @@ importable and can be read or copied, but free to change without notice:
 `neovim` and `runtime-theme` ([theme docs](docs/theme.md#public-module-homemodulesruntime-theme)).
 
 The [`examples/mini-fleet`](examples/mini-fleet) flake shows the supported
-modules and a preset layered on two fake hosts. The public adoption plan
-records the history and the remaining distribution work:
-[`docs/public-adoption.md`](docs/public-adoption.md).
+modules and a preset layered on two fake hosts. Support tiers and the public
+contract are in [`docs/public-adoption.md`](docs/public-adoption.md).
 
 ## What To Copy First
 
@@ -368,7 +367,7 @@ store caching.
 - [Tailscale ACLs](docs/tailscale-acl.md) — metadata contract, validation, and drift detection.
 - [Theming](docs/theme.md) — runtime color contract and public module usage.
 - [Neovim](docs/neovim.md) — editor module layout and generated-config contract.
-- [Public Adoption](docs/public-adoption.md) — reusable contract, example-fleet plan, and public-facing priorities.
+- [Public Surface](docs/public-adoption.md) — support tiers, reusable contract, clean-clone commands, and generated samples.
 
 **Roadmap**
 

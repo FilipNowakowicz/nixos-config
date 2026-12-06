@@ -394,7 +394,7 @@ review_batch() { # $1=batch number, $2=space-separated ids, $3=repo name, $4=1 i
 
   # Only the primary repo has merge-gate behind its agent surface; every other
   # repo's PR waits for the user.
-  local agent_surface='^(\.agents/|\.claude/|\.codex/|agents/learning/|CLAUDE\.md$|hosts/[^/]+/CLAUDE\.md$|docs/|tests/)'
+  local agent_surface='^(\.agents/|\.claude/|\.codex/|agents/learning/|CLAUDE\.md$|hosts/[^/]+/(CLAUDE\.md$|runbooks/)|docs/|tests/)'
   outside=$(git -C "$wt" diff --name-only HEAD~1 | grep -Ev "$agent_surface" || true)
   if [[ $is_primary -eq 0 ]]; then
     verdict="waiting for you ($name)"

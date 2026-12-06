@@ -100,11 +100,11 @@ btrfs subvolume create /mnt/@root-blank
 Use a separate recovery environment. Retrieve the personal age identity from
 independent escrow and clone the configuration, or retrieve the repository
 locator, repository password and backend credentials independently. Test access
-before provisioning the replacement. See [key escrow](../../docs/key-escrow.md)
-and the [workstation recovery audit](../../docs/recovery-audit.md).
+before provisioning the replacement. See [key escrow](../../../docs/key-escrow.md)
+and the [workstation recovery audit](../../../docs/recovery-audit.md).
 
 1. In a private Bash shell with sops and Restic, load the repository,
-   password and backend credentials using the [drill prerequisites](../../docs/restore-drill.md#prerequisites),
+   password and backend credentials using the [drill prerequisites](../../../docs/restore-drill.md#prerequisites),
    substituting `hosts/main/secrets/secrets.yaml` for the homeserver file.
    Use the escrowed identity on this machine. Provide private scratch storage
    large enough for the selected restore.

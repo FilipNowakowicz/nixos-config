@@ -27,7 +27,7 @@
 #
 #   3. USBGuard (MANUAL, not done here) — hosts/main/usbguard.nix default-rejects
 #      all USB. The dock enumerates as USB and is blocked until you add an allow
-#      rule for its real VID:PID/serial. See .claude/main/displaylink.md.
+#      rule for its real VID:PID/serial. See hosts/main/runbooks/displaylink.md.
 #
 # Upstream nixos/modules/hardware/video/displaylink.nix activates whenever
 # "displaylink" is in services.xserver.videoDrivers: it loads evdi, ships the
