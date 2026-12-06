@@ -7,8 +7,12 @@
 #                 screen mirrors, so everything is laid out for the tablet
 #
 # Quit the app in Moonlight to give the laptop its screen back; just leaving
-# the stream keeps it running so it can be resumed. `tablet-screen off`
-# undoes it from the laptop.
+# the stream keeps it running so it can be resumed, for 5 minutes or until
+# the laptop wakes or its lid opens; then the laptop gets its screen back by
+# itself, since a laptop screen still mirroring TABLET came back black after
+# a sleep or a shut lid. Resuming after that streams the laptop screen; quit
+# and reopen Tablet screen for the tablet layout. `tablet-screen off` undoes
+# it from the laptop.
 #
 # Capture and encode stay on the Intel iGPU that drives the display: wlr
 # screencopy from Hyprland, VA-API on the iGPU's render node. That keeps the
@@ -51,6 +55,7 @@ let
     runtimeInputs = [
       config.programs.hyprland.package
       pkgs.coreutils
+      pkgs.glib
       pkgs.jq
       pkgs.systemd
       pkgs.util-linux

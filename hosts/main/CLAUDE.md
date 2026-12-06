@@ -234,8 +234,15 @@ holds a lid/idle inhibitor (`tablet-stream-inhibit.service`).
   range (`ip_local_reserved_ports`): on 2026-12-05 something took 48010 at boot,
   Sunshine hit `Couldn't bind RTSP server` and the tablet could not connect. The
   tray is off so such an error exits and `Restart=always` retries.
-- Quitting the app in Moonlight runs the undo; only leaving the stream keeps
-  `TABLET` until the session is quit or Sunshine stops.
+- Quitting the app in Moonlight runs the undo. A left stream (Moonlight in
+  the background, the tablet asleep) keeps `TABLET` for 5 minutes without a
+  client, or until the laptop wakes or its lid opens without one; then
+  `tablet-screen-watch.service` runs `off` (its log:
+  `journalctl --user -u tablet-screen-watch`). Hyprland only redraws a
+  mirror when its source does and never restores one by itself: on
+  2026-12-05 the laptop screen, still mirroring a client-less `TABLET`,
+  stayed black after the lid was opened (13:13) and after a sleep (21:37)
+  until the app was quit.
 - A stream change works only if, after a minute connected, opening a window
   and switching workspaces still show on the tablet; a first frame proves
   nothing (a picture froze at ~30 s). If it freezes, read the Sunshine journal
