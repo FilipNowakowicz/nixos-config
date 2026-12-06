@@ -1,9 +1,9 @@
 ---
-name: second-opinion
+name: nix-second-opinion
 description: Use before merging a large or risky PR, after a design decision that is hard to reverse, or when stuck on a bug after two failed attempts, to get an independent review from the other agent CLI (Claude asks Codex, Codex asks Claude) on a fresh context.
 ---
 
-# Second Opinion
+# Second Opinion (this flake)
 
 A model reviewing its own work shares its blind spots. The other agent CLI is
 installed and logged in on `main`, so a cross-vendor review costs one headless
@@ -18,6 +18,9 @@ back only findings.
 - When two fix attempts at the same bug have failed.
 
 Skip it for routine or docs-only changes; `merge-gate` covers those.
+
+The generic version of this skill is the global `second-opinion`; this one
+is the flake-specific variant and takes precedence in this repo.
 
 ## How
 
