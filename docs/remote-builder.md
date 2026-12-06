@@ -178,7 +178,7 @@ The full workstation closure needs the unfree DisplayLink `requireFile` source.
 The builder cannot download it or publish it to a public cache. If absent, the
 job stops with `missing-displaylink`, giving the expected store path.
 After accepting the vendor terms and adding the correct blob to the laptop's
-store (see [DisplayLink instructions](../.claude/main/displaylink.md)), an
+store (see [DisplayLink instructions](../hosts/main/runbooks/displaylink.md)), an
 operator can seed **only the private builder**, without any public cache:
 
 ```bash

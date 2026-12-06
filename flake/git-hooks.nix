@@ -1,6 +1,6 @@
 {
   pkgs,
-  pre-commit-hooks,
+  git-hooks,
   system,
   treefmtEval,
 }:
@@ -29,7 +29,7 @@ let
     exec ${pkgs.bash}/bin/bash ${../scripts/scan-plaintext-secrets.sh} --staged "$@"
   '';
 in
-pre-commit-hooks.lib.${system}.run {
+git-hooks.lib.${system}.run {
   src = ../.;
 
   hooks = {

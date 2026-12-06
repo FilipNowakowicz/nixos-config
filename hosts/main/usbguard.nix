@@ -38,7 +38,7 @@
       # allowed 0610 hub and the DisplayLink video chip. Without these the
       # inner hubs are deauthorized and everything downstream (DisplayLink,
       # dock NIC) never enumerates. No serial exposed (SerialNumber=0), so
-      # matched by id like the sibling hubs above. See .claude/main/displaylink.md.
+      # matched by id like the sibling hubs above. See hosts/main/runbooks/displaylink.md.
       # ID: 05e3:0620, 05e3:0608
       allow id 05e3:0620
       allow id 05e3:0608

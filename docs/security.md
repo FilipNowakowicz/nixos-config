@@ -366,7 +366,8 @@ is the authoritative list: widening it means changing both, and the
 `invariants-main` check fails if they differ. It covers starting and checking
 the local btrbk and Restic units, `bootctl` status/cleanup, deleting a named
 EFI entry, the fixed-argument `nix-gc-14d` wrapper, and the
-`nixos-switch-main` wrapper, which accepts only `--remote`.
+`nixos-switch-main` wrapper, which accepts only `--remote` and `--rev COMMIT`
+(a commit already in the repository).
 
 Do not broaden this to full passwordless sudo. Additions should be exact-command
 maintenance operations and should keep normal interactive sudo passworded.
@@ -433,75 +434,29 @@ Grafana renders these through the `Security Events` dashboard on
 
 ## Backups
 
-Backup policy is driven by `hostMeta.backup.class` from `lib/hosts.nix` and
-implemented by `modules/nixos/profiles/backup.nix`. For how these backups are
-_validated_ — the restore canary, freshness metrics, stale alerts, and config
-invariants that turn "backed up" into "proven restorable" — see
-[`backup-validation.md`](backup-validation.md).
-
-Current classes:
-
-| Class      | Retention                               |
-| :--------- | :-------------------------------------- |
-| `critical` | 14 daily, 8 weekly, 6 monthly, 2 yearly |
-| `standard` | 7 daily, 4 weekly, 3 monthly            |
-
-`hostMeta.backup.name` selects the restic job to receive that policy and
-defaults to `local`. `main` uses `local`; `homeserver-gcp` uses `b2` for
-Backblaze B2 off-site backups.
-
-`main` extends the shared backup profile with workstation-specific paths in
-`hosts/main/backups.nix`. The backup covers selected user state plus the
-persistent identities needed after a full reinstall: Codex and Claude state,
-Wi-Fi profiles, Mullvad account/device state, Tailscale node identity,
-Bluetooth pairings, fingerprint enrollment state, USBGuard rules, Secure Boot
-PKI, machine-id, and SSH host identity. VM images (Whonix in
-`/var/lib/libvirt`, Kali in `~/.local/share/kali-vm`) are re-downloadable and
-persist locally only; they are not backed up.
+Policy comes from `hostMeta.backup.class` in `lib/hosts.nix` and
+`modules/nixos/profiles/backup.nix`. Retention classes, per-host coverage and
+known gaps are in [`backups.md`](backups.md); how backups are proven
+restorable is in [`backup-validation.md`](backup-validation.md). Secrets-relevant
+point: `main`'s backup carries persistent identities (SSH host key, Tailscale
+node key, Secure Boot PKI, machine-id), so B2 read access plus the restic
+password is identity-level access to the workstation.
 
 ## Mullvad and Tailscale Coexistence
 
-`main` runs Mullvad VPN and Tailscale concurrently. The two VPNs conflict at
-the routing and kill-switch layers; three mechanisms hold them together.
-
-**nftables kill-switch bypass.** Mullvad's kill-switch nftables chain (priority 0)
-blocks traffic that lacks its split-tunnel exclusion mark (`0x6d6f6c65`). The
-`tailscale-mullvad-compat` nftables table adds a chain at priority −1 that
-marks all outgoing `tailscale0` packets with that value before Mullvad's chain
-runs. This makes Mullvad's kill switch pass tailnet traffic unconditionally,
-without weakening it for clearnet traffic.
-
-**Policy routing priority.** Mullvad installs a broad policy routing rule that
-routes most traffic through its own table, which would also capture
-`100.64.0.0/10` CGNAT (Tailscale addresses). `tailscale-bypass-routing.service`
-(also fired in `tailscaled.postStart` and `mullvad-daemon.postStart`) adds
-destination-specific policy rules at pref 114 for `100.64.0.0/10` and
-`fd7a:115c:a1e0::/48`, pointing at Tailscale's routing table. These beat
-Mullvad's catch-all rule for tailnet destinations. The service retries up to
-five times to handle daemon startup ordering.
-
-**Reverse-path filtering.** The dual-VPN setup produces asymmetric routes that
-strict reverse-path filtering rejects as spoofed. `networking.firewall.checkReversePath`
-is set to `"loose"` for the main interface to allow the legitimate tunneled
-return traffic.
+`main` runs Mullvad and Tailscale together. The kill switch stays intact for
+clearnet traffic: only `tailscale0` packets, peer connections into main on
+`tailscale0` (still limited by `nixos-fw` to its ports), and tailscaled's
+WireGuard UDP socket get Mullvad's split-tunnel marks. Reverse-path filtering is
+`loose` for the asymmetric tunnel return path. Tailscale peers see main's real
+public address on direct WireGuard paths; MagicDNS lookups and everything else
+stay in the Mullvad tunnel. Mechanisms and debugging:
+[`hosts/main/CLAUDE.md`](../hosts/main/CLAUDE.md#mullvad-and-tailscale-coexistence).
 
 ## Whonix KVM
 
-Whonix-Gateway and Whonix-Workstation are installed as
-persistent KVM/libvirt VMs. Images live in `/var/lib/libvirt/images/`
-(bind-mounted from `/persist/var/lib/libvirt/` for impermanence survival).
-`Whonix-External` and `Whonix-Internal` libvirt networks autostart. Start
-Gateway before Workstation; updates run inside the VMs as `sysmaint` using
-`upgrade-nonroot` (the `user-sysmaint-split` feature blocks `sudo` from the
-normal `user` account).
-
-The VMs are not in the B2 restic backup. They are near-default images that can
-be re-downloaded, so `/var/lib/libvirt` persists locally only; after disk loss,
-reinstall Whonix from upstream.
-
-Whonix is kept **persistent** on purpose — it is the configured, updated
-anonymity appliance, not throwaway. That means Tor Browser state accumulates
-inside the Workstation across sessions; use Tor Browser's "New Identity" for
-session separation. Per-session VM amnesia (libvirt external-snapshot/overlay
-revert, or Whonix Live mode) is a deliberate future hardening step, not yet
-configured.
+Whonix runs as persistent KVM VMs on `main`, kept on purpose as the configured,
+updated anonymity appliance. Tor Browser state therefore accumulates across
+sessions (use "New Identity" for separation); per-session amnesia is a possible
+future hardening step, not configured. Operation:
+[`hosts/main/runbooks/whonix.md`](../hosts/main/runbooks/whonix.md).

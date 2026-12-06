@@ -191,6 +191,18 @@ it. The registry explicitly treats it as disposable:
 The installer and CI configurations are generated/test outputs, not additional
 persistent backed-up hosts.
 
+## Disposable telemetry
+
+Homeserver Prometheus (`/var/lib/prometheus2`), Alertmanager and Loki state is
+**disposable by decision** (2026-12-06), not an unbacked gap. It stays out of
+the restic list and has no restore exercise; GCE disk snapshots may roll it back
+in place, but losing it is accepted. After a rebuild, metrics and logs start
+empty, and Alertmanager silences and notification history are gone. Alert
+rules, dashboards and scrape targets are declarative, and Grafana's database is
+backed up, so nothing configured is lost, only history. Revisit only if a
+consumer needs telemetry history to survive host loss (see
+[observability stack](observability-stack.md#decision-minimal-personal-server-stack)).
+
 ## Key escrow (cross-host recovery)
 
 [The escrow runbook](key-escrow.md) calls for the personal age key
@@ -202,67 +214,26 @@ copy rather than the live key. Access depends on independent password-manager
 recovery credentials or physical access to the paper. No password-manager or
 physical escrow was accessed for this inventory.
 
-## Findings for human decision
+## Open questions
 
-These are review questions, not instructions to delete data or change policy.
+Decisions this inventory cannot make; none of them is a cleanup instruction.
+Live state (applied generations, timer results, snapshot ages, bucket sizes and
+lifecycle rules, escrow copies) is outside a repository review; see the
+[recovery audit](recovery-audit.md) for what was checked on the hosts.
 
-### Overlap and possible redundancy
-
-- `main` Btrfs snapshots and B2 overlap for selected home/persisted state, but
-  protect against different failures. Same-disk snapshots do not replace B2.
-- Homeserver GCE snapshots overlap with B2 Grafana/AdGuard data. Decide whether
-  provider rollback speed warrants the extra storage; B2 offers a separate
-  provider and application-oriented restore checks.
-- The repo clone and encrypted keys may appear in Git, B2, and escrow-related
-  recovery material. Independent personal-key escrow breaks the fleet-wide
-  key/password recovery cycle; a separately retained host identity can recover
-  that host’s secrets. Copies behind the same locked backup are not independent.
-- No second on-disk restic job on `main` is declared. Whether old repositories,
-  snapshots, or buckets are redundant cannot be established from this tree.
-
-### Important state without an independent declared backup
-
-- `main` only sends the selected paths above to B2. Other personal documents,
-  source work outside `~/nix`, and application state elsewhere in `/home/user`
-  have same-disk `@home` snapshot coverage, but no declared off-host coverage.
-  Decide which data matters; this inventory does not assert such files exist.
-- Homeserver Prometheus, Alertmanager, and Loki state uses local directories under
-  `/var/lib` ([backend configuration](../modules/nixos/profiles/observability/backends.nix))
-  outside the restic list. They rely on GCE disk snapshots for backup, with no
-  independent B2 copy or corresponding restore exercise. Decide whether telemetry
-  history and alerting state are disposable.
-- Homeserver Tailscale identity and other unlisted runtime state have
-  disk-snapshot coverage only. The pre-baked SSH host identity is also stored
-  encrypted in Git (see [provisioning](../.claude/homeserver-gcp/provisioning.md));
-  recovering it requires a working sops decryption identity. Other declarative
-  credentials/configuration can likewise be reconstructed from Git plus keys.
-- Disposable agent work is lost on disk loss unless pushed/copied elsewhere.
-  Decide whether that matches actual usage. Workstation live browser/Anki/VM
-  data also lacks the explicit quiescing/SQLite staging used for Grafana; a
-  successful file backup does not prove application-consistent recovery.
-
-### Removed or potentially stale paths
-
-- `/var/lib/vaultwarden` belongs to the removed service. It is absent from the
-  current restic path lists and current service configuration. Historical drill
-  records intentionally mention it. The repo cannot establish whether residual
-  files, B2 snapshots containing it, or GCE disk images still exist; retention
-  or deletion of those is a separate human decision.
-- AdGuard snapshots span at least two directory layouts. The [manual drill](restore-drill.md)
-  selects a snapshot ID and checks its paths before recovery.
-- The two Firefox locations and other selected workstation paths may be
-  alternatives or absent on a given install. No live path-existence audit was
-  performed; source declarations alone cannot certify them missing.
-
-## What remains unknown without live verification
-
-Actual applied host generations and Terraform overrides; whether timers have
-run successfully; newest usable snapshot age and full retained history; exact
-restic destinations, sizes, quotas, lifecycle policies and credential scope;
-GCE snapshot existence, IAM, costs and restore usability; obsolete remote data;
-and existence/freshness of escrow copies. This document establishes none of
-those facts. A human-authorized account and restore review is needed to settle
-them. No backup cleanup or configuration change is proposed by this inventory.
+- **Workstation data outside the B2 list.** Documents, source work outside
+  `~/nix` and other state under `/home/user` have only same-disk `@home`
+  snapshots. Decide what else matters off-host. Browser, Anki and VM data are
+  backed up as plain files, without the SQLite staging Grafana gets.
+- **Homeserver runtime state.** Tailscale identity and other unlisted state rely
+  on GCE snapshots; the SSH host identity is also sops-encrypted in Git
+  ([provisioning](../hosts/homeserver-gcp/runbooks/provisioning.md)).
+- **GCE snapshots vs B2.** Both hold Grafana/AdGuard data; snapshots are kept
+  for fast in-provider rollback, B2 for an independent copy.
+- **Removed data.** `/var/lib/vaultwarden` (removed service) may still exist
+  in old B2 snapshots or disk images; keeping or deleting it is open.
+- **Optional paths.** The two Firefox locations and some other selected paths
+  may be absent on a given install; no live existence check was run.
 
 To measure a repository's size read-only, ask B2 rather than restic:
 `nix shell nixpkgs#backblaze-b2 -c backblaze-b2 bucket get --show-size <bucket>`

@@ -132,8 +132,9 @@ files would lose precisely the private inputs in this sample.
    the cloud account, or deletion by a credential used for ordinary backups
    must each be survivable. Check actual backend permissions, ownership,
    independent recovery access and retention enforcement before making that
-   claim. Decide whether telemetry and worker outputs warrant off-provider
-   retention. Test a separate GCE disk restore if whole-VM recovery is an objective.
+   claim. Telemetry history is disposable by decision
+   ([backups](backups.md#disposable-telemetry)); decide whether worker
+   outputs warrant off-provider retention. Test a separate GCE disk restore if whole-VM recovery is an objective.
 
 These are scoped remediation items for the existing audit issue. Production
 policy, CI placement, B2 lifecycle and credential changes require their own

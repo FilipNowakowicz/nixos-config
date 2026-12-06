@@ -81,13 +81,13 @@ DNS cannot solve cleanly.
 Recorded so they are not re-proposed.
 
 - **Public adoption packaging** — done (2026-06-26). The reusable-module
-  engineering (Tracks 1–4 in [`public-adoption.md`](../public-adoption.md))
-  shipped: `flake.lib.acl`/`dashboards`/`generators`, the `nixosModules.*` /
+  engineering shipped: `flake.lib.acl`/`dashboards`/`generators`, the `nixosModules.*` /
   `homeModules.*` outputs with docs and boundary tests, the `doctor` clean-clone
   entrypoint, and `examples/mini-fleet`. The only remaining item — a one-off
   launch post / announcement — is a personal distribution task, **not** a config
-  goal, so it is intentionally not tracked here. `public-adoption.md` stays as
-  the reference plan; reopen only if a new reusable extraction candidate appears.
+  goal, so it is intentionally not tracked here.
+  [`public-adoption.md`](../public-adoption.md) is now the short public-surface
+  reference; reopen only if a new reusable extraction candidate appears.
 - **Migrate Neovim to `programs.neovim`** — won't-do. The bespoke `my.neovim`
   module has language packs, a Lua-config generator, and per-language LSP/DAP
   wiring. It already installs config declaratively via `xdg.configFile."nvim"`

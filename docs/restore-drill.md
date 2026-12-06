@@ -138,7 +138,7 @@ test -d "$TARGET/data$ag_path/data"
 
 For an older snapshot listing `/var/lib/private/AdGuardHome`, set `ag_path` to
 that path before the restore. Inspect a known filter or client setting. For a
-live recovery, follow the [AdGuard cutover procedure](../.claude/homeserver-gcp/restore-adguard.md).
+live recovery, follow the [AdGuard cutover procedure](../hosts/homeserver-gcp/runbooks/restore-adguard.md).
 The application reads the systemd-managed state directory. Restoring the
 staging directory under the live root leaves that application state untouched.
 

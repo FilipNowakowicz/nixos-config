@@ -497,11 +497,8 @@ set.
 
 The default dev shell's `shellHook` execs `zsh` only for interactive sessions
 (when `$-` contains `i`), so `nix develop --command <cmd>` runs `<cmd>`
-normally and passes its stdout/exit status through. For automation (CI steps,
-deploy scripts) you can still reach for a flake app/package directly or `nix
-shell nixpkgs#tool -c <cmd>` when a tool isn't part of the dev shell — see
-`nix shell nixpkgs#deploy-rs -c deploy` in the [Automated Homeserver
-Deploy](#automated-homeserver-deploy) workflow.
+normally and passes its stdout/exit status through. For a tool the dev shell
+lacks, use a flake app/package directly or `nix shell nixpkgs#tool -c <cmd>`.
 
 ## Desktop Apps
 
@@ -535,16 +532,13 @@ config now excludes. Trust the CI-equivalent commands — `nix fmt --
 re-`nix develop` (to regenerate the wrapper) or commit with `--no-verify` once
 those fresh checks pass; never use `--no-verify` to skip a real failure.
 
-The installed `.git/hooks/pre-commit` pins a specific `nix-store` path. After a
-`nix-collect-garbage` reaps that path, `git commit` in the primary checkout
-aborts with `/nix/store/...-pre-commit-<ver>/bin/pre-commit: No such file or
-directory` and leaves the commit unmade with files still staged. This is
-distinct from a fresh worktree that simply lacks a flake-generated
-`.pre-commit-config.yaml` — here the config exists, only the hook's binary
-path is dead. Re-run the commit through the dev shell — `nix develop -c git
-commit -m ...` — whose `shellHook` reinstalls the hook against a live store
-path and then runs the real checks. Do not reach for `--no-verify`: that skips
-real lint on `.nix` changes, which is forbidden in the primary checkout.
+The installed `.git/hooks/pre-commit` is a prek shim that runs a pinned
+`/nix/store/...-prek-*/bin/prek` and falls back to `prek` on `PATH` once garbage
+collection removes that path. Outside the dev shell that fallback usually
+fails (`prek: not found`) and the commit is not made. Re-run it as
+`nix develop -c git commit ...`, whose `shellHook` reinstalls the hook and runs
+the real checks. Do not reach for `--no-verify`: it skips real lint on `.nix`
+changes, which is forbidden in the primary checkout.
 
 ### writeShellApplication Scripts Need a Real Build, Not Just Shellcheck
 

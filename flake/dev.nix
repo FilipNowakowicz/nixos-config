@@ -3,7 +3,7 @@
   pkgs,
   system,
   nixpkgs,
-  pre-commit-hooks,
+  git-hooks,
   treefmt-nix,
   hostRegistry,
   allNixosConfigs,
@@ -31,10 +31,10 @@ let
 
   treefmtEval = treefmt-nix.lib.evalModule pkgs ../treefmt.nix;
 
-  preCommitCheck = import ./pre-commit-hooks.nix {
+  preCommitCheck = import ./git-hooks.nix {
     inherit
       pkgs
-      pre-commit-hooks
+      git-hooks
       system
       treefmtEval
       ;

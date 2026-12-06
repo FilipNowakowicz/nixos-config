@@ -48,10 +48,12 @@
     lanzaboote = {
       url = "github:nix-community/lanzaboote";
       inputs.nixpkgs.follows = "nixpkgs";
+      # One git-hooks.nix in the lock: lanzaboote's dev hooks reuse ours.
+      inputs.pre-commit.follows = "git-hooks";
     };
 
-    pre-commit-hooks = {
-      url = "github:cachix/pre-commit-hooks.nix";
+    git-hooks = {
+      url = "github:cachix/git-hooks.nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
@@ -67,7 +69,7 @@
       nixpkgs,
       flake-parts,
       deploy-rs,
-      pre-commit-hooks,
+      git-hooks,
       treefmt-nix,
       ...
     }:
@@ -185,7 +187,7 @@
             pkgs
             system
             nixpkgs
-            pre-commit-hooks
+            git-hooks
             treefmt-nix
             hostRegistry
             allNixosConfigs

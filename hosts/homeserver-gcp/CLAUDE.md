@@ -193,7 +193,7 @@ gcp-builder --validity 2y --pull fleet --push fleet`, with the JWT secret in
 
 ## Provisioning & First Deploy
 
-Runbook: [`.claude/homeserver-gcp/provisioning.md`](../../.claude/homeserver-gcp/provisioning.md)
+Runbook: [`runbooks/provisioning.md`](runbooks/provisioning.md)
 
 ## Manual deploy
 
@@ -212,34 +212,14 @@ session, fall back to a manual closure deploy: `nix build` the system closure,
 ## Automated Deploy
 
 The `Deploy homeserver-gcp` workflow is **active**: every merge to `main` that
-touches this host's closure deploys it automatically. All of its jobs run on
-GitHub-hosted runners; this host runs no GitHub runner (the self-hosted
-recovery runner was removed in #627).
-
-The builder job joins as `tag:ci-builder` using the existing builder secrets
-and runs evaluation, shared CI light/smoke validation and all compilation on
-`gcp-builder`. It exports the finished activation closure and deploy-rs client
-as a short-lived Actions artifact. The deploy job joins as `tag:ci`, imports
-that artifact, and deploys with `remoteBuild = false`, `max-jobs = 0` and no
-runner builders. There is no compilation on this homeserver or either runner.
-
-Every run requires a current `main` commit with a merged PR whose PR workflow
-passed `merge-gate`; absent proof stops deployment. The running system path is
-compared to the built closure before activation, so unrelated changes are a
-no-op. Deploys are serialized without cancelling an activation. Both push and
-manual dispatch use this path; dispatch requires `confirm_target=homeserver-gcp`.
-There is no fast validation bypass.
-
-Deployment secrets `TS_OAUTH_DEPLOY_CLIENT_ID`, `TS_OAUTH_DEPLOY_SECRET` and
-`HOMESERVER_DEPLOY_SSH_KEY` live in the `homeserver-gcp-deploy` environment;
-never log their values. See [operations](../../docs/operations.md#automated-homeserver-deploy)
-for the full prerequisites and live validation checklist.
-
-`magicRollback` and `autoRollback` stay enabled with the existing confirmation
-timeout. After activation, the workflow checks the exact system path, drift,
-failed units, AdGuard UDP/TCP DNS, Prometheus, Loki and Grafana health. Health
-failures are visible failures; a reachable but unhealthy system may require
-manual rollback after deploy-rs has confirmed activation.
+changes this host's closure builds it on `gcp-builder` and activates it from a
+GitHub-hosted runner with deploy-rs (`magicRollback`/`autoRollback` on). Nothing
+compiles on this host, an unchanged closure is a no-op, activations are
+serialized, and a run needs a merged PR that passed `merge-gate`. Afterwards it
+checks the system path, drift, failed units, DNS, Prometheus, Loki and Grafana;
+a health failure after deploy-rs confirmed activation needs a manual rollback.
+Gate, secrets and live validation:
+[operations](../../docs/operations.md#automated-homeserver-deploy).
 
 A deploy never reboots. A new kernel takes effect at 03:30 (Europe/Warsaw)
 the next night, when `reboot-if-kernel-changed` (`kernel-reboot.nix`) finds the
@@ -247,9 +227,8 @@ booted kernel, initrd or modules differ from the activated system's; it skips
 the night if a switch holds `/run/nixos/switch-to-configuration.lock`. Expect
 about a minute without tailnet DNS then.
 
-This host grants its deploy user broad passwordless sudo: merge access to
-`main` and the deployment credentials are root-equivalent. Required reviewers
-on the `homeserver-gcp-deploy` environment can add a manual gate.
+The deploy user has broad passwordless sudo, so merge access to `main` and the
+`homeserver-gcp-deploy` environment secrets are root-equivalent here.
 
 ## Out-of-band Recovery
 
@@ -294,7 +273,10 @@ with Tailscale down the host looks unreachable. The remaining channels are:
   `backup.class = "critical"` policy from `modules/nixos/profiles/backup.nix`.
   AdGuard is backed up from `/var/lib/restic-staging/adguardhome` (root-owned
   staging copy) instead of the raw DynamicUser tree. Restore runbook:
-  [`.claude/homeserver-gcp/restore-adguard.md`](../../.claude/homeserver-gcp/restore-adguard.md).
+  [`runbooks/restore-adguard.md`](runbooks/restore-adguard.md).
+- **Telemetry is disposable** — Prometheus, Alertmanager and Loki history is
+  deliberately not backed up; do not add it to restic
+  ([decision](../../docs/backups.md#disposable-telemetry)).
 - **Restore canary** — `restic-restore-canary-b2.service` restores the latest
   `/var/lib/restic-backup-canary/homeserver-gcp.txt` from B2 (writes
   `restic_last_restore_test_timestamp_seconds`) **and** restores the Grafana
@@ -378,13 +360,7 @@ with Tailscale down the host looks unreachable. The remaining channels are:
 
 ## Monitoring decision (#474)
 
-Keep Prometheus (30-day metrics and alert evaluation), Loki, Grafana, Alloy,
-Alertmanager, node/blackbox exporters, AdGuard and NixOS. Tailnet DNS policy
-stays unchanged. Mimir, Tempo and the
-OpenTelemetry collector/OTLP pipeline were removed: one personal server has no
-useful trace producers or need for scalable metrics storage, and the former
-metrics backend's rings caused a GCP migration boot crash loop. Reconsider only
-for several hosts exceeding one Prometheus's long-term capacity or a self-written
-service needing distributed tracing. The registry-wide invariant enforces this.
-See [the decision and migration/cleanup procedure](../../docs/observability-stack.md#decision-minimal-personal-server-stack)
-for alert continuity, coordinated client/server rollout and manual store cleanup.
+Prometheus, Loki, Grafana, Alloy, Alertmanager and the exporters only; Mimir,
+Tempo and the OTel collector were removed and a registry invariant keeps them
+out. Reasons and when to revisit:
+[observability stack](../../docs/observability-stack.md#decision-minimal-personal-server-stack).
