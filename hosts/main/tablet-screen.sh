@@ -144,14 +144,25 @@ off() {
 # the stream has been left for $grace seconds, and at once when the laptop
 # wakes or its lid opens with no client connected.
 watch() {
-  local connected=1 since=$SECONDS line
+  local connected=1 since=$SECONDS line status
+  # Two event streams that sleep until something happens: Sunshine's client
+  # connects (only those lines; its log is chatty while streaming) and
+  # logind's lid and sleep signals. The read timeout checks the grace period
+  # without a timer process of its own.
   {
-    journalctl --user --unit=sunshine --follow --lines=0 --output=cat &
+    journalctl --user --unit=sunshine --follow --lines=0 --output=cat \
+      --grep='CLIENT (DIS)?CONNECTED' &
     gdbus monitor --system --dest org.freedesktop.login1 \
       --object-path /org/freedesktop/login1 &
-    while sleep 15; do echo tick; done &
     wait
-  } | while read -r line; do
+  } | while :; do
+    if read -r -t 30 line; then
+      :
+    else
+      status=$?
+      ((status > 128)) || return 0 # both streams ended
+      line=
+    fi
     case $line in
     *"CLIENT CONNECTED"*) connected=1 ;;
     *"CLIENT DISCONNECTED"*)
@@ -167,14 +178,12 @@ watch() {
         return
       fi
       ;;
-    tick)
-      if ((! connected && SECONDS - since >= grace)); then
-        echo "tablet-screen: no client for ${grace}s; giving the laptop its screens back" >&2
-        off || systemctl --user stop --no-block "$watcher"
-        return
-      fi
-      ;;
     esac
+    if ((! connected && SECONDS - since >= grace)); then
+      echo "tablet-screen: no client for ${grace}s; giving the laptop its screens back" >&2
+      off || systemctl --user stop --no-block "$watcher"
+      return
+    fi
   done
 }
 
