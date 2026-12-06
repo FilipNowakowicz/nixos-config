@@ -127,52 +127,13 @@ The `observabilityStaysMinimal` invariant checks every registry host and rejects
 `services.mimir`, `services.tempo` or `services.opentelemetry-collector` enablement.
 Their names remain only here and in that guard and its regression tests.
 
-### Migration and manual cleanup (after a separately authorized deployment)
+### Migration (done)
 
-No deployment or cleanup is performed by this change. Prometheus now keeps 30
-days on the homeserver, accepts remote write through the exact authenticated
-`/obs/prometheus/api/v1/write` nginx route, evaluates the shared infrastructure
-rules, and delivers them to the loopback Alertmanager with the existing
-webhook receiver (since #630 the local ntfy server). Clients retain a 24-hour local buffer. Metrics
-history from the removed backend is not imported; the existing Prometheus TSDB
-supplies its recent local samples and new remote writes accumulate from cutover.
-
-Treat alert continuity as a migration gate, not just a successful system switch:
-
-1. Before the production switch, arrange an overlapping independent evaluator
-   and notification receiver using the same rules and off-host webhook. Keep
-   the old evaluation/delivery path active until that overlap has been tested
-   end to end; the off-box heartbeat and direct failed-unit notifier remain
-   enabled throughout. Do not rely on the heartbeat as a substitute for rules.
-2. Switch the homeserver first; confirm `/api/v1/rules` on `127.0.0.1:9090`
-   contains every infrastructure rule, `/api/v1/alertmanagers` discovers
-   `127.0.0.1:9093`, and send a controlled test alert through to the real
-   notification target. Keep overlap through rule `for` periods and verify
-   pending/firing alerts; pending state and silences do not migrate automatically.
-3. Switch `main` to the new authenticated ingest path, then confirm its samples
-   with `up{host="main"}` at the receiver and inspect remote-write failures and
-   pending samples. Pause or roll back if delivery fails. If rolling back the
-   server, roll back the client route together; do not retire the overlap until
-   both metrics and notifications have been verified. This PR is not authority
-   to merge or trigger the existing automatic production deployment.
-4. Once the new stack is verified and rollback no longer needs the old data,
-   manually inspect then remove `/var/lib/mimir`, `/var/lib/tempo`, and any
-   corresponding `/var/lib/private/mimir`, `/var/lib/private/tempo` and retired
-   collector state (including `/var/lib/private/opentelemetry-collector`, if
-   present). Confirm the retired units are absent/inactive and the paths are
-   not mount points before removal. Never remove `/var/lib/prometheus2`,
-   `/var/lib/alertmanager`, `/var/lib/loki`, `/var/lib/grafana` or AdGuard state.
-   No activation script automatically deletes data.
-
-The `otel-env` template is removed from `main`. Its input
-`observability_ingest_password` remains required by Prometheus and Alloy;
-no encrypted secret becomes unused, and encrypted files are unchanged.
-Grafana's provisioned datasource list prunes retired datasources on restart;
-all metrics panels reference the new Prometheus UID.
-
-### Earlier learning notes
-
-The learning records about the old stack live in
-`.agents/learning/candidates/archive/` with their original identifiers. Their
-component-specific proposals are superseded by this decision (#475) and must
-not re-enable its services.
+The cutover finished in November 2026: Prometheus keeps 30 days, accepts
+remote write on the authenticated `/obs/prometheus/api/v1/write` route,
+evaluates the shared rules and alerts through the loopback Alertmanager (ntfy
+since #630). Old Mimir/Tempo state is gone from the homeserver; only an empty
+`/var/lib/private/opentelemetry-collector` directory remains. Never remove
+`/var/lib/prometheus2`, `/var/lib/alertmanager`, `/var/lib/loki`,
+`/var/lib/grafana` or AdGuard state. Learning records about the old stack in
+`.agents/learning/candidates/archive/` are superseded by this decision (#475).

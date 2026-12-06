@@ -189,7 +189,7 @@ deployed.
 Normal `wheel` sudo still requires a password. A narrow `NOPASSWD` allowlist
 (`agentMaintenanceCommands`, reviewed in `hosts/main/checks.nix`) covers the
 btrbk/Restic, `bootctl`, `efibootmgr -b XXXX -B`, `nix-gc-14d` and
-`nixos-switch-main [--remote]` commands above. Policy and the reasons:
+`nixos-switch-main [--remote] [--rev COMMIT]` commands above. Policy and the reasons:
 [`docs/security.md`](../../docs/security.md#scoped-agent-maintenance-sudo).
 
 ## USBGuard: Adding a New USB Device
