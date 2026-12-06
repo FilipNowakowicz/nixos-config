@@ -7,6 +7,9 @@
 #                          client, and mirror the laptop screen onto it
 #   tablet-screen off      remove that display and let the laptop have its
 #                          screens back; also drops the suspend inhibitor
+#   tablet-screen watch    run by `on` as a unit of its own: give the laptop
+#                          its screens back once no client has been connected
+#                          for a while, or when the laptop wakes without one
 #
 # `on` reads the client's mode from Sunshine's SUNSHINE_CLIENT_WIDTH,
 # SUNSHINE_CLIENT_HEIGHT and SUNSHINE_CLIENT_FPS.
@@ -15,6 +18,10 @@ set -euo pipefail
 
 output=TABLET
 inhibitor=tablet-stream-inhibit.service
+watcher=tablet-screen-watch.service
+# How long a left stream (Moonlight in the background, the tablet asleep)
+# keeps the tablet layout before the laptop gets its screens back.
+grace=${TABLET_SCREEN_GRACE:-300}
 
 eval_lua() {
   local reply
@@ -83,6 +90,9 @@ on() {
   if [[ $current =~ ^[0-9]+$ ]]; then
     hyprctl dispatch "hl.dsp.focus({workspace=$current})" >/dev/null
   fi
+
+  systemctl --user is-active --quiet "$watcher" ||
+    systemd-run --user --quiet --collect --unit="$watcher" "$(readlink -f "$0")" watch
 }
 
 off() {
@@ -123,14 +133,58 @@ off() {
     fi
   fi
   systemctl --user stop "$inhibitor" 2>/dev/null || true
+  # Last: when the watcher itself runs this, stopping its unit ends it.
+  systemctl --user stop --no-block "$watcher" 2>/dev/null || true
+}
+
+# While the laptop mirrors TABLET, Hyprland redraws the laptop screen only
+# when TABLET draws, and it never brings a mirror back on its own: after the
+# lid has been shut or the laptop has slept with the stream left (not quit),
+# the laptop screen stays black until `off` sets it up again. So `off` once
+# the stream has been left for $grace seconds, and at once when the laptop
+# wakes or its lid opens with no client connected.
+watch() {
+  local connected=1 since=$SECONDS line
+  {
+    journalctl --user --unit=sunshine --follow --lines=0 --output=cat &
+    gdbus monitor --system --dest org.freedesktop.login1 \
+      --object-path /org/freedesktop/login1 &
+    while sleep 15; do echo tick; done &
+    wait
+  } | while read -r line; do
+    case $line in
+    *"CLIENT CONNECTED"*) connected=1 ;;
+    *"CLIENT DISCONNECTED"*)
+      connected=0
+      since=$SECONDS
+      ;;
+    *"'LidClosed': <false>"* | *"PrepareForSleep (false"*)
+      if ((! connected)); then
+        # Let Hyprland finish its own resume first.
+        sleep 2
+        echo "tablet-screen: the laptop woke with no client; giving it its screens back" >&2
+        off || systemctl --user stop --no-block "$watcher"
+        return
+      fi
+      ;;
+    tick)
+      if ((! connected && SECONDS - since >= grace)); then
+        echo "tablet-screen: no client for ${grace}s; giving the laptop its screens back" >&2
+        off || systemctl --user stop --no-block "$watcher"
+        return
+      fi
+      ;;
+    esac
+  done
 }
 
 case "${1:-}" in
 awake) awake ;;
 on) on ;;
 off) off ;;
+watch) watch ;;
 *)
-  echo "usage: tablet-screen awake|on|off" >&2
+  echo "usage: tablet-screen awake|on|off|watch" >&2
   exit 2
   ;;
 esac
