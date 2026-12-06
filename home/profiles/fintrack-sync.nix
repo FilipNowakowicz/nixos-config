@@ -11,6 +11,15 @@
 # user-failure-notify.nix. It also logs "consent ends in N days" to the
 # journal: journalctl --user -u fintrack-sync
 #
+# `sync --html` also refreshes the ECB rates and rebuilds
+# ~/.local/share/fintrack/overview.html after a good sync; a failed sync or
+# rebuild exits non-zero and takes the same alert.
+#
+# A second timer checks the bank consents once a day (09:00). `eb sessions
+# --warn-days 14` only looks sessions up, so it spends none of the call budget
+# and needs no gate; it exits 1 when a session is not AUTHORIZED or ends within
+# 14 days, and the alert says the consent needs renewing.
+#
 # No ordering on network-online.target: a user unit cannot order against the
 # system manager, so a run while offline fails visibly instead.
 {
@@ -31,6 +40,13 @@ in
 {
   imports = [ ./user-failure-notify.nix ];
 
+  # Instance drop-in: the generic "unit failed" alert would not say what to do.
+  xdg.configFile."systemd/user/notify-failure@fintrack-consent.service.d/message.conf".text = ''
+    [Service]
+    Environment="NOTIFY_TITLE=fintrack: bank consent needs renewing"
+    Environment="NOTIFY_DETAIL=A bank session is expired or ends within 14 days. Re-link with `fintrack eb`."
+  '';
+
   systemd.user = {
     services.fintrack-sync = {
       Unit = {
@@ -46,10 +62,28 @@ in
         ExecCondition = "${lib.getExe gate} check";
         ExecStartPost = "${lib.getExe gate} done";
         # --frozen: a sync never rewrites the project's lockfile.
-        ExecStart = "${lib.getExe pkgs.uv} run --frozen fintrack sync";
+        ExecStart = "${lib.getExe pkgs.uv} run --frozen fintrack sync --html";
         TimeoutStartSec = "10min";
         Nice = 10;
       };
+    };
+
+    services.fintrack-consent = {
+      Unit = {
+        Description = "fintrack: check bank consents are valid for 14 more days";
+        OnFailure = config.fleet.failureNotify.onFailure;
+      };
+      Service = {
+        Type = "oneshot";
+        WorkingDirectory = "%h/finance-tracking";
+        ExecStart = "${lib.getExe pkgs.uv} run --frozen fintrack eb sessions --warn-days 14";
+        TimeoutStartSec = "2min";
+        Nice = 10;
+      };
+    };
+
+    timers.fintrack-consent = gen.systemd.userTimer { schedule = "*-*-* 09:00:00"; } // {
+      Unit.Description = "fintrack: check bank consents daily";
     };
 
     timers.fintrack-sync = gen.systemd.userTimer { schedule = "*-*-* 07,19:00:00"; } // {
