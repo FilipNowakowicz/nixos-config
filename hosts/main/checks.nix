@@ -626,8 +626,18 @@ let
           service.Unit.OnFailure != [ "notify-failure@%n.service" ]
         ) "service must start notify-failure@%n.service on failure")
         (lib.optionalString (
-          !(lib.hasSuffix " run --frozen fintrack sync" (toString service.Service.ExecStart))
-        ) "service must run `uv run --frozen fintrack sync`")
+          builtins.match "/nix/store/[^ /]+-uv-[^ /]+/bin/uv run --frozen fintrack sync" (
+            toString service.Service.ExecStart
+          ) == null
+        ) "service must run exactly `uv run --frozen fintrack sync`")
+        (lib.optionalString (
+          !(service.Service ? ExecCondition && service.Service ? ExecStartPost)
+        ) "service must keep the sync gate: a catch-up run could spend the bank's daily calls twice")
+        (lib.optionalString (
+          builtins.match "/nix/store/[^ /]+-user-failure-notify/bin/user-failure-notify %i" (
+            toString notifier.Service.ExecStart
+          ) == null
+        ) "the notifier must pass the failed unit (%i) to user-failure-notify")
         (lib.optionalString (
           service.Service.WorkingDirectory != "%h/finance-tracking"
         ) "service must run in ~/finance-tracking")
