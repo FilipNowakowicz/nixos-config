@@ -602,6 +602,57 @@ let
         "echo 'persistence invariant misjudged: ${lib.concatStringsSep ", " (builtins.attrNames wrong)}' >&2; exit 1"
     );
 
+  # fintrack's sync must stay on the twice-daily budget (mBank allows ~4
+  # unattended calls a day, 2 per sync), catch up once after the laptop was off,
+  # and alert when it fails. Reads main's evaluated Home Manager units.
+  fintrackSyncWiring =
+    let
+      units = (hmUserOf nixosConfigurations.main).systemd.user;
+      service = units.services.fintrack-sync;
+      timer = units.timers.fintrack-sync;
+      notifier = units.services."notify-failure@";
+      problems = lib.filter (msg: msg != "") [
+        (lib.optionalString (
+          timer.Timer.OnCalendar != "*-*-* 07,19:00:00"
+        ) "timer must run at 07:00 and 19:00, not ${timer.Timer.OnCalendar}")
+        (lib.optionalString (timer.Timer.Persistent != true) "timer must be Persistent")
+        (lib.optionalString (
+          timer.Timer ? RandomizedDelaySec
+        ) "timer must not add jitter: it would also delay the catch-up run")
+        (lib.optionalString (
+          timer.Install.WantedBy != [ "timers.target" ]
+        ) "timer must be wanted by timers.target")
+        (lib.optionalString (
+          service.Unit.OnFailure != [ "notify-failure@%n.service" ]
+        ) "service must start notify-failure@%n.service on failure")
+        (lib.optionalString (
+          builtins.match "/nix/store/[^ /]+-uv-[^ /]+/bin/uv run --frozen fintrack sync" (
+            toString service.Service.ExecStart
+          ) == null
+        ) "service must run exactly `uv run --frozen fintrack sync`")
+        (lib.optionalString (
+          !(service.Service ? ExecCondition && service.Service ? ExecStartPost)
+        ) "service must keep the sync gate: a catch-up run could spend the bank's daily calls twice")
+        (lib.optionalString (
+          builtins.match "/nix/store/[^ /]+-user-failure-notify/bin/user-failure-notify %i" (
+            toString notifier.Service.ExecStart
+          ) == null
+        ) "the notifier must pass the failed unit (%i) to user-failure-notify")
+        (lib.optionalString (
+          service.Service.WorkingDirectory != "%h/finance-tracking"
+        ) "service must run in ~/finance-tracking")
+        (lib.optionalString (
+          notifier.Unit ? OnFailure
+        ) "the notifier must not have its own OnFailure, or a failed post loops")
+      ];
+    in
+    pkgs.runCommand "fintrack-sync-wiring" { } (
+      if problems == [ ] then
+        "touch $out"
+      else
+        "echo ${lib.escapeShellArg (lib.concatStringsSep "\n" problems)} >&2; exit 1"
+    );
+
   # Exercise main's restic pre-start probe. A fake restic replays exit codes
   # from $PLAN (one per call, logging each call); the real one pins the exit
   # code restic gives for a missing repository. Each deployed unit's first
@@ -819,6 +870,7 @@ in
   checks = {
     python-development-main = checkPythonFiles (hmUserOf nixosConfigurations.main);
     python-development-main-ci = checkPythonFiles (hmUserOf nixosConfigurations.main-ci);
+    fintrack-sync-wiring = fintrackSyncWiring;
     main-backup-coverage = mainBackupCoverage;
     main-backup-persistence-cases = mainBackupPersistenceCases;
     restic-restore-canary-behaviour = restoreCanaryBehaviour;

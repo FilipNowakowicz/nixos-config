@@ -107,7 +107,7 @@ in
     proxyLocation = mkNginxProxyLocation;
   };
 
-  systemd = {
+  systemd = rec {
     # Timer shape used by recurring homeserver maintenance jobs.
     timer =
       {
@@ -127,6 +127,19 @@ in
           RandomizedDelaySec = jitter;
         }
         // extraTimerConfig;
+      };
+
+    # The same timer in Home Manager's shape, for `systemd.user.timers.<name>`:
+    # same arguments and defaults as `timer`, so system and user timers share
+    # one meaning of persistence and jitter. Add `Unit.Description` beside it.
+    userTimer =
+      args:
+      let
+        t = timer args;
+      in
+      {
+        Timer = t.timerConfig;
+        Install.WantedBy = t.wantedBy;
       };
   };
 }

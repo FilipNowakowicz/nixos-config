@@ -12,6 +12,7 @@
     ../../profiles/agent-skills.nix
     ../../profiles/agent-usage.nix
     ../../profiles/calendar.nix
+    ../../profiles/fintrack-sync.nix
     ../../profiles/on-worker.nix
     ../../profiles/ntfy-notifications.nix
     ../../profiles/phone.nix

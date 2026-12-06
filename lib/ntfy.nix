@@ -74,6 +74,13 @@ rec {
       emoji = "rocket";
       host = "homeserver-gcp";
     };
+    # Failures of user-level scheduled jobs on main (home/profiles/user-failure-notify.nix).
+    jobs = {
+      appName = "Scheduled jobs";
+      glyph = "alarm-clock";
+      emoji = "alarm_clock";
+      host = "main";
+    };
     # Failures of main's own system units that aren't backups.
     system = {
       appName = "System";

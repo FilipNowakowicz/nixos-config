@@ -249,6 +249,12 @@ in
       phone-mount = import ../tests/home/phone-mount.nix {
         inherit nixpkgs system;
       };
+      fintrack-sync-gate = import ../tests/home/fintrack-sync-gate.nix {
+        inherit nixpkgs system;
+      };
+      user-failure-notify = import ../tests/home/user-failure-notify.nix {
+        inherit nixpkgs system;
+      };
       fleet-investigate = import ../tests/home/fleet-investigate.nix {
         inherit nixpkgs system;
       };
