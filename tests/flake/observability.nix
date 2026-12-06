@@ -79,6 +79,12 @@ let
         job = "node";
         instance = "127.0.0.1:9100";
       };
+      backupLabels = {
+        job = "node";
+        instance = "127.0.0.1:9100";
+        host = "homeserver-gcp";
+      };
+      backupMetric = (import ../../lib/backup-evidence.nix).metrics.backup;
       series = labels: values: {
         series = "${labels.__name__ or ""}{${
           lib.concatStringsSep "," (
@@ -169,6 +175,38 @@ let
               labels = lynisLabels;
               value = "58";
             })
+          ])
+        ];
+      }
+      {
+        # Resume after a suspend through the daily slot: the stamp is 27 h old
+        # at t=0 and the catch-up backup refreshes it 40 m later, inside the
+        # 45 m hold, so nothing pages.
+        interval = "1m";
+        input_series = [ (series (backupLabels // { __name__ = backupMetric; }) "-97200x40 2400x60") ];
+        alert_rule_test = [
+          (alertTest "39m" "ResticBackupStale" [ ])
+          (alertTest "50m" "ResticBackupStale" [ ])
+          (alertTest "90m" "ResticBackupStale" [ ])
+        ];
+      }
+      {
+        # Same stale stamp, never refreshed: quiet during the hold, then fires.
+        interval = "1m";
+        input_series = [ (series (backupLabels // { __name__ = backupMetric; }) "-97200x60") ];
+        alert_rule_test = [
+          (alertTest "44m" "ResticBackupStale" [ ])
+          (alertTest "46m" "ResticBackupStale" [
+            {
+              exp_labels = backupLabels // {
+                inherit (rulesByName.ResticBackupStale.labels) severity;
+              };
+              exp_annotations = {
+                summary = "Restic backup stale on ${backupLabels.instance}";
+                # (46 m + 27 h) / 1 h
+                description = "Last backup 27.8h ago (threshold: 26h).";
+              };
+            }
           ])
         ];
       }

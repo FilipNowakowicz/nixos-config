@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-06-preflight-kde-connect-batches
+date: 2026-12-06
+expires: 2027-03-06
+status: rejected
+agent: miner-codex
+scope: "global"
+type: "workflow-gotcha"
+route: "promote-skill"
+best_form: "skill"
+dedupe_key: "device-transfer:batch-share-with-no-available-peer"
+cost: "The loop attempted unavailable shares, and the user had to clarify the expected network route."
+observation: "A batch share proceeded with a saved device ID immediately after KDE Connect reported zero available devices. A paired device or a tailnet route does not establish that its share endpoint is available."
+proposed_upgrade: "Add a personal file-transfer skill that checks for the intended device in the available-peer list before entering the file loop. If absent, stop once and distinguish network reachability from KDE Connect availability. If present, submit one requested file first and stop the batch on a share error."
+evidence: ["ee7543aa394f: `kdeconnect-cli --list-available` returned “0 devices found”; the following share loop reported “No such object path”."]
+targets: ["agents/skills/kde-connect-transfer/SKILL.md"]
+resolved: 2026-12-06
+resolution: "This happened once, and the failure was loud: `kdeconnect-cli --list-available` printed '0 devices found' and the agent went ahead anyway. That is a judgment slip in a single session, not a missing tool. A global skill that loads in every repo is not worth it for this, and the 'expected network route' part of the evidence is too vague to act on."
