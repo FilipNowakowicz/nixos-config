@@ -6,8 +6,8 @@
 # Thresholds:
 #   DiskUsageHigh     — filesystem > 80% for 5 min (excludes tmpfs/overlay/squashfs)
 #   SystemdUnitFailed — any unit in failed state for > 2 min
-#   ResticBackupStale — backup older than 26 h (daily + 2 h buffer), for 15 m
-#                       so a post-suspend catch-up run can finish first
+#   ResticBackupStale — backup older than 26 h (daily + 2 h buffer), for 45 m
+#                       so a post-suspend catch-up run (lock wait included) can finish first
 #   ResticCheckStale  — integrity check older than 8 d (weekly + 1 d buffer)
 #   ResticRestoreCanaryStale — restore canary older than 2 d
 #   RestoreDrillStale — full-service restore drill older than ~100 d (quarterly + buffer)
@@ -19,7 +19,7 @@
 # (`scripts/validate.sh cve-reports`), which scans the flake-built closures with
 # real advisories + severity. No live-host vulnix scan or freshness alert exists.
 #   LynisScoreLow     — hardening index < 70 for 0 m (healthy baseline is 77)
-#   LynisScanStale    — no successful audit in 26 h (daily + 2 h buffer), for 15 m
+#   LynisScanStale    — no successful audit in 26 h (daily + 2 h buffer)
 #   BlackboxProbeFailed — blackbox HTTP probe failing for 5 min
 #   DnsProbeFailed    — blackbox DNS probe (AdGuard) failing for 5 min
 #   ScrapeTargetDown  — a scrape target (incl. the stack's own components)
@@ -102,8 +102,9 @@ in
             alert = "ResticBackupStale";
             expr = "(time() - ${metrics.backup}) / 3600 > 26";
             # Grace for the catch-up run after a suspend through the daily slot:
-            # the stamp is stale at wake-up and refreshed within a minute.
-            for = "15m";
+            # the stamp is stale at wake-up and refreshed once the backup ends,
+            # which can wait up to 30 m (--retry-lock) on a running check's lock.
+            for = "45m";
             labels.severity = "critical";
             annotations = {
               summary = "Restic backup stale on {{ $labels.instance }}";
@@ -179,9 +180,7 @@ in
           {
             alert = "LynisScanStale";
             expr = "(time() - lynis_scan_timestamp_seconds) / 3600 > 26";
-            # Grace for the catch-up run after a suspend through the daily slot:
-            # the stamp is stale at wake-up and refreshed within a minute.
-            for = "15m";
+            for = "0m";
             labels.severity = "warning";
             annotations = {
               summary = "Lynis audit stale on {{ $labels.instance }}";
