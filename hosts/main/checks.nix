@@ -808,6 +808,10 @@ let
         "${ankiLocal}/paths.json"
         "${ankiLocal}/anki-courses.json"
         "${ankiLocal}/restic-snapshot/state.sqlite3"
+        "home/user/.config/fintrack/categories.toml"
+        "home/user/.config/fintrack/config.toml"
+        "home/user/.local/share/fintrack/state/sessions.json"
+        "home/user/.local/share/fintrack/restic-snapshot/ledger.sqlite"
       ];
       dropped = [
         "home/user/trading/data/betfair/marker"
@@ -818,6 +822,11 @@ let
         "${ankiLocal}/workspace/state.sqlite3-journal"
         "${ankiLocal}/verification/marker"
         "home/user/.config/gcloud/credentials.db"
+        "home/user/.config/fintrack/enablebanking.pem"
+        "home/user/.local/share/fintrack/ledger.sqlite"
+        "home/user/.local/share/fintrack/raw/marker"
+        "home/user/.local/share/fintrack/rates/marker"
+        "home/user/.local/share/fintrack/overview.html"
       ];
     in
     pkgs.runCommand "main-backup-coverage" { nativeBuildInputs = [ pkgs.restic ]; } ''

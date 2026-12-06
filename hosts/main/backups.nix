@@ -17,28 +17,58 @@ let
       repositoryFile = config.sops.secrets.restic_repository.path;
     };
 
+  # Back up a live SQLite database through SQLite's backup API, never by
+  # copying the file. Runs as the user so no root-owned journal appears beside
+  # it, writes mode 0600 into a 0700 directory, and swaps the copy in only once
+  # integrity_check passes. A failure leaves the previous snapshot in place and
+  # warns instead of failing the whole workstation backup.
+  sqliteSnapshot =
+    {
+      name,
+      db,
+      dir,
+    }:
+    pkgs.writeShellScript "${name}-snapshot" ''
+      db=${db}
+      [ -e "$db" ] || exit 0
+      if ! ${pkgs.util-linux}/bin/setpriv --reuid=${user} --regid=users --init-groups -- ${pkgs.writeShellScript "${name}-snapshot-user" ''
+        set -eu
+        umask 077
+        sqlite=${pkgs.sqlite}/bin/sqlite3
+        ${pkgs.coreutils}/bin/install -d -m 0700 ${dir}
+        tmp=${dir}/${baseNameOf db}.tmp
+        ${pkgs.coreutils}/bin/rm -f "$tmp"
+        "$sqlite" -readonly ${db} ".backup '$tmp'"
+        [ "$("$sqlite" -readonly "$tmp" 'PRAGMA integrity_check;')" = ok ]
+        ${pkgs.coreutils}/bin/mv -f "$tmp" ${dir}/${baseNameOf db}
+      ''}; then
+        echo "${name}-snapshot: snapshot failed; backing up the previous one" >&2
+      fi
+    '';
+
   # anki-generator's docs/recovery.md forbids copying its live SQLite file.
-  # Take a consistent copy through SQLite's backup API, as the user so no
-  # root-owned journal appears beside it, and swap it in only once
-  # integrity_check passes. A failure leaves the previous snapshot in place
-  # and warns instead of failing the whole workstation backup.
   ankiLocal = "${home}/academic/anki-generator/local";
   ankiSnapshotDir = "${ankiLocal}/restic-snapshot";
-  ankiSnapshot = pkgs.writeShellScript "anki-generator-snapshot" ''
-    db=${ankiLocal}/workspace/state.sqlite3
-    [ -e "$db" ] || exit 0
-    if ! ${pkgs.util-linux}/bin/setpriv --reuid=${user} --regid=users --init-groups -- ${pkgs.writeShellScript "anki-generator-snapshot-user" ''
-      set -eu
-      sqlite=${pkgs.sqlite}/bin/sqlite3
-      ${pkgs.coreutils}/bin/install -d -m 0700 ${ankiSnapshotDir}
-      tmp=${ankiSnapshotDir}/state.sqlite3.tmp
-      ${pkgs.coreutils}/bin/rm -f "$tmp"
-      "$sqlite" -readonly ${ankiLocal}/workspace/state.sqlite3 ".backup '$tmp'"
-      [ "$("$sqlite" -readonly "$tmp" 'PRAGMA integrity_check;')" = ok ]
-      ${pkgs.coreutils}/bin/mv -f "$tmp" ${ankiSnapshotDir}/state.sqlite3
-    ''}; then
-      echo "anki-generator-snapshot: snapshot failed; backing up the previous one" >&2
-    fi
+  ankiSnapshot = sqliteSnapshot {
+    name = "anki-generator";
+    db = "${ankiLocal}/workspace/state.sqlite3";
+    dir = ankiSnapshotDir;
+  };
+
+  # fintrack's ledger is written by a user timer (07:00 and 19:00), so the
+  # backup must not read it live either. Its config, rules and bank sessions
+  # are small files and are listed directly.
+  fintrackData = "${home}/.local/share/fintrack";
+  fintrackSnapshotDir = "${fintrackData}/restic-snapshot";
+  fintrackSnapshot = sqliteSnapshot {
+    name = "fintrack";
+    db = "${fintrackData}/ledger.sqlite";
+    dir = fintrackSnapshotDir;
+  };
+
+  prepareBackup = pkgs.writeShellScript "restic-backups-local-prepare" ''
+    ${ankiSnapshot}
+    ${fintrackSnapshot}
   '';
 
   inherit (config.lib.profiles.observability) mkPromScript;
@@ -139,6 +169,17 @@ in
         "${ankiLocal}/paths.json"
         "${ankiLocal}/anki-courses.json"
         "${ankiSnapshotDir}"
+        # fintrack (~/finance-tracking): hand-tuned category rules exist
+        # nowhere else; the ledger is ~1000 rows. Bank sessions save two
+        # sign-ins. The ledger goes in as a verified copy (fintrackSnapshot).
+        # Not listed: raw/, rates/ and overview.html (refetchable or
+        # regenerated) and enablebanking.pem (the API key; reissue it in the
+        # Enable Banking dashboard). Everything is encrypted by restic before
+        # it reaches B2.
+        "${home}/.config/fintrack/categories.toml"
+        "${home}/.config/fintrack/config.toml"
+        "${fintrackData}/state/sessions.json"
+        "${fintrackSnapshotDir}"
         # VM images are deliberately not backed up. Whonix (/var/lib/libvirt)
         # and the user-session Kali VM (~/.local/share/kali-vm) are
         # near-default images that can be re-downloaded upstream; their qcow2
@@ -155,7 +196,7 @@ in
         # Never read the live database; the verified snapshot stands in for it.
         "${ankiLocal}/workspace/state.sqlite3*"
       ];
-      backupPrepareCommand = "${ankiSnapshot}";
+      backupPrepareCommand = "${prepareBackup}";
     };
   };
 
