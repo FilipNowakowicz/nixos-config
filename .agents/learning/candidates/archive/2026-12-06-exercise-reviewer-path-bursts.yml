@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-06-exercise-reviewer-path-bursts
+date: 2026-12-06
+expires: 2027-03-06
+status: superseded
+agent: miner-codex
+scope: "repo"
+type: "repo-fix"
+route: "implement-fix"
+best_form: "test"
+dedupe_key: "agent-learning:review-path-stops-after-event-burst"
+cost: "Two sessions checked the miner-to-reviewer handoff; a unit-state snapshot alone cannot prove the next entry will be processed."
+observation: "A miner run did not by itself establish that the reviewer was still accepting work. PR #708 addressed bursts of path events; the user also wanted proof that the reviewer actually ran."
+proposed_upgrade: "Add a runtime test with the configured path unit and a local stub reviewer. Submit a burst of synthetic inbox entries, verify they are handled, then submit one more after the queue drains and verify it is handled without resetting the unit. Do not require one service invocation per file."
+evidence: ["3d0e23d40b5e: PR #708, “Keep path-triggered units alive through a burst of path events”; the session checked “systemctl --user is-failed agent-learning-review.service”.","bb989dd7da16: “did it trigger the reviewer” was a separate follow-up after the miner ran."]
+targets: ["tests/home/","tests/lib/invariants.nix"]
+resolved: 2026-12-06
+resolution: "PR #708 already fixed the cause (StartLimitIntervalSec = 0 on agent-learning-review). It also encodes the fix as a fleet invariant, pathTriggeredUnitsHaveNoStartLimit, with unit tests in tests/lib/invariants.nix. A VM runtime test with a stub reviewer would cost more than it adds on top of that invariant."

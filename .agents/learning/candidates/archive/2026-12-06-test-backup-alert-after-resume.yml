@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-06-test-backup-alert-after-resume
+date: 2026-12-06
+expires: 2027-03-06
+status: promoted
+agent: miner-codex
+scope: "repo"
+type: "repo-fix"
+route: "implement-fix"
+best_form: "test"
+dedupe_key: "observability:backup-staleness-pages-during-resume-catchup"
+cost: "One firing notification triggered a manual investigation for a condition the user did not want paged if it recovered on its own."
+observation: "A stale-backup notification prompted an investigation and a request to notify only when intervention was needed. The follow-up checked for a duration literal, not whether the alert distinguished recovery from persistent failure."
+proposed_upgrade: "Test the rendered alert rule against two synthetic time series: an old success timestamp after resume that advances within the grace period, and the same timestamp that never advances. Assert that only the latter reaches firing."
+evidence: ["67fa287f6d66: after investigating ResticBackupStale, the session checked `git show origin/main:lib/observability-alerts.nix | grep -c 'for = \"45m\"'`."]
+targets: ["lib/observability-alerts.nix","tests/"]
+resolved: 2026-12-06
+resolution: "ResticBackupStale had no promtool case; only its presence was pinned. I added two cases to the observability-alerts-lint check in tests/flake/observability.nix. In the first, a 27 h old stamp is refreshed 40 m after resume and the alert stays quiet. In the second, the stamp is never refreshed: the alert stays quiet at 44 m and fires at 46 m with the rendered annotations. To confirm the test catches a regression, I cut the hold to 30m and the check failed. The `light` validation passed."
