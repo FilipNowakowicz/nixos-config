@@ -269,6 +269,36 @@ let
         };
       };
     };
+
+    testSystemdUserTimerDefaults = {
+      expr = gen.systemd.userTimer { schedule = "*-*-* 07,19:00:00"; };
+      expected = {
+        Timer = {
+          OnCalendar = "*-*-* 07,19:00:00";
+          Persistent = true;
+        };
+        Install.WantedBy = [ "timers.target" ];
+      };
+    };
+
+    testSystemdUserTimerOverrides = {
+      expr = gen.systemd.userTimer {
+        schedule = "hourly";
+        jitter = "5m";
+        persistent = false;
+        wantedBy = [ "graphical-session.target" ];
+        extraTimerConfig.AccuracySec = "10s";
+      };
+      expected = {
+        Timer = {
+          OnCalendar = "hourly";
+          Persistent = false;
+          RandomizedDelaySec = "5m";
+          AccuracySec = "10s";
+        };
+        Install.WantedBy = [ "graphical-session.target" ];
+      };
+    };
   };
 in
 if failures == [ ] then
