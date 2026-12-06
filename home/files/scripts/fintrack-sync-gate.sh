@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Keep fintrack-sync inside the bank's daily call budget. A timer that
 # catches up after the laptop was off (Persistent=true) can fire shortly before
 # the next scheduled slot; two syncs back to back would spend twice the calls.
