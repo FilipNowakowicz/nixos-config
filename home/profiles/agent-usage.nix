@@ -33,10 +33,12 @@ let
 in
 {
   # Claude Code writes ~/.claude/settings.json itself, so Home Manager cannot own
-  # it; set just the status line and the notification hooks in place and keep
-  # everything else. Claude Code's own terminal notifications are turned off: the
-  # hooks say the same things sooner, through the shell. Earlier copies of the
-  # hooks are replaced, so this can run again and again.
+  # it; set just the status line, the notification hooks and transcript retention
+  # in place and keep everything else. Claude Code's own terminal notifications
+  # are turned off: the hooks say the same things sooner, through the shell.
+  # Transcripts are kept for 100 years instead of 30 days: they are the only
+  # per-hour, per-project usage record. Earlier copies of the hooks are
+  # replaced, so this can run again and again.
   home.activation.claudeStatusLine = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     settings="$HOME/.claude/settings.json"
     mkdir -p "$(dirname "$settings")"
