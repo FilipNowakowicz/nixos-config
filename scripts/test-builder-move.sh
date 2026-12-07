@@ -12,8 +12,18 @@ printf '%s\n' "$*" >>"$CLOUD.log"
 zone="" args=("$@")
 for ((i = 0; i < $#; i++)); do [[ ${args[i]} != --zone ]] || zone=${args[i + 1]}; done
 full() { [[ " ${FULL:-} " == *" $zone "* ]]; }
+model() { cat "$CLOUD.model" 2>/dev/null || echo STANDARD; }
 case "$2 $3" in
-  "instances describe") [[ $4 == gcp-builder && $zone == "$(cat "$CLOUD.vm" 2>/dev/null)" ]] ;;
+  "instances describe")
+    [[ $4 == gcp-builder && $zone == "$(cat "$CLOUD.vm" 2>/dev/null)" ]] || exit 1
+    echo "TERMINATED $(model)"
+    ;;
+  "instances set-scheduling")
+    [[ ${SCHED_RC:-0} == 0 ]] || exit 1
+    for ((i = 0; i < $#; i++)); do
+      [[ ${args[i]} != --provisioning-model ]] || printf '%s' "${args[i + 1]}" >"$CLOUD.model"
+    done
+    ;;
   "instances start")
     if [[ -s $CLOUD.quota ]]; then
       left=$(cat "$CLOUD.quota")
@@ -23,7 +33,7 @@ case "$2 $3" in
         exit 1
       }
     fi
-    if full; then
+    if full || { [[ $(model) == SPOT && " ${SPOT_FULL:-} " == *" $zone "* ]]; }; then
       echo ZONE_RESOURCE_POOL_EXHAUSTED
       exit 1
     fi
@@ -78,6 +88,45 @@ if grep -q 'snapshot' "$CLOUD.log"; then
   echo 'moved without a capacity failure' >&2
   exit 1
 fi
+
+# A stopped standard VM is switched to Spot before it starts.
+reset_cloud europe-west2-a
+run_start europe-west2-a
+[[ $(cat "$CLOUD.model") == SPOT ]]
+sched=$(line_of 'instances set-scheduling gcp-builder --zone europe-west2-a --provisioning-model SPOT')
+start=$(line_of 'instances start')
+((sched < start))
+grep -q -- '--instance-termination-action STOP' "$CLOUD.log"
+
+# No Spot capacity: it starts at the standard price in place, without a move.
+reset_cloud europe-west2-a
+SPOT_FULL=europe-west2-a run_start europe-west2-a
+[[ $(cat "$CLOUD.model") == STANDARD && $(grep -c 'instances start' "$CLOUD.log") == 2 ]]
+if grep -q 'snapshot' "$CLOUD.log"; then
+  echo 'moved when only Spot capacity was missing' >&2
+  exit 1
+fi
+# ... and the next start tries Spot again.
+run_start europe-west2-a
+[[ $(cat "$CLOUD.model") == SPOT ]]
+
+# BUILDER_PROVISIONING=STANDARD keeps (or puts) it on the standard price.
+reset_cloud europe-west2-a
+printf SPOT >"$CLOUD.model"
+BUILDER_PROVISIONING=STANDARD run_start europe-west2-a
+[[ $(cat "$CLOUD.model") == STANDARD ]]
+
+# A refused scheduling change (CI's account) still starts the VM as it is.
+reset_cloud europe-west2-a
+SCHED_RC=1 run_start europe-west2-a
+# ... but a Spot stockout it cannot fall back from fails without a move.
+reset_cloud europe-west2-a
+printf SPOT >"$CLOUD.model"
+if SCHED_RC=1 SPOT_FULL=europe-west2-a run_start; then
+  echo 'succeeded without Spot capacity or a fallback' >&2
+  exit 1
+fi
+[[ $(cat "$CLOUD.vm") == europe-west2-a && ! -e $CLOUD.snap ]]
 
 # A full zone moves to the next one with room, in the safe order.
 reset_cloud europe-west2-a

@@ -1,10 +1,10 @@
 # ── On-demand Nix remote builder ─────────────────────────────────────────────
 #
 # A normally-stopped build box that `main` starts on demand (and that shuts
-# itself down when idle, see hosts/gcp-builder). It is NOT a spot/preemptible
-# instance: a reclaim mid-build would kill long `validate.sh heavy` runs, so it
-# is a standard instance whose power state is driven by start/stop rather than
-# Terraform.
+# itself down when idle, see hosts/gcp-builder). It runs as a Spot VM, falling
+# back to the standard price when Spot has no capacity; scripts/lib/builder.sh
+# switches the pricing model before each start, and its power state is driven
+# by start/stop rather than Terraform.
 #
 # n2 family + nested virtualization is required so the box can run the
 # KVM-backed nixos test suite; the e2 family does not support nested virt.
@@ -126,6 +126,7 @@ resource "google_project_iam_custom_role" "ci_builder_move" {
     "compute.instances.delete",
     "compute.instances.get",
     "compute.instances.setMetadata",
+    "compute.instances.setScheduling",
     "compute.instances.setTags",
     "compute.instances.start",
     "compute.instances.addResourcePolicies",
