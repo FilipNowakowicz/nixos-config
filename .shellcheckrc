@@ -1,0 +1,3 @@
+# Let shellcheck open files named by `# shellcheck source=...` hints even when
+# they are not passed in the same run (pre-commit batches files; CI does not).
+external-sources=true
