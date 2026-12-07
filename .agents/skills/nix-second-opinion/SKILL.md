@@ -27,6 +27,12 @@ is the flake-specific variant and takes precedence in this repo.
 Write the question so it stands alone: what the change is for, what to look
 for, and the output you want. Then send it with the diff.
 
+For a design question (adding or generalising a mechanism), first search the
+repo for what already does that job and put the inventory in the question:
+existing implementations with paths, shared helpers, and exceptions. Ask which
+existing pattern to reuse before proposing a new one; a reviewer that only sees
+the plan will design around code it never saw.
+
 **From Claude, ask Codex** (read-only sandbox, no session kept):
 
 ```sh

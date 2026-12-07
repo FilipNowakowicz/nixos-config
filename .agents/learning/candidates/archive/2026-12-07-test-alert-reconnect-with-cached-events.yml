@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-07-test-alert-reconnect-with-cached-events
+date: 2026-12-07
+expires: 2027-03-07
+status: superseded
+agent: miner-codex
+scope: "repo"
+type: "repo-fix"
+route: "implement-fix"
+best_form: "test"
+dedupe_key: "notifications:old-failure-delivered-as-new-on-reconnect"
+cost: "A delayed alert prompted a fresh incident investigation and a follow-up question to distinguish event time from delivery time."
+observation: "A scheduled-job notification arrived later than the failure timestamp it displayed. Investigating the apparent new failure led to work on the subscription's replay behavior, not just the failed service."
+proposed_upgrade: "Exercise the subscription across a disconnect and reconnect using a fake event source. Deliver one failure, offer that same event again from history, then deliver a distinct live failure for the same unit. Assert that the handler runs once for each distinct failure, not twice for the cached one and not zero times for the new one."
+evidence: ["e747ae74efbb: the user asked “but i got this notification now not then?” after investigating the timestamped service alert.","e747ae74efbb: work in `ntfy-no-replay` targeted `home/files/scripts/fleet-subscribe.nix` and built `.#checks.x86_64-linux.fleet-subscribe`."]
+targets: ["home/files/scripts/fleet-subscribe.nix",".#checks.x86_64-linux.fleet-subscribe"]
+resolved: 2026-12-07
+resolution: "Already done in #719: tests/home/fleet-subscribe.nix (wired as checks fleet-subscribe in flake/dev.nix) restarts a real ntfy server so it replays cached messages, then posts a new live one, and asserts that each is shown exactly once, also across a subscriber restart."

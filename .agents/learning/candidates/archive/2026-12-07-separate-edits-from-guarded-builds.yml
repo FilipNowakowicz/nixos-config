@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-07-separate-edits-from-guarded-builds
+date: 2026-12-07
+expires: 2027-03-07
+status: promoted
+agent: miner-codex
+scope: "repo"
+type: "workflow-gotcha"
+route: "promote-doc"
+best_form: "doc"
+dedupe_key: "builder:guarded-build-rejects-preceding-edits"
+cost: "At least four rejected edit-and-build calls across three sessions, plus a missing-file probe."
+observation: "When a single Bash call contained both a file edit and a guarded local build, the pre-execution hook rejected the entire call. The failure was not just a skipped build: a script the agent expected to have created did not exist."
+proposed_upgrade: "Add a two-call example to the repo's validation instructions: first write the files and verify the diff in the worktree; then invoke the supported builder in a separate call. State that a pre-execution rejection means none of the preceding edits in that call ran."
+evidence: ["2be0408c205b: `cat > home/files/scripts/fintrack-sync-gate.sh` was in a call rejected with “PreToolUse:Bash hook error: Run heavy Nix work on gcp-builder”; the next probe returned “No such file or directory”.","eff1260ede3c: two calls beginning `sed -i '65s/fintrack sync\"/fintrack sync --html\"/'` and ending in local builds were both rejected by the same hook.","e747ae74efbb: a call starting `cat > home/files/scripts/fleet-subscribe.nix` also hit the heavy-build guard."]
+targets: ["CLAUDE.md"]
+resolved: 2026-12-07
+resolution: "Verified: guard-bash.sh denies the whole Bash call, and its message suggests only the nix part via on-builder.sh, so edits earlier in the call are silently lost. Rather than CLAUDE.md prose, the deny message itself now starts with 'Nothing in this command ran, including any edits before the build: rerun those in their own call first.' Hook self-test passes."
