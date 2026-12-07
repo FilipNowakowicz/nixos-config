@@ -48,7 +48,7 @@ pkgs.runCommand "user-failure-notify-tests" { } ''
   grep -qx 'header = "Authorization: Bearer s3cret"' "$STATE/config"
 
   NOTIFY_TITLE="fintrack: bank consent needs renewing" NOTIFY_DETAIL="Re-link." \
-    ${pkgs.lib.getExe notify} fintrack-consent.service
+    ${pkgs.lib.getExe notify} fintrack-consent
   argv=$(<"$STATE/argv")
   grep -qx 'Title: fintrack: bank consent needs renewing' <<<"$argv"
   grep -q 'Re-link. fintrack-consent failed' <<<"$argv"

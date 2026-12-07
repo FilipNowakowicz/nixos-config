@@ -255,6 +255,9 @@ in
       user-failure-notify = import ../tests/home/user-failure-notify.nix {
         inherit nixpkgs system;
       };
+      fleet-subscribe = import ../tests/home/fleet-subscribe.nix {
+        inherit nixpkgs system;
+      };
       fleet-investigate = import ../tests/home/fleet-investigate.nix {
         inherit nixpkgs system;
       };

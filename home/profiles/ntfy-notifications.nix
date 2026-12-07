@@ -35,7 +35,7 @@ let
   };
 
   # Runs once per message with ntfy's NTFY_* environment, plus the
-  # subscription's NOTIFY_DEFAULT_SOURCE and NOTIFY_STATE_FILE.
+  # subscription's NOTIFY_DEFAULT_SOURCE.
   showMessage = pkgs.writeShellApplication {
     name = "fleet-show-message";
     runtimeInputs = with pkgs; [
@@ -90,32 +90,12 @@ let
             show || true
           ''
       }
-      # Recorded after showing, so a crash repeats a message rather than losing it.
-      mkdir -p "$(dirname "$NOTIFY_STATE_FILE")"
-      printf '%s\n' "$NTFY_ID" >"$NOTIFY_STATE_FILE"
     '';
   };
 
-  # One long-lived subscription. The topic URL is either given or read from a
-  # secret file; the token, when there is one, reaches ntfy as NTFY_TOKEN.
-  subscribe = pkgs.writeShellApplication {
-    name = "fleet-subscribe";
-    runtimeInputs = with pkgs; [
-      coreutils
-      ntfy-sh
-    ];
-    text = ''
-      name=$1 url=$2 token_file=''${3:-}
-      [[ $url != @* ]] || url=$(<"''${url#@}")
-      if [[ -n $token_file ]]; then
-        NTFY_TOKEN=$(<"$token_file")
-        export NTFY_TOKEN
-      fi
-      export NOTIFY_STATE_FILE=${stateDir}/$name.last-id
-      since=1h
-      [[ ! -s $NOTIFY_STATE_FILE ]] || since=$(<"$NOTIFY_STATE_FILE")
-      exec ntfy subscribe --since="$since" "$url" ${showMessage}/bin/fleet-show-message
-    '';
+  subscribe = import ../files/scripts/fleet-subscribe.nix {
+    inherit pkgs;
+    command = lib.getExe showMessage;
   };
 
   mkSubscription =
@@ -137,7 +117,10 @@ let
         PartOf = [ "graphical-session.target" ];
       };
       Service = {
-        Environment = [ "NOTIFY_DEFAULT_SOURCE=${defaultSource}" ];
+        Environment = [
+          "NOTIFY_DEFAULT_SOURCE=${defaultSource}"
+          "NOTIFY_STATE_DIR=${stateDir}"
+        ];
         ExecStart = "${subscribe}/bin/fleet-subscribe ${name} ${url} ${tokenFile}";
         Restart = "always";
         RestartSec = 30;

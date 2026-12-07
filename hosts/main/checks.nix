@@ -607,7 +607,8 @@ let
   # and alert when it fails. Reads main's evaluated Home Manager units.
   fintrackSyncWiring =
     let
-      units = (hmUserOf nixosConfigurations.main).systemd.user;
+      hm = hmUserOf nixosConfigurations.main;
+      units = hm.systemd.user;
       service = units.services.fintrack-sync;
       timer = units.timers.fintrack-sync;
       notifier = units.services."notify-failure@";
@@ -623,8 +624,8 @@ let
           timer.Install.WantedBy != [ "timers.target" ]
         ) "timer must be wanted by timers.target")
         (lib.optionalString (
-          service.Unit.OnFailure != [ "notify-failure@%n.service" ]
-        ) "service must start notify-failure@%n.service on failure")
+          service.Unit.OnFailure != [ "notify-failure@%N.service" ]
+        ) "service must start notify-failure@%N.service on failure")
         (lib.optionalString (
           builtins.match "/nix/store/[^ /]+-uv-[^ /]+/bin/uv run --frozen fintrack sync --html" (
             toString service.Service.ExecStart
@@ -651,9 +652,16 @@ let
           ) == null
         ) "consent service must run `uv run --frozen fintrack eb sessions --warn-days 14`")
         (lib.optionalString (
-          units.services.fintrack-consent.Unit.OnFailure != [ "notify-failure@%n.service" ]
+          units.services.fintrack-consent.Unit.OnFailure != [ "notify-failure@%N.service" ]
           || units.services.fintrack-consent.Service ? ExecCondition
         ) "consent check must alert on failure and must not be gated")
+        (lib.optionalString (
+          !(lib.all (
+            unit:
+            hm.xdg.configFile
+              ? "systemd/user/${lib.replaceStrings [ "%N" ] [ "fintrack-consent" ] unit}.d/message.conf"
+          ) units.services.fintrack-consent.Unit.OnFailure)
+        ) "the consent alert's message must be a drop-in for the notifier instance OnFailure starts")
         (lib.optionalString (
           notifier.Unit ? OnFailure
         ) "the notifier must not have its own OnFailure, or a failed post loops")

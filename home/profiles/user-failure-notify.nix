@@ -31,7 +31,9 @@ in
 
   options.fleet.failureNotify.onFailure = lib.mkOption {
     type = with lib.types; listOf str;
-    default = [ "notify-failure@%n.service" ];
+    # %N, not %n: the instance is the unit name without ".service", which is
+    # also the name a drop-in for one unit's message uses.
+    default = [ "notify-failure@%N.service" ];
     readOnly = true;
     description = "Value for `Unit.OnFailure` on a user service that should alert when it fails.";
   };
