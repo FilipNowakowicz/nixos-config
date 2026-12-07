@@ -101,8 +101,8 @@ already running on Spot, stop it first.
 
 `start_builder` switches the stopped VM to Spot before each start. If the
 zone has no Spot capacity (any of Google's stockout errors), it switches it
-to standard pricing and starts it in place; the next start tries Spot again. Only when standard capacity is missing
-too does the zone move below run. CI needs `compute.instances.setScheduling`
+to standard pricing and starts it in place; the next start tries Spot again.
+Only when standard capacity is missing too does the zone move below run. CI needs `compute.instances.setScheduling`
 for the switch (`ciBuilderMove` in `infra/builder.tf`); without it CI starts
 the VM as it is. The weekly scheduled start has no fallback, so a Spot
 stockout at that moment skips that week's prebuild.
