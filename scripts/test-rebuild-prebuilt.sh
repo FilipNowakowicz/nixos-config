@@ -29,7 +29,8 @@ echo "$TEST_HOST"
 STUB
 cat >"$work/bin/gcloud" <<'STUB'
 #!/usr/bin/env bash
-echo start >> "$TEST_LOG"
+# Only a start is an event; start_builder also reads the pricing model first.
+[[ "$2 $3" != "instances start" ]] || echo start >> "$TEST_LOG"
 STUB
 cat >"$work/bin/ssh" <<'STUB'
 #!/usr/bin/env bash

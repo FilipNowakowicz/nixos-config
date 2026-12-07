@@ -36,6 +36,10 @@
       # This box exists to build; let it use the whole VM.
       max-jobs = "auto";
       cores = 0;
+      # A Spot reclaim powers the VM off 30 s after the shutdown signal, whether
+      # or not the guest has finished; without this, an output registered as
+      # valid could still be unwritten and be reused or served damaged.
+      fsync-store-paths = true;
       # The VM is off most of the time, so a GC timer would rarely fire. Free
       # space during builds instead (10 and 30 GiB).
       min-free = 10737418240;

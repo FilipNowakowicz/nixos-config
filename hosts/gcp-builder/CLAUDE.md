@@ -33,7 +33,8 @@ the host-local provisioning runbook.
   waits for SSH over Tailscale, and runs the whole command on it. See
   [`docs/remote-builder.md`](../../docs/remote-builder.md).
 - Knobs: `USE_BUILDER=0` disables offload; `BUILDER_ZONE`, `BUILDER_FQDN`, `BUILDER_USER`,
-  `BUILDER_MAXJOBS` override defaults. Commands run locally when the caller's build
+  `BUILDER_MAXJOBS` override defaults; `BUILDER_PROVISIONING=STANDARD` starts it
+  at the standard price (see [Spot pricing](#spot-pricing)). Commands run locally when the caller's build
   key isn't present (CI, fresh clones), and after a warning if the VM can't be
   started or reached.
 - **Prerequisite:** the calling host's `gcloud` (or `nix shell` fallback) must be
@@ -86,6 +87,25 @@ the box off after 20 min with no established port-22 connection (no session, no
 in-flight distributed build), no running boot prebuild and no running
 `worker-job-*` unit. The stamp lives in `/run`, so a fresh boot gets a
 full grace window before the first check.
+
+## Spot pricing
+
+The VM runs as a Spot VM (60-90% cheaper) to stretch the GCP credits. Google
+may reclaim it at any time with 30 s warning; it is then _stopped_, not
+deleted, so the disk and Nix store survive (`fsync-store-paths` makes every
+registered output durable even if the 30 s shutdown window runs out). The
+command running on it fails and a re-run reuses everything already built. Long runs (`validate.sh heavy`,
+a long `on-worker` job) can lose their progress this way: start those with
+`BUILDER_PROVISIONING=STANDARD`. That refuses to run on Spot: if the VM is
+already running on Spot, stop it first.
+
+`start_builder` switches the stopped VM to Spot before each start. If the
+zone has no Spot capacity (any of Google's stockout errors), it switches it
+to standard pricing and starts it in place; the next start tries Spot again.
+Only when standard capacity is missing too does the zone move below run. CI needs `compute.instances.setScheduling`
+for the switch (`ciBuilderMove` in `infra/builder.tf`); without it CI starts
+the VM as it is. The weekly scheduled start has no fallback, so a Spot
+stockout at that moment skips that week's prebuild.
 
 ## Zone moves
 
@@ -258,7 +278,8 @@ hosts/main/secrets/gcp_builder_build_key.enc /tmp/k > hosts/main/secrets/gcp_bui
   cleared — reboot `main` (its `/root` is ephemeral) or remove the entry.
 - **nested virtualization is required** for the KVM test suite — keep the machine
   type in the `n2`/`n2d`/`c3` families; `e2` cannot run booted nixos tests.
-- **Not a spot instance** — a preemptible reclaim would kill long `heavy` runs.
-  Power state is start/stop only; never let Terraform manage `desired_status`.
+- **Spot by default** — a reclaim stops the VM mid-command; see
+  [Spot pricing](#spot-pricing). Power state is start/stop only; never let
+  Terraform manage `desired_status`.
 - **No console password** — recover a wedged builder by reprovisioning, not via
   serial console.

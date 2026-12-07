@@ -10,6 +10,11 @@ builder_zones=(europe-west2-a europe-west2-b europe-west2-c)
 # 14 vCPU leaves 1 of the 16-vCPU CPUS_ALL_REGIONS cap for the homeserver; it
 # also runs on-worker jobs (#592). 32 GB, as the n2-standard-8 it replaced had.
 builder_machine_type="n2-custom-14-32768"
+# Pricing the VM starts at: SPOT (default, 60-90% cheaper, but Google may stop
+# it with 30 s warning) or STANDARD (BUILDER_PROVISIONING=STANDARD, for a long
+# job that must not be cut short). A Spot start that finds no capacity falls
+# back to STANDARD; the next start tries Spot again. See hosts/gcp-builder.
+builder_provisioning="${BUILDER_PROVISIONING:-SPOT}"
 builder_probe="gcp-builder-probe"
 # Doubles as a lock: snapshot names are unique, so only one move can begin.
 builder_snapshot="gcp-builder-move"
@@ -182,6 +187,65 @@ resume_builder_move() {
   place_builder "$target"
 }
 
+# Google reports a stockout in several forms; one test for all starts.
+capacity_exhausted() {
+  [[ $1 == *ZONE_RESOURCE_POOL_EXHAUSTED* || $1 == *POOL_CAPACITY_INSUFFICIENT* ||
+    $1 == *"does not have enough resources"* ]]
+}
+
+# Switch the VM to a pricing model. Scheduling can only change while it is
+# stopped: a VM still stopping (as after a Spot reclaim) is waited for, and a
+# running or booting one keeps its model, which fails only if STANDARD was
+# asked for and it is on Spot.
+set_builder_provisioning() {
+  local want=$1 state status model tries=40
+  while :; do
+    state=$("${gcloud_cmd[@]}" compute instances describe "$builder_name" --zone "$builder_zone" \
+      --format='value(status,scheduling.provisioningModel)' 2>/dev/null) || return 1
+    read -r status model <<<"$state" || true
+    if [[ $status != STOPPING ]] || ((--tries <= 0)); then break; fi
+    sleep 3
+  done
+  model=${model:-STANDARD}
+  [[ $model != "$want" ]] || return 0
+  if [[ $status != TERMINATED ]]; then
+    [[ $want == SPOT || -z $status ]] && return 0
+    echo "remote builder: $builder_name is $status on Spot; stop it first to run at the standard price" >&2
+    return 1
+  fi
+  if [[ $want == SPOT ]]; then
+    # Spot VMs cannot live-migrate; STOP keeps the disk when Google reclaims one.
+    "${gcloud_cmd[@]}" compute instances set-scheduling "$builder_name" --zone "$builder_zone" \
+      --provisioning-model SPOT --preemptible --instance-termination-action STOP \
+      --maintenance-policy TERMINATE --no-restart-on-failure --quiet >/dev/null 2>&1
+  else
+    "${gcloud_cmd[@]}" compute instances set-scheduling "$builder_name" --zone "$builder_zone" \
+      --provisioning-model STANDARD --no-preemptible --clear-instance-termination-action \
+      --maintenance-policy MIGRATE --restart-on-failure --quiet >/dev/null 2>&1
+  fi
+}
+
+# Start at the wanted price; if Spot has no capacity in the zone, retry at the
+# standard price before anything moves the VM. An explicit STANDARD request
+# never starts on Spot: failing to switch is then an error.
+start_builder_priced() {
+  if ! set_builder_provisioning "$builder_provisioning"; then
+    if [[ $builder_provisioning == STANDARD ]]; then
+      start_output="could not switch to standard pricing"
+      return 1
+    fi
+    echo "remote builder: could not switch to Spot pricing; starting as it is" >&2
+  fi
+  start_builder_instance && return 0
+  [[ $builder_provisioning == SPOT ]] && capacity_exhausted "$start_output" || return 1
+  echo "remote builder: no Spot capacity in $builder_zone; starting at the standard price" >&2
+  if ! set_builder_provisioning STANDARD; then
+    start_output="could not switch to standard pricing"
+    return 1
+  fi
+  start_builder_instance
+}
+
 # Start the VM in its zone, leaving gcloud's output in start_output. The
 # project-wide 16-vCPU cap holds this VM (14) and the homeserver (1); another VM
 # (a leftover zone-move probe, or something started by hand) can still take it,
@@ -210,12 +274,12 @@ start_builder() {
   resolve_builder_fqdn || return 1
   echo "remote builder: starting $builder_name ..." >&2
   if find_builder_zone; then
-    if ! start_builder_instance; then
+    if ! start_builder_priced; then
       if [[ $start_output == *CPUS_ALL_REGIONS* ]]; then
         echo "remote builder: no CPU quota free (another VM holds it: gcloud compute instances list)" >&2
         return 1
       fi
-      if [[ $start_output != *ZONE_RESOURCE_POOL_EXHAUSTED* ]]; then
+      if ! capacity_exhausted "$start_output"; then
         echo "remote builder: could not start the VM (check gcloud project and login)" >&2
         return 1
       fi
