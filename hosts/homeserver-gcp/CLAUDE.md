@@ -17,7 +17,8 @@ Status: **active** — deployed on GCP and accessible via Tailscale.
 - **AdGuard Home** — DNS (TCP/UDP 53) + web UI (HTTPS port 3001 via nginx, internal HTTP on 127.0.0.1:13001), tailscale0 only; state is exposed at `/var/lib/AdGuardHome` and stored by systemd at `/var/lib/private/AdGuardHome`
 - **Attic binary cache** — `atticd` behind nginx on HTTPS port 8443
   (tailnet-only), chunks in GCS; see [Binary cache](#binary-cache)
-- **Restic/B2** — off-site backups to Backblaze B2 (`/var/lib/grafana`, staged AdGuard state, and a restore canary)
+- **Spotify poller** — keeps Spotify's recently played tracks for fintrack (see [Spotify poller](#spotify-poller))
+- **Restic/B2** — off-site backups to Backblaze B2 (`/var/lib/grafana`, staged AdGuard state, raw Spotify responses, and a restore canary)
 - **GCE snapshots** — daily 7-day boot disk snapshots for fast provider-local rollback
 
 ## Architecture
@@ -190,6 +191,34 @@ gcp-builder --validity 2y --pull fleet --push fleet`, with the JWT secret in
   `rotate-secret.sh set home/users/user/secrets/attic.yaml push_token`, and
   reseed the builder. Rotating `attic_jwt_rs256_secret_base64` invalidates
   every token.
+
+## Spotify poller
+
+`spotify-poller` (`spotify-poller.nix`, `spotify-poller/poll.py`) calls
+Spotify's recently-played endpoint every 30 minutes, because it only returns
+the last 50 plays. The laptop side is fintrack in
+`FilipNowakowicz/finance-tracking`, which reaches this host as
+`user@homeserver-gcp`.
+
+- **Files** — `/var/lib/spotify-poller/raw/<UTC time>.json` holds response
+  bodies unchanged. A response with no play the previous file lacks is not
+  stored. `token.json` (0600) comes from `fintrack spotify push-token`, and the
+  poller writes back every rotated refresh token, so no other copy is valid.
+  Until it exists the unit is skipped.
+- **Access** — `user` is in the `spotify-poller` group, which can read `raw/`
+  (fintrack pulls it with rsync, no sudo) but not the token.
+- **Alerts** — straight to ntfy: Spotify refuses the token, a response shares no
+  play with the one before it (plays may be lost), or 170 days have passed
+  since connecting (the token lives 180). The first and last repeat every 3 days
+  until a new token is pushed. Undelivered alerts wait in `state.json`. Spotify
+  being unreachable is ignored for 2 hours, then fails the unit
+  (`SystemdUnitFailed`).
+- **Reconnect** — on the laptop, in finance-tracking:
+  `uv run fintrack spotify connect`, then `uv run fintrack spotify push-token`.
+- **Backup** — restic takes `raw/` only. The token is in no restic snapshot,
+  but the daily GCE boot-disk snapshots cover the whole disk, so it is in those.
+- **Check** — `systemctl start spotify-poller` runs it now;
+  `journalctl -u spotify-poller` shows refusals and skipped outages.
 
 ## Provisioning & First Deploy
 
