@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-07-inventory-before-design-review
+date: 2026-12-07
+expires: 2027-03-07
+status: promoted
+agent: miner-codex
+scope: "global"
+type: "behavior-upgrade"
+route: "promote-skill"
+best_form: "skill"
+dedupe_key: "second-opinion:design-review-misses-existing-implementations"
+cost: "One repeated design consultation and three user turns identifying the missing context."
+observation: "A second opinion on how to manage recurring jobs omitted timers the repo already managed. The user had to point them out and request another review."
+proposed_upgrade: "For design reviews about adding or generalizing an existing mechanism, have the second-opinion skill first collect a compact inventory: search locations, existing implementations with paths, shared helpers, and exceptions. Pass that inventory to the reviewer and ask which existing pattern to reuse before proposing a new one. Apply the step to the repo-specific skill too if it overrides the global one."
+evidence: ["2be0408c205b: after the timer design consultation, the user said “we have a few timer in this config already” and “re-run it with the full inventory”.","2be0408c205b: the later inventory included `home/profiles/ntfy-notifications.nix` and `lib/ntfy.nix` in the output of the search for existing wiring."]
+targets: ["agents/skills/second-opinion/SKILL.md"]
+resolved: 2026-12-07
+resolution: "Real gap: neither the global second-opinion skill nor the repo's nix-second-opinion variant asks the requester to inventory existing implementations before a design review. Added a short paragraph to both: search for what already does the job, pass paths/helpers/exceptions to the reviewer, and ask which existing pattern to reuse."

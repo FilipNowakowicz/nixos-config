@@ -155,7 +155,7 @@ while IFS= read -r stmt; do
         continue
       fi
     fi
-    emit deny "Run heavy Nix work on gcp-builder: use scripts/validate.sh, or run: bash scripts/on-builder.sh ${words[*]:i}$([ "$dequoted" = "$cmd" ] || echo ' (re-add any quoted arguments)').${size:+ Size check: $size.} Small builds (scripts/nix-build-size.sh) run here by themselves. nix eval, path-info and --dry-run are not blocked. Prefix with LOCAL_BUILD=1 only if the builder is unavailable (for example no CPU quota free)."
+    emit deny "Nothing in this command ran, including any edits before the build: rerun those in their own call first. Run heavy Nix work on gcp-builder: use scripts/validate.sh, or run: bash scripts/on-builder.sh ${words[*]:i}$([ "$dequoted" = "$cmd" ] || echo ' (re-add any quoted arguments)').${size:+ Size check: $size.} Small builds (scripts/nix-build-size.sh) run here by themselves. nix eval, path-info and --dry-run are not blocked. Prefix with LOCAL_BUILD=1 only if the builder is unavailable (for example no CPU quota free)."
   fi
 
   case "$base" in

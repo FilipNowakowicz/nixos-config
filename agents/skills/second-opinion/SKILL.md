@@ -32,6 +32,12 @@ for, and the output you want. Send it with the diff. Check that the other CLI
 exists and is logged in (`command -v codex` / `command -v claude`); if not, say
 so and carry on.
 
+For a design question (adding or generalising a mechanism), first search the
+repo for what already does that job and put the inventory in the question:
+existing implementations with paths, shared helpers, and exceptions. Ask which
+existing pattern to reuse before proposing a new one; a reviewer that only sees
+the plan will design around code it never saw.
+
 **From Claude, ask Codex** (read-only sandbox, no session kept):
 
 ```sh
