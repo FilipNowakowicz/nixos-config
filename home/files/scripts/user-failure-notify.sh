@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # Post "a user unit failed" to ntfy. Run by notify-failure@<unit>.service, which
-# a job's OnFailure= starts. The unit name is $1; NOTIFY_URL, NOTIFY_TOKEN_FILE
+# a job's OnFailure= starts. The unit name, with or without .service, is $1; NOTIFY_URL, NOTIFY_TOKEN_FILE
 # and NOTIFY_TAGS come from the service's environment.
 #
 # A unit whose failure needs a specific message sets NOTIFY_TITLE (and
