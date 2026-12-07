@@ -92,15 +92,16 @@ full grace window before the first check.
 
 The VM runs as a Spot VM (60-90% cheaper) to stretch the GCP credits. Google
 may reclaim it at any time with 30 s warning; it is then _stopped_, not
-deleted, so the disk and Nix store survive. The command running on it fails
-and a re-run reuses everything already built. Long runs (`validate.sh heavy`,
+deleted, so the disk and Nix store survive (`fsync-store-paths` makes every
+registered output durable even if the 30 s shutdown window runs out). The
+command running on it fails and a re-run reuses everything already built. Long runs (`validate.sh heavy`,
 a long `on-worker` job) can lose their progress this way: start those with
-`BUILDER_PROVISIONING=STANDARD` while the VM is off (a running VM keeps its
-model).
+`BUILDER_PROVISIONING=STANDARD`. That refuses to run on Spot: if the VM is
+already running on Spot, stop it first.
 
 `start_builder` switches the stopped VM to Spot before each start. If the
-zone has no Spot capacity, it switches it to standard pricing and starts it in
-place; the next start tries Spot again. Only when standard capacity is missing
+zone has no Spot capacity (any of Google's stockout errors), it switches it
+to standard pricing and starts it in place; the next start tries Spot again. Only when standard capacity is missing
 too does the zone move below run. CI needs `compute.instances.setScheduling`
 for the switch (`ciBuilderMove` in `infra/builder.tf`); without it CI starts
 the VM as it is. The weekly scheduled start has no fallback, so a Spot

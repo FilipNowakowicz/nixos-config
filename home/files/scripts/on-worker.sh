@@ -100,7 +100,8 @@ off_notice() {
 # builder_user, which on-worker.nix sets to jobs. A job can wait out another
 # VM's hold on the quota for longer than an interactive build would.
 start_vm() {
-  reachable && return 0
+  # BUILDER_PROVISIONING=STANDARD must check the model even on a running VM.
+  [[ ${BUILDER_PROVISIONING:-SPOT} == STANDARD ]] || ! reachable || return 0
   BUILDER_QUOTA_WAIT=${ON_WORKER_QUOTA_WAIT:-1800} start_builder ||
     die "could not start $builder_name"
 }

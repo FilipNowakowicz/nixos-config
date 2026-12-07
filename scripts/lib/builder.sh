@@ -187,14 +187,32 @@ resume_builder_move() {
   place_builder "$target"
 }
 
-# Switch the stopped VM to a pricing model. Scheduling can only change while it
-# is stopped; a running VM keeps its model, which is not an error.
+# Google reports a stockout in several forms; one test for all starts.
+capacity_exhausted() {
+  [[ $1 == *ZONE_RESOURCE_POOL_EXHAUSTED* || $1 == *POOL_CAPACITY_INSUFFICIENT* ||
+    $1 == *"does not have enough resources"* ]]
+}
+
+# Switch the VM to a pricing model. Scheduling can only change while it is
+# stopped: a VM still stopping (as after a Spot reclaim) is waited for, and a
+# running or booting one keeps its model, which fails only if STANDARD was
+# asked for and it is on Spot.
 set_builder_provisioning() {
-  local want=$1 state status model
-  state=$("${gcloud_cmd[@]}" compute instances describe "$builder_name" --zone "$builder_zone" \
-    --format='value(status,scheduling.provisioningModel)' 2>/dev/null) || return 1
-  read -r status model <<<"$state" || true
-  [[ $status == TERMINATED && ${model:-STANDARD} != "$want" ]] || return 0
+  local want=$1 state status model tries=40
+  while :; do
+    state=$("${gcloud_cmd[@]}" compute instances describe "$builder_name" --zone "$builder_zone" \
+      --format='value(status,scheduling.provisioningModel)' 2>/dev/null) || return 1
+    read -r status model <<<"$state" || true
+    if [[ $status != STOPPING ]] || ((--tries <= 0)); then break; fi
+    sleep 3
+  done
+  model=${model:-STANDARD}
+  [[ $model != "$want" ]] || return 0
+  if [[ $status != TERMINATED ]]; then
+    [[ $want == SPOT || -z $status ]] && return 0
+    echo "remote builder: $builder_name is $status on Spot; stop it first to run at the standard price" >&2
+    return 1
+  fi
   if [[ $want == SPOT ]]; then
     # Spot VMs cannot live-migrate; STOP keeps the disk when Google reclaims one.
     "${gcloud_cmd[@]}" compute instances set-scheduling "$builder_name" --zone "$builder_zone" \
@@ -208,13 +226,18 @@ set_builder_provisioning() {
 }
 
 # Start at the wanted price; if Spot has no capacity in the zone, retry at the
-# standard price before anything moves the VM.
+# standard price before anything moves the VM. An explicit STANDARD request
+# never starts on Spot: failing to switch is then an error.
 start_builder_priced() {
   if ! set_builder_provisioning "$builder_provisioning"; then
-    echo "remote builder: could not switch to $builder_provisioning pricing; starting as it is" >&2
+    if [[ $builder_provisioning == STANDARD ]]; then
+      start_output="could not switch to standard pricing"
+      return 1
+    fi
+    echo "remote builder: could not switch to Spot pricing; starting as it is" >&2
   fi
   start_builder_instance && return 0
-  [[ $builder_provisioning == SPOT && $start_output == *ZONE_RESOURCE_POOL_EXHAUSTED* ]] || return 1
+  [[ $builder_provisioning == SPOT ]] && capacity_exhausted "$start_output" || return 1
   echo "remote builder: no Spot capacity in $builder_zone; starting at the standard price" >&2
   if ! set_builder_provisioning STANDARD; then
     start_output="could not switch to standard pricing"
@@ -256,7 +279,7 @@ start_builder() {
         echo "remote builder: no CPU quota free (another VM holds it: gcloud compute instances list)" >&2
         return 1
       fi
-      if [[ $start_output != *ZONE_RESOURCE_POOL_EXHAUSTED* ]]; then
+      if ! capacity_exhausted "$start_output"; then
         echo "remote builder: could not start the VM (check gcloud project and login)" >&2
         return 1
       fi

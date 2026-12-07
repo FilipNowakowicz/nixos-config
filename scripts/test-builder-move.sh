@@ -16,7 +16,7 @@ model() { cat "$CLOUD.model" 2>/dev/null || echo STANDARD; }
 case "$2 $3" in
   "instances describe")
     [[ $4 == gcp-builder && $zone == "$(cat "$CLOUD.vm" 2>/dev/null)" ]] || exit 1
-    echo "TERMINATED $(model)"
+    echo "${STATUS:-TERMINATED} $(model)"
     ;;
   "instances set-scheduling")
     [[ ${SCHED_RC:-0} == 0 ]] || exit 1
@@ -32,6 +32,10 @@ case "$2 $3" in
         echo "Quota 'CPUS_ALL_REGIONS' exceeded. Limit: 16.0 globally."
         exit 1
       }
+    fi
+    if [[ $(model) == SPOT && " ${SPOT_FULL:-} " == *" $zone "* && -n ${SPOT_MSG:-} ]]; then
+      echo "$SPOT_MSG"
+      exit 1
     fi
     if full || { [[ $(model) == SPOT && " ${SPOT_FULL:-} " == *" $zone "* ]]; }; then
       echo ZONE_RESOURCE_POOL_EXHAUSTED
@@ -73,7 +77,7 @@ run_start() (
   source "$script_dir/lib/builder.sh"
   start_builder 2>/dev/null || return 1
   # shellcheck disable=SC2154 # builder_zone is set by the sourced lib/builder.sh
-  [[ ${1:-} == "$builder_zone" ]]
+  [[ -z ${1:-} || $1 == "$builder_zone" ]]
 )
 reset_cloud() {
   rm -f "$CLOUD".*
@@ -115,6 +119,29 @@ reset_cloud europe-west2-a
 printf SPOT >"$CLOUD.model"
 BUILDER_PROVISIONING=STANDARD run_start europe-west2-a
 [[ $(cat "$CLOUD.model") == STANDARD ]]
+
+# A stockout reported only as a message still falls back in place.
+reset_cloud europe-west2-a
+SPOT_FULL=europe-west2-a SPOT_MSG="The zone 'europe-west2-a' does not have enough resources available to fulfill the request." \
+  run_start europe-west2-a
+[[ $(cat "$CLOUD.model") == STANDARD ]] && ! grep -q 'snapshot' "$CLOUD.log"
+
+# STANDARD asked for while the VM runs on Spot fails instead of running on Spot.
+reset_cloud europe-west2-a
+printf SPOT >"$CLOUD.model"
+if STATUS=RUNNING BUILDER_PROVISIONING=STANDARD run_start; then
+  echo 'ran on Spot after STANDARD was asked for' >&2
+  exit 1
+fi
+if grep -q 'instances start' "$CLOUD.log"; then exit 1; fi
+# ... and refused scheduling with STANDARD asked for does not start either.
+reset_cloud europe-west2-a
+printf SPOT >"$CLOUD.model"
+if SCHED_RC=1 BUILDER_PROVISIONING=STANDARD run_start; then
+  echo 'started on Spot after the switch to STANDARD failed' >&2
+  exit 1
+fi
+if grep -q 'instances start' "$CLOUD.log"; then exit 1; fi
 
 # A refused scheduling change (CI's account) still starts the VM as it is.
 reset_cloud europe-west2-a
