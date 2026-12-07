@@ -44,6 +44,7 @@ in
     ./restore-drill.nix
     ./heartbeat.nix
     ./tailnet-presence.nix
+    ./spotify-poller.nix
     ./audits.nix
     ./hardening.nix
     ./build-resource-limits.nix
@@ -185,6 +186,11 @@ in
         builder = "wo";
         homeserver = "wo";
       };
+    };
+
+    homeserverSpotifyPoller = {
+      enable = true;
+      ntfyTokenFile = config.sops.secrets.ntfy_token_homeserver.path;
     };
   };
 

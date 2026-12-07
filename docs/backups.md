@@ -138,7 +138,8 @@ Source: [homeserver backups](../hosts/homeserver-gcp/backups.nix).
 ### Restic job `b2`
 
 Daily B2 backup with `critical` retention. Paths are `/var/lib/grafana`,
-`/var/lib/restic-backup-canary`, and `/var/lib/restic-staging/adguardhome`.
+`/var/lib/restic-backup-canary`, `/var/lib/restic-staging/adguardhome`, and
+`/var/lib/spotify-poller/raw` (not the refresh token beside it).
 Before backup, the job writes a known canary, copies `/var/lib/AdGuardHome/` into
 the staging directory with rsync, and creates a consistent Grafana SQLite copy
 at `/var/lib/grafana/grafana.db.backup`. It excludes the live `grafana.db`, its

@@ -47,6 +47,12 @@ let
           "/var/lib/grafana"
           "/var/lib/restic-backup-canary"
           "/var/lib/restic-staging/adguardhome"
+          "/var/lib/spotify-poller/raw"
+        ];
+        tokenPaths = [
+          "/var/lib"
+          "/var/lib/spotify-poller"
+          "/var/lib/spotify-poller/token.json"
         ];
         violations = lib.filter (msg: msg != "") [
           (lib.optionalString (
@@ -66,6 +72,9 @@ let
             (backup.timerConfig.OnCalendar or null) != "daily"
           ) "services.restic.backups.b2.timerConfig.OnCalendar must be \"daily\"")
           (lib.optionalString (!pathCheck.passed) pathCheck.message)
+          (lib.optionalString (
+            lib.intersectLists tokenPaths backup.paths != [ ]
+          ) "the Spotify refresh token must stay out of services.restic.backups.b2.paths")
         ];
       in
       mkResult (violations == [ ]) (lib.concatStringsSep "; " violations);
@@ -101,6 +110,12 @@ let
   };
 in
 {
+  checks.homeserver-spotify-poller = pkgs.runCommand "homeserver-spotify-poller" { } ''
+    cp ${./spotify-poller}/*.py .
+    ${lib.getExe pkgs.python3} test_poll.py
+    touch "$out"
+  '';
+
   checks.homeserver-kernel-reboot =
     let
       service = nixosConfigurations.homeserver-gcp.config.systemd.services.reboot-if-kernel-changed;

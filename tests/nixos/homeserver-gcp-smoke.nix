@@ -66,6 +66,35 @@ let
         timeout=60,
     )
   '';
+
+  # fintrack's side of the Spotify poller: the commands its push_token and pull
+  # run over SSH. The VM can't reach Spotify, so the run ends as a long outage,
+  # after the reconnect reminder has gone through the sandbox to ntfy.
+  spotifyChecks = ''
+    spotify = "/var/lib/spotify-poller"
+    server.succeed("systemctl start spotify-poller.service")  # no token yet: skipped
+    server.succeed(
+        "jq -n --arg at \"$(date -u -d '171 days ago' +%Y-%m-%dT%H:%M:%S+00:00)\""
+        " '{client_id: \"id\", refresh_token: \"secret\", connected_at: $at}'"
+        " | su user -c 'sudo install -m 600 -o spotify-poller -g spotify-poller"
+        f" /dev/stdin {spotify}/token.json'"
+    )
+    server.fail("systemctl start spotify-poller.service")
+    server.succeed(
+        f"{poll_main} | jq -se 'any(.[]; .title == \"Reconnect Spotify soon\""
+        " and (.tags | index(\"source-homeserver\")))'"
+    )
+
+    server.succeed(
+        f"systemd-run --wait -p User=spotify-poller -p UMask=0027 ${pkgs.coreutils}/bin/touch {spotify}/raw/smoke.json"
+    )
+    server.succeed(
+        f"su user -c 'rsync -a --ignore-existing --exclude=.* --chmod=D700,F600 {spotify}/raw/ /tmp/pulled/'"
+    )
+    server.succeed("test -f /tmp/pulled/smoke.json")
+    server.fail(f"su user -c 'cat {spotify}/token.json'")
+  '';
+
   # Throwaway attic cache keypair; the JWT key is generated at boot.
   smokeCacheKeypair = pkgs.writeText "smoke-cache-keypair" "smoke-cache-1:BydnatGgj4Kg6gYoCgb7XziABuW7pma+ZP/khOQMpXq6MfcvA/fJjognckEw6vZ2J0War9KY9BIAK9FnaLN6jA==";
   smokeCachePublicKey = "smoke-cache-1:ujH3LwP3yY6IJ3JBMOr2didFmq/SmPQSACvRZ2izeow=";
@@ -83,6 +112,8 @@ in
         imports = [
           ../../hosts/homeserver-gcp/nginx.nix
           ../../hosts/homeserver-gcp/ntfy.nix
+          ../../hosts/homeserver-gcp/spotify-poller.nix
+          ../../modules/nixos/profiles/meta.nix
           ../../modules/nixos/profiles/observability
           ../../modules/nixos/services/systemd-failure-notify.nix
           ../../hosts/homeserver-gcp/attic.nix
@@ -134,6 +165,11 @@ in
             };
           };
 
+          homeserverSpotifyPoller = {
+            enable = true;
+            ntfyTokenFile = ntfyTokenFiles.homeserver;
+          };
+
           observability = {
             enable = true;
             grafana = {
@@ -168,6 +204,13 @@ in
             };
           };
         };
+
+        # The login fintrack uses, with the host's passwordless sudo.
+        users.users.user = {
+          isNormalUser = true;
+          extraGroups = [ "wheel" ];
+        };
+        security.sudo.wheelNeedsPassword = false;
 
         users.groups.alertmanager-webhook = { };
         systemd.services = {
@@ -359,6 +402,7 @@ in
           pkgs.curl
           pkgs.python3
           pkgs.jq
+          pkgs.rsync
           pkgs.prometheus.cli
           pkgs.attic-client
           pkgs.attic-server
@@ -382,6 +426,7 @@ in
       "server.wait_for_unit(\"nginx.service\")"
       "server.wait_for_unit(\"ntfy-sh.service\")"
       ntfyChecks
+      spotifyChecks
       ""
       "# / -> redirects to Grafana"
       "server.wait_until_succeeds("
