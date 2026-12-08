@@ -266,6 +266,10 @@ rec {
                 "builder->server:2586"
                 "phone->server:2586"
                 "workstation->server:2586"
+                # fintrack's overview page (personal finances): the owner's
+                # workstation and phone only.
+                "phone->server:8444"
+                "workstation->server:8444"
                 "ci->server:22"
                 "ci-builder->builder:22"
                 "workstation->builder:22"

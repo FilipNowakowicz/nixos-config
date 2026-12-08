@@ -12,7 +12,7 @@ let
   inherit (invariants) mkResult requirePaths;
 
   homeserverSshAndHttpsTailscaleOnly = {
-    name = "SSH, HTTPS, ntfy and the binary cache stay Tailscale-only";
+    name = "SSH, HTTPS, ntfy, the binary cache and the fintrack page stay Tailscale-only";
     check =
       cfg:
       invariants.checkTCPPortsRestrictedToInterface {
@@ -22,6 +22,7 @@ let
           443
           (import ../../lib/ntfy.nix { }).port
           (import ../../lib/binary-cache.nix).fleetCache.port
+          cfg.profiles.homeserverFintrackOverview.port
         ];
       } cfg;
   };
@@ -49,6 +50,13 @@ let
           "/var/lib/restic-staging/adguardhome"
           "/var/lib/spotify-poller/raw"
         ];
+        # fintrack's overview page is personal financial data that fintrack
+        # can rebuild at any time, so it stays out of the off-site backups.
+        fintrackPaths = [
+          "/var/lib"
+          cfg.profiles.homeserverFintrackOverview.dir
+          "${cfg.profiles.homeserverFintrackOverview.dir}/overview.html"
+        ];
         tokenPaths = [
           "/var/lib"
           "/var/lib/spotify-poller"
@@ -75,6 +83,9 @@ let
           (lib.optionalString (
             lib.intersectLists tokenPaths backup.paths != [ ]
           ) "the Spotify refresh token must stay out of services.restic.backups.b2.paths")
+          (lib.optionalString (
+            lib.intersectLists fintrackPaths backup.paths != [ ]
+          ) "the fintrack overview page must stay out of services.restic.backups.b2.paths")
         ];
       in
       mkResult (violations == [ ]) (lib.concatStringsSep "; " violations);

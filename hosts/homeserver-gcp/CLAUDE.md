@@ -18,6 +18,7 @@ Status: **active** — deployed on GCP and accessible via Tailscale.
 - **Attic binary cache** — `atticd` behind nginx on HTTPS port 8443
   (tailnet-only), chunks in GCS; see [Binary cache](#binary-cache)
 - **Spotify poller** — keeps Spotify's recently played tracks for fintrack (see [Spotify poller](#spotify-poller))
+- **fintrack overview** — serves the finance overview page fintrack uploads, tailnet-only on HTTPS port 8444 (see [fintrack overview](#fintrack-overview))
 - **Restic/B2** — off-site backups to Backblaze B2 (`/var/lib/grafana`, staged AdGuard state, raw Spotify responses, and a restore canary)
 - **GCE snapshots** — daily 7-day boot disk snapshots for fast provider-local rollback
 
@@ -219,6 +220,29 @@ the last 50 plays. The laptop side is fintrack in
   but the daily GCE boot-disk snapshots cover the whole disk, so it is in those.
 - **Check** — `systemctl start spotify-poller` runs it now;
   `journalctl -u spotify-poller` shows refusals and skipped outages.
+
+## fintrack overview
+
+`fintrack-overview.nix` serves the overview page that fintrack
+(`FilipNowakowicz/finance-tracking`) builds on the laptop. The data and its
+sync stay on the laptop; this host only receives the finished file.
+
+- **Upload** — after each sync fintrack runs
+  `rsync -t --perms --chmod=F640 ~/.local/share/fintrack/overview.html user@homeserver-gcp:/var/lib/fintrack-overview/overview.html`.
+  The directory is `2750 user:fintrack-overview` (setgid). Do not upload with
+  `-a`/`-g`: that sets the laptop's group, which nginx cannot read.
+- **Reach** — `https://homeserver-gcp.tail90fc7a.ts.net:8444/`, nginx with the
+  Tailscale cert, tailscale0 only. The ACL admits 8444 from `tag:workstation`
+  and `tag:phone` alone (plus admin devices through break-glass). Only
+  `nginx` is in the `fintrack-overview` group, so no other account reads it.
+  `/` serves the page, everything else is 404. It is sent with `no-store` and a
+  CSP that allows no outside requests.
+- **Alert** — `fintrack-overview-stale-check` runs hourly and posts to ntfy
+  when the page is 48 h old, or has never arrived, repeating once a day.
+- **Backup** — none: fintrack can always rebuild it, and `checks.nix` keeps it
+  out of restic. The daily GCE boot-disk snapshots still hold it for 7 days.
+- **Check** — `systemctl start fintrack-overview-stale-check`;
+  `curl -sI https://homeserver-gcp.tail90fc7a.ts.net:8444/` from `main`.
 
 ## Provisioning & First Deploy
 
