@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-08-preflight-browser-download-destination
+date: 2026-12-08
+expires: 2027-03-08
+status: rejected
+agent: miner-codex
+scope: "global"
+type: "workflow-gotcha"
+route: "promote-skill"
+best_form: "skill"
+dedupe_key: "agent-desktop:download-directory-missing-in-browser-context"
+cost: "Three rejected browser calls for one missing directory."
+observation: "The private browser rejected the same download directory three times. A path chosen in the caller's scratchpad is not evidence that the browser can use it."
+proposed_upgrade: "Add a private-browser download recipe: choose a destination visible to the browser, create and verify the directory in the context that owns it, then request the download. On `No such directory`, correct the destination before retrying and verify where the file landed."
+evidence: ["8572d5f55627: three `mcp__agent-desktop__desktop_browser` calls returned `ValueError: No such directory: …/scratchpad/dl`."]
+targets: ["agents/skills/private-browser-download/SKILL.md"]
+resolved: 2026-12-08
+resolution: "This belongs to the agent-desktop repo, not nix. `private_path` in agent-desktop's src/agent_desktop/worker.py creates missing folders inside the session home and refuses folders elsewhere with a bare `No such directory`. The fix is a clearer error or tool description there, not a personal skill. Noted under other_repos."

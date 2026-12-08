@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-08-bound-mail-inspection-before-fetching-bodies
+date: 2026-12-08
+expires: 2027-03-08
+status: rejected
+agent: miner-codex
+scope: "global"
+type: "tooling-wish"
+route: "promote-skill"
+best_form: "skill"
+dedupe_key: "mail:full-message-fetch-exceeds-context-budget"
+cost: "Two oversized responses totaling over 211,000 characters; neither delivered its requested content inline."
+observation: "Two consecutive full-message reads exceeded the tool output limit. The tool had already saved the first result, so another unbounded fetch was not needed to learn how large these messages were."
+proposed_upgrade: "Add a mail-inspection skill that starts with a narrow query and metadata or snippets, then reads only the MIME part needed for the question. If a connector saves an oversized response locally, extract bounded fields from that artifact rather than fetching the body again. Keep raw mail out of reports and fixtures."
+evidence: ["56abadd3bb78: `mcp__claude_ai_Gmail__get_message` returned `result (105,456 characters) exceeds maximum allowed tokens. Output has been saved`.","56abadd3bb78: a second `get_message` returned `result (105,848 characters) exceeds maximum allowed tokens`."]
+targets: ["agents/skills/mail-inspection/SKILL.md"]
+resolved: 2026-12-08
+resolution: "One-off from a single session with the Gmail connector. The harness already saves oversized output and gives its path, so the lesson is just 'read the saved file instead of fetching again'. A new mail skill is not worth its context cost on one instance."

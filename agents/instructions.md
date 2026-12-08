@@ -69,3 +69,8 @@ minute.
 
 Before calling a link ready, request that exact URL (path included) and say
 where the probe ran. If the user's device can't be tested, call it unverified.
+
+## Shell commands
+
+zsh does not word-split `$var`: keep a reusable command prefix in an array,
+`p=(nix shell nixpkgs#jq -c jq); "${p[@]}" ...`, never a string or `eval`.
