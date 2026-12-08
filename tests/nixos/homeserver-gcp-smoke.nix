@@ -95,6 +95,31 @@ let
     server.fail(f"su user -c 'cat {spotify}/token.json'")
   '';
 
+  # fintrack's upload as it runs it (rsync as the primary user), what may read
+  # the page, the vhost refusing local clients (a single VM has no tailnet
+  # address to be admitted from), and the stale alert.
+  fintrackChecks = ''
+    overview = "/var/lib/fintrack-overview/overview.html"
+    server.succeed("systemctl start fintrack-overview-stale-check.service")  # just started: quiet
+    server.succeed("echo '<p>smoke</p>' > /tmp/overview.html && chmod 600 /tmp/overview.html && chown user /tmp/overview.html")
+    server.succeed(f"su user -c 'rsync -t --perms --chmod=F640 /tmp/overview.html {overview}'")
+    assert server.succeed(f"stat -c '%a %U %G' {overview}").strip() == "640 user fintrack-overview"
+    server.succeed(f"su -s /bin/sh nginx -c 'cat {overview}' | grep -q smoke")
+    server.fail(f"su -s /bin/sh spotify-poller -c 'cat {overview}'")
+    for path in ("/", "/overview.html", "/missing"):
+        status = server.succeed(
+            f"curl -sk -o /dev/null -w '%{{http_code}}' https://${testFqdn}:8444{path}"
+        )
+        assert status == "403", f"{path}: {status}"
+
+    server.succeed(f"touch -d '3 days ago' {overview}")
+    server.succeed("systemctl start fintrack-overview-stale-check.service")
+    server.succeed(
+        f"{poll_main} | jq -se 'any(.[]; .title == \"fintrack overview is stale\""
+        " and (.tags | index(\"source-homeserver\")))'"
+    )
+  '';
+
   # Throwaway attic cache keypair; the JWT key is generated at boot.
   smokeCacheKeypair = pkgs.writeText "smoke-cache-keypair" "smoke-cache-1:BydnatGgj4Kg6gYoCgb7XziABuW7pma+ZP/khOQMpXq6MfcvA/fJjognckEw6vZ2J0War9KY9BIAK9FnaLN6jA==";
   smokeCachePublicKey = "smoke-cache-1:ujH3LwP3yY6IJ3JBMOr2didFmq/SmPQSACvRZ2izeow=";
@@ -113,6 +138,7 @@ in
           ../../hosts/homeserver-gcp/nginx.nix
           ../../hosts/homeserver-gcp/ntfy.nix
           ../../hosts/homeserver-gcp/spotify-poller.nix
+          ../../hosts/homeserver-gcp/fintrack-overview.nix
           ../../modules/nixos/profiles/meta.nix
           ../../modules/nixos/profiles/observability
           ../../modules/nixos/services/systemd-failure-notify.nix
@@ -167,6 +193,14 @@ in
 
           homeserverSpotifyPoller = {
             enable = true;
+            ntfyTokenFile = ntfyTokenFiles.homeserver;
+          };
+
+          homeserverFintrackOverview = {
+            enable = true;
+            fqdn = testFqdn;
+            sslCertificate = "/var/lib/nginx-certs/homeserver-gcp.crt";
+            sslCertificateKey = "/var/lib/nginx-certs/homeserver-gcp.key";
             ntfyTokenFile = ntfyTokenFiles.homeserver;
           };
 
@@ -427,6 +461,7 @@ in
       "server.wait_for_unit(\"ntfy-sh.service\")"
       ntfyChecks
       spotifyChecks
+      fintrackChecks
       ""
       "# / -> redirects to Grafana"
       "server.wait_until_succeeds("

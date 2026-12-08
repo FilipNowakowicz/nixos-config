@@ -45,6 +45,7 @@ in
     ./heartbeat.nix
     ./tailnet-presence.nix
     ./spotify-poller.nix
+    ./fintrack-overview.nix
     ./audits.nix
     ./hardening.nix
     ./build-resource-limits.nix
@@ -190,6 +191,14 @@ in
 
     homeserverSpotifyPoller = {
       enable = true;
+      ntfyTokenFile = config.sops.secrets.ntfy_token_homeserver.path;
+    };
+
+    homeserverFintrackOverview = {
+      enable = true;
+      fqdn = tailnetFQDN;
+      sslCertificate = "/var/lib/nginx-certs/homeserver-gcp.crt";
+      sslCertificateKey = "/var/lib/nginx-certs/homeserver-gcp.key";
       ntfyTokenFile = config.sops.secrets.ntfy_token_homeserver.path;
     };
   };

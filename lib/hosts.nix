@@ -126,6 +126,7 @@ let
             3001 # AdGuard web UI
             2586 # ntfy (lib/ntfy.nix)
             fleetCachePort # attic binary cache (substitute)
+            8444 # fintrack overview page (hosts/homeserver-gcp/fintrack-overview.nix)
           ];
           # gcp-builder has no other resolver: AdGuard is the tailnet-wide
           # global nameserver, so without DNS it cannot resolve cache.nixos.org
@@ -138,8 +139,12 @@ let
             2586
             fleetCachePort
           ];
-          # The phone subscribes to ntfy, and reaches nothing else here.
-          phone = [ 2586 ];
+          # The phone subscribes to ntfy and reads the fintrack overview page,
+          # and reaches nothing else here.
+          phone = [
+            2586
+            8444
+          ];
           # External CI runners use a pre-approved tag and only need SSH for
           # the homeserver's CI maintenance/deployment surface.
           ci = [ 22 ];
