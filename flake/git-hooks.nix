@@ -41,7 +41,10 @@ git-hooks.lib.${system}.run {
       files = "";
     };
     deadnix.enable = true;
-    shellcheck.enable = true;
+    shellcheck = {
+      enable = true;
+      excludes = [ "\\.zsh$" ]; # shellcheck cannot parse zsh
+    };
 
     statix-staged = {
       enable = true;

@@ -18,6 +18,7 @@
     ../../profiles/phone.nix
     ../../profiles/phone-backup.nix
     ../../profiles/python-development.nix
+    ../../profiles/shell-log.nix
   ];
 
   # This user's phone and secrets for the presets imported above.
