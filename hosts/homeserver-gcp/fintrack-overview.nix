@@ -5,7 +5,8 @@
 # - Upload: the primary user rsyncs the file into `dir` over SSH, as fintrack
 #   already does for the Spotify data. The directory is setgid to its own
 #   group, whose only member is nginx, so a new file is readable by its owner
-#   and the web server and by no other account.
+#   and the web server and by no other account. The stale check gets only
+#   traverse (x) on the directory, through an ACL, to stat the file.
 # - Serving: nginx, with the Tailscale certificate, on its own port that the
 #   firewall opens on tailscale0 only. A separate port lets the tailnet ACL
 #   admit exactly the workstation and the phone (lib/hosts.nix), without also
@@ -27,6 +28,7 @@ let
   name = "fintrack-overview";
   file = "${cfg.dir}/overview.html";
   checkName = "${name}-stale-check";
+  checkGroup = "${name}-check";
 
   staleCheck = pkgs.writeShellApplication {
     name = checkName;
@@ -109,6 +111,7 @@ in
   config = lib.mkIf cfg.enable {
     users = {
       groups.${name} = { };
+      groups.${checkGroup} = { };
       users.nginx.extraGroups = [ name ];
     };
 
@@ -116,6 +119,7 @@ in
     # directory's group rather than the uploader's.
     systemd.tmpfiles.rules = [
       "d ${cfg.dir} 2750 ${config.profiles.primaryUser} ${name} -"
+      "a+ ${cfg.dir} - - - - group:${checkGroup}:--x"
     ];
 
     services.nginx.virtualHosts.${name} = {
@@ -132,7 +136,16 @@ in
       root = cfg.dir;
       # The page is self-contained: inline styles and scripts, data: images,
       # no requests anywhere. The policy keeps it that way.
+      #
+      # The firewall admits 8444 on tailscale0 only, but nginx binds every
+      # address, so the access rules also refuse this host's own processes
+      # (loopback, or a connection to its own tailnet address) and anything
+      # from outside the tailnet ranges.
       extraConfig = ''
+        if ($remote_addr = $server_addr) { return 403; }
+        allow 100.64.0.0/10;
+        allow fd7a:115c:a1e0::/48;
+        deny all;
         add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
         add_header Content-Security-Policy "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" always;
         add_header X-Frame-Options "DENY" always;
@@ -155,8 +168,9 @@ in
         serviceConfig = {
           Type = "oneshot";
           DynamicUser = true;
-          # Only to stat the page through the 0750 directory.
-          SupplementaryGroups = [ name ];
+          # Traverse-only on the directory (tmpfiles ACL): it can stat the
+          # page but not read it.
+          SupplementaryGroups = [ checkGroup ];
           StateDirectory = checkName;
           LoadCredential = [ "ntfy_token:${toString cfg.ntfyTokenFile}" ];
           ExecStart = lib.getExe staleCheck;

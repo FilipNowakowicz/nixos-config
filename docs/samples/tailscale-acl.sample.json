@@ -5,7 +5,11 @@
       "dst": ["tag:server:53", "tag:server:2586", "tag:server:8443"],
       "src": ["tag:builder"]
     },
-    { "action": "accept", "dst": ["tag:server:22"], "src": ["tag:ci"] },
+    {
+      "action": "accept",
+      "dst": ["tag:server:22"],
+      "src": ["tag:ci"]
+    },
     {
       "action": "accept",
       "dst": ["tag:builder:22"],
@@ -15,6 +19,7 @@
       "action": "accept",
       "dst": [
         "tag:server:2586",
+        "tag:server:8444",
         "tag:workstation:1716",
         "tag:workstation:1739",
         "tag:workstation:1740",
@@ -68,6 +73,7 @@
         "tag:server:2586",
         "tag:server:3001",
         "tag:server:8443",
+        "tag:server:8444",
         "tag:workstation:22"
       ],
       "src": ["tag:workstation"]
@@ -77,9 +83,15 @@
       "dst": ["autogroup:internet:*"],
       "src": ["autogroup:admin", "tag:phone", "tag:workstation"]
     },
-    { "action": "accept", "dst": ["*:*"], "src": ["autogroup:admin"] }
+    {
+      "action": "accept",
+      "dst": ["*:*"],
+      "src": ["autogroup:admin"]
+    }
   ],
-  "autoApprovers": { "exitNode": ["tag:server"] },
+  "autoApprovers": {
+    "exitNode": ["tag:server"]
+  },
   "tagOwners": {
     "tag:builder": ["autogroup:admin"],
     "tag:ci": ["autogroup:admin"],

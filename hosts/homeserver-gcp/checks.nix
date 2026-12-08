@@ -52,11 +52,16 @@ let
         ];
         # fintrack's overview page is personal financial data that fintrack
         # can rebuild at any time, so it stays out of the off-site backups.
-        fintrackPaths = [
-          "/var/lib"
-          cfg.profiles.homeserverFintrackOverview.dir
-          "${cfg.profiles.homeserverFintrackOverview.dir}/overview.html"
-        ];
+        # Any backup root that contains the directory counts, not just an
+        # exact match.
+        fintrackDir = cfg.profiles.homeserverFintrackOverview.dir;
+        fintrackPaths = lib.filter (
+          p:
+          let
+            root = lib.removeSuffix "/" p;
+          in
+          root == "" || root == fintrackDir || lib.hasPrefix "${root}/" fintrackDir
+        ) backup.paths;
         tokenPaths = [
           "/var/lib"
           "/var/lib/spotify-poller"
@@ -84,7 +89,7 @@ let
             lib.intersectLists tokenPaths backup.paths != [ ]
           ) "the Spotify refresh token must stay out of services.restic.backups.b2.paths")
           (lib.optionalString (
-            lib.intersectLists fintrackPaths backup.paths != [ ]
+            fintrackPaths != [ ]
           ) "the fintrack overview page must stay out of services.restic.backups.b2.paths")
         ];
       in
