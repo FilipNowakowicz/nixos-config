@@ -66,9 +66,17 @@ let
     dir = fintrackSnapshotDir;
   };
 
+  # Browsing history that Firefox itself expires; written by the same timer.
+  fintrackArchiveSnapshot = sqliteSnapshot {
+    name = "fintrack-archive";
+    db = "${fintrackData}/archive.sqlite";
+    dir = fintrackSnapshotDir;
+  };
+
   prepareBackup = pkgs.writeShellScript "restic-backups-local-prepare" ''
     ${ankiSnapshot}
     ${fintrackSnapshot}
+    ${fintrackArchiveSnapshot}
   '';
 
   inherit (config.lib.profiles.observability) mkPromScript;
@@ -144,6 +152,7 @@ in
         "${home}/.claude"
         "${home}/.claude.json"
         "${home}/.local/share/quiet-shell/notes.md" # quick notes (SUPER+SHIFT+N)
+        "${home}/.local/state/shell-log/commands.tsv" # home/profiles/shell-log.nix
         "${home}/.config/sops"
         "/etc/machine-id"
         "/etc/ssh/ssh_host_ed25519_key"
@@ -171,7 +180,8 @@ in
         "${ankiSnapshotDir}"
         # fintrack (~/finance-tracking): hand-tuned category rules exist
         # nowhere else; the ledger is ~1000 rows. Bank sessions save two
-        # sign-ins. The ledger goes in as a verified copy (fintrackSnapshot).
+        # sign-ins. The ledger and the browsing archive go in as
+        # verified copies (fintrackSnapshot, fintrackArchiveSnapshot).
         # Not listed: raw/, rates/ and overview.html (refetchable or
         # regenerated) and enablebanking.pem (the API key; reissue it in the
         # Enable Banking dashboard). Everything is encrypted by restic before

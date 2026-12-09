@@ -161,10 +161,10 @@ Important covered state:
   that copy is what gets backed up. To restore, place it as
   `local/workspace/state.sqlite3`.
 - fintrack: `~/.config/fintrack/{categories,config}.toml`, bank
-  `state/sessions.json`, and a verified ledger copy in
-  `~/.local/share/fintrack/restic-snapshot/` (the live `ledger.sqlite` is never
-  read; the timer writes it at 07:00/19:00). To restore, place the copy as
-  `ledger.sqlite` and keep modes at 600. `enablebanking.pem` is left out: reissue
+  `state/sessions.json`, and verified copies of `ledger.sqlite` and
+  `archive.sqlite` (browsing history) in `~/.local/share/fintrack/restic-snapshot/`
+  (the live files are never read; the timer writes them at 07:00/19:00). To
+  restore, place the copies under the same names and keep modes at 600. `enablebanking.pem` is left out: reissue
   it in the Enable Banking dashboard.
 - Not covered by design: tracked code (on GitHub), linked worktrees,
   downloaded data (Betfair archives, course PDFs, lecture videos), and VM

@@ -158,6 +158,7 @@
       size = 10000;
       save = 10000;
       ignoreAllDups = true;
+      extended = true; # keep the time of each command
       share = true;
       append = true;
     };

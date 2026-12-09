@@ -833,6 +833,8 @@ let
         "home/user/.config/fintrack/config.toml"
         "home/user/.local/share/fintrack/state/sessions.json"
         "home/user/.local/share/fintrack/restic-snapshot/ledger.sqlite"
+        "home/user/.local/share/fintrack/restic-snapshot/archive.sqlite"
+        "home/user/.local/state/shell-log/commands.tsv"
       ];
       dropped = [
         "home/user/trading/data/betfair/marker"
@@ -845,6 +847,7 @@ let
         "home/user/.config/gcloud/credentials.db"
         "home/user/.config/fintrack/enablebanking.pem"
         "home/user/.local/share/fintrack/ledger.sqlite"
+        "home/user/.local/share/fintrack/archive.sqlite"
         "home/user/.local/share/fintrack/raw/marker"
         "home/user/.local/share/fintrack/rates/marker"
         "home/user/.local/share/fintrack/overview.html"
