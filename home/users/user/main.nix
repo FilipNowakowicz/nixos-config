@@ -6,6 +6,7 @@
 }:
 {
   imports = [
+    ../../profiles/activity-log.nix
     ../../profiles/agent-desktop.nix
     ../../profiles/agent-guards.nix
     ../../profiles/agent-learning.nix

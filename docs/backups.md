@@ -49,6 +49,7 @@ Its complete configured path list is:
   `.config/gcloud`, `.local/share/Anki2`, `.config/chromium`,
   `.local/share/kwalletd`, `.codex`, `.claude`, `.claude.json`,
   `.local/share/quiet-shell/notes.md`, `.local/state/shell-log/commands.tsv`,
+  `.local/state/activity`,
   `.config/sops`, and fintrack's
   `.config/fintrack/{categories,config}.toml`, `.local/share/fintrack/state/sessions.json`
   and verified copies of its ledger and browsing archive in `.local/share/fintrack/restic-snapshot/`

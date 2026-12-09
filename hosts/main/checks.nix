@@ -835,6 +835,7 @@ let
         "home/user/.local/share/fintrack/restic-snapshot/ledger.sqlite"
         "home/user/.local/share/fintrack/restic-snapshot/archive.sqlite"
         "home/user/.local/state/shell-log/commands.tsv"
+        "home/user/.local/state/activity/events-2026-12.jsonl"
       ];
       dropped = [
         "home/user/trading/data/betfair/marker"
