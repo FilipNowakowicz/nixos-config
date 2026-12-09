@@ -153,6 +153,7 @@ in
         "${home}/.claude.json"
         "${home}/.local/share/quiet-shell/notes.md" # quick notes (SUPER+SHIFT+N)
         "${home}/.local/state/shell-log/commands.tsv" # home/profiles/shell-log.nix
+        "${home}/.local/state/activity" # home/profiles/activity-log.nix
         "${home}/.config/sops"
         "/etc/machine-id"
         "/etc/ssh/ssh_host_ed25519_key"
