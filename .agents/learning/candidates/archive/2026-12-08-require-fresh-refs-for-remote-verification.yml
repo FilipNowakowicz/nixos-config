@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-08-require-fresh-refs-for-remote-verification
+date: 2026-12-08
+expires: 2027-03-08
+status: rejected
+agent: miner-codex
+scope: "global"
+type: "behavior-upgrade"
+route: "promote-doc"
+best_form: "doc"
+dedupe_key: "git:failed-fetch-followed-by-cached-remote-proof"
+cost: "Two sessions produced plausible branch evidence after the command intended to refresh it failed."
+observation: "A failed fetch was followed by a successful ancestry check against cached `origin/main`. The success message looked like confirmation of current remote state."
+proposed_upgrade: "Require freshness-dependent Git checks to run only on fetch success: `git fetch origin && git merge-base --is-ancestor \"$sha\" origin/main`. If fetching fails, report the cached result as local-only or verify the current branch head through an authenticated remote query."
+evidence: ["f9d594babbbf: `git fetch -q origin; git merge-base --is-ancestor f2e3b467 origin/main && echo \"poller in origin/main\"` printed both `Permission denied (publickey)` and `poller in origin/main`.","4b4d68ead6ed: the failed `$G fetch` was followed by log output beginning `ce1932c Merge pull request #33`."]
+targets: ["agents/instructions.md"]
+resolved: 2026-12-08
+resolution: "Only one real case: in f9d594babbbf the agent separated fetch and check with `;` and the fetch's `Permission denied` error was in the output. The second case (4b4d68ead6ed) failed only because `$G` held a multi-word string, which is the zsh word-splitting problem promoted above. The general advice (use && when a step depends on the one before) is not worth space in the global instructions."

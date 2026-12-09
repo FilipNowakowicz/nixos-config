@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-08-use-argv-for-shell-command-prefixes
+date: 2026-12-08
+expires: 2027-03-08
+status: promoted
+agent: miner-codex
+scope: "global"
+type: "workflow-gotcha"
+route: "promote-doc"
+best_form: "doc"
+dedupe_key: "shell:multiword-command-prefix-in-zsh-scalar"
+cost: "Failed invocations in four sessions across three projects; several loops repeated the same failure for each input."
+observation: "In four sessions, zsh treated a command and its arguments stored in a scalar as one executable name. Changing the tool from gcloud to jq, Git, or a container wrapper did not change the failure."
+proposed_upgrade: "Add one shell example to the global instructions: use `cmd=(nix shell nixpkgs#jq -c jq); \"${cmd[@]}\" ...` for a reusable command prefix, or call it directly. Do not use `eval` to recover argument boundaries."
+evidence: ["5c7b839f1882: `command not found: nix shell nixpkgs#google-cloud-sdk -c gcloud`","e747ae74efbb: `command not found: nix shell nixpkgs#jq -c jq`","4b4d68ead6ed: `command not found: git -c credential.helper= -c credential.helper=!gh\\ auth\\ git-credential`","aa79916afd94: `no such file or directory: …/pod/p exec ikw`"]
+targets: ["agents/instructions.md"]
+resolved: 2026-12-08
+resolution: "Happened in four sessions across three projects. I checked it in zsh: `P=\"echo a b\"; $P x` fails with `command not found: echo a b`, and the array form works. I added a short 'Shell commands' section to agents/instructions.md (net +5 lines) that says to use an array, not a string or eval."
