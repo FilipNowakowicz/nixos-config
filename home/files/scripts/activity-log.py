@@ -301,11 +301,14 @@ def lock_watch(log):
                 log.emit("presence", state="locked" if locked else "unlocked")
             state["locked"] = locked
 
-    poll(log, "lock", 2, step)
+    poll(log, "lock", 5, step)
 
 
-def system_bus(log):
-    """logind sleep, UPower lid and BlueZ connections, from the system bus."""
+def system_bus(log, network_changed):
+    """logind sleep, UPower lid and BlueZ connections, from the system bus.
+
+    NetworkManager signals only wake the network source, which reads the state.
+    """
     import asyncio
 
     from dbus_next import BusType, Message, MessageType
@@ -327,6 +330,7 @@ def system_bus(log):
             "interface='org.freedesktop.DBus.Properties',member='PropertiesChanged'",
             "type='signal',sender='org.bluez',interface='org.freedesktop.DBus.Properties',"
             "member='PropertiesChanged',arg0='org.bluez.Device1'",
+            "type='signal',sender='org.freedesktop.NetworkManager',path='/org/freedesktop/NetworkManager'",
         ):
             await call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
                        "AddMatch", "s", [rule])
@@ -361,7 +365,9 @@ def system_bus(log):
         def handler(msg):
             if msg.message_type != MessageType.SIGNAL:
                 return
-            if msg.member == "PrepareForSleep":
+            if msg.path == "/org/freedesktop/NetworkManager":
+                network_changed.set()
+            elif msg.member == "PrepareForSleep":
                 log.emit("presence", state="suspend" if msg.body[0] else "resume")
             elif msg.member == "PropertiesChanged" and msg.path == "/org/freedesktop/UPower":
                 changed = msg.body[1]
@@ -469,15 +475,33 @@ def vpn_connections():
     return up
 
 
-def mullvad():
-    lines = run("mullvad", "status").splitlines()
-    state = lines[0].strip() if lines else ""
-    relay = next((ln.split(":", 1)[1].strip() for ln in lines if ln.strip().startswith("Relay:")), None)
-    return {"type": "mullvad", "state": state, "relay": relay}
+def mullvad_state(status):
+    """One line of `mullvad status -j listen`, in the words of `mullvad status`."""
+    location = (status.get("details") or {}).get("location") or {}
+    state = status.get("state") or ""
+    return {"type": "mullvad", "state": state[:1].upper() + state[1:], "relay": location.get("hostname")}
 
 
-def network(log):
-    state = {"ssid": (), "vpn": None, "mullvad": None}
+def mullvad(log):
+    """Mullvad's own event stream; it prints the current state first."""
+    last = None
+    with subprocess.Popen(["mullvad", "status", "-j", "listen"], stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL, text=True) as proc:
+        for line in proc.stdout:
+            try:
+                now = mullvad_state(json.loads(line))
+            except (ValueError, AttributeError):
+                continue
+            if now != last:
+                log.emit("vpn", name="mullvad", up=now["state"] == "Connected", initial=last is None, **now)
+                last = now
+            log.ok("mullvad")
+    raise RuntimeError(f"mullvad status listen exited ({proc.returncode})")
+
+
+def network(log, changed):
+    """Read Wi-Fi and VPN state when NetworkManager signals, and every 5 min."""
+    state = {"ssid": (), "vpn": None}
 
     def step():
         ssid = wifi_ssid()
@@ -492,45 +516,66 @@ def network(log):
         for name in sorted(old.keys() - vpn.keys()):
             log.emit("vpn", name=name, up=False, initial=False, **old[name])
         state["vpn"] = vpn
-        try:
-            mv = mullvad()
-        except FileNotFoundError:
-            return
-        if mv != state["mullvad"]:
-            log.emit("vpn", name="mullvad", up=mv["state"] == "Connected",
-                     initial=state["mullvad"] is None, **mv)
-            state["mullvad"] = mv
 
-    poll(log, "network", 10, step)
+    while True:
+        try:
+            step()
+            log.ok("network")
+        except Exception as exc:  # noqa: BLE001
+            log.error("network", f"{type(exc).__name__}: {exc}")
+        changed.wait(300)
+        if changed.is_set():
+            time.sleep(2)  # NetworkManager signals in bursts while a connection settles
+            changed.clear()
 
 
 # --- sound and screen ----------------------------------------------------------
 
 
-def parse_volume(text):
-    """`wpctl get-volume` prints e.g. "Volume: 0.40 [MUTED]"."""
-    match = re.search(r"Volume:\s*([0-9.]+)", text)
-    return (float(match.group(1)) if match else None), "[MUTED]" in text
+def default_sink(status):
+    """The default sink's id, volume and mute from `wpctl status`."""
+    section = sub = None
+    for line in status.splitlines():
+        if line and line[0].isalpha():
+            section = line.strip()
+            continue
+        header = re.match(r"^[\s│├└─]*(\w+):\s*$", line)
+        if header:
+            sub = header.group(1)
+            continue
+        if section == "Audio" and sub == "Sinks":
+            match = re.search(r"\*\s+(\d+)\.\s.*\[vol:\s*([0-9.]+)(\s+MUTED)?\]", line)
+            if match:
+                return int(match.group(1)), float(match.group(2)), bool(match.group(3))
+    return None, None, None
 
 
-def audio_state():
-    volume, muted = parse_volume(run("wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"))
+def sink_names(sink_id):
     props = dict(re.findall(r'^\s*\*?\s*(node\.(?:description|name)) = "(.*)"$',
-                            run("wpctl", "inspect", "@DEFAULT_AUDIO_SINK@"), re.M))
-    return {"device": props.get("node.description"), "device_id": props.get("node.name"),
-            "volume": volume, "muted": muted}
+                            run("wpctl", "inspect", str(sink_id)), re.M))
+    return props.get("node.description"), props.get("node.name")
 
 
 def audio(log):
-    state = {"last": None}
+    """One `wpctl status` every 5 s; `wpctl inspect` only when the sink changes.
+
+    PipeWire's own monitor (pw-dump -m) is no cheaper here: EasyEffects'
+    spectrum filters update it several times a second.
+    """
+    state = {"last": None, "sink": None, "names": (None, None)}
 
     def step():
-        now = audio_state()
+        sink_id, volume, muted = default_sink(run("wpctl", "status"))
+        if sink_id != state["sink"]:
+            state["names"] = sink_names(sink_id) if sink_id is not None else (None, None)
+            state["sink"] = sink_id
+        device, device_id = state["names"]
+        now = {"device": device, "device_id": device_id, "volume": volume, "muted": muted}
         if now != state["last"]:
             log.emit("audio", initial=state["last"] is None, **now)
             state["last"] = now
 
-    poll(log, "audio", 3, step)
+    poll(log, "audio", 5, step)
 
 
 def brightness_percent():
@@ -657,6 +702,7 @@ def main():
 
     log = Log()
     focus = Focus()
+    network_changed = threading.Event()
 
     def stop(signum, _frame):
         log.emit("stop", signal=signal.Signals(signum).name)
@@ -670,9 +716,10 @@ def main():
         ("hyprland", lambda: run_forever(log, "hyprland", lambda: hyprland(log, focus), retry=3)),
         ("terminal", lambda: terminal(log, focus)),
         ("lock", lambda: lock_watch(log)),
-        ("dbus", lambda: run_forever(log, "dbus", lambda: system_bus(log))),
+        ("dbus", lambda: run_forever(log, "dbus", lambda: system_bus(log, network_changed))),
         ("power", lambda: power(log)),
-        ("network", lambda: network(log)),
+        ("network", lambda: network(log, network_changed)),
+        ("mullvad", lambda: run_forever(log, "mullvad", lambda: mullvad(log), retry=30)),
         ("audio", lambda: audio(log)),
         ("brightness", lambda: brightness(log)),
         ("processes", lambda: processes(log)),
