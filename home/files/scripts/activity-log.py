@@ -297,8 +297,7 @@ def lock_watch(log):
     def step():
         locked = hyprlock_running()
         if locked != state["locked"]:
-            if state["locked"] is not None or locked:
-                log.emit("presence", state="locked" if locked else "unlocked")
+            log.emit("presence", state="locked" if locked else "unlocked", initial=state["locked"] is None)
             state["locked"] = locked
 
     poll(log, "lock", 5, step)
