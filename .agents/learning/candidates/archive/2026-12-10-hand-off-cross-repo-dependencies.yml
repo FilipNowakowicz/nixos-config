@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-10-hand-off-cross-repo-dependencies
+date: 2026-12-10
+expires: 2027-03-10
+status: promoted
+agent: miner-codex
+scope: "global"
+type: "behavior-upgrade"
+route: "promote-memory"
+best_form: "doc"
+dedupe_key: "collaboration:cross-repo-work-bypasses-active-owner"
+cost: "One explicit scope correction and investigation in the other agent's worktree."
+observation: "The finance-tracking agent began investigating the Nix implementation when the user wanted it to request the change from the active Nix agent. The user also requested a handoff in the opposite direction after deployment."
+proposed_upgrade: "Add a cross-repo handoff rule: when another active agent owns a dependency, send it the required interface and acceptance criteria instead of taking over its implementation or build. On completion, return the verified interface and any untested conditions. If the recipient cannot be reached, give the user the handoff text rather than claiming delivery."
+evidence: ["fafb2ebea7f0: `cd ~/.local/share/worktrees/nix/shell-log && git ls-files` inspected the producer worktree; the user redirected: “don't build nix just send your request over to the active agent in nix”.","3698893bcf3f, PR #728: the user requested “merge and deploy, and then message the agent in finance-tracker” so it could finish its side."]
+targets: ["agents/instructions.md"]
+resolved: 2026-12-10
+resolution: "Real, user-stated preference seen twice on 2026-12-10 in both directions (finance-tracker to nix, nix back to finance-tracker), and it applies across repos. Nothing in agents/instructions.md or the skills covered handing work to another active agent. I added a two-line 'Work another agent owns' section to agents/instructions.md: send the owning agent the interface and acceptance criteria rather than building it yourself, and if it can't be reached, give the user the handoff text. The diff adds 5 lines, under the budget. validate.sh light passed."
