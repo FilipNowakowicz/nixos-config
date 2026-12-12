@@ -74,3 +74,8 @@ where the probe ran. If the user's device can't be tested, call it unverified.
 
 zsh does not word-split `$var`: keep a reusable command prefix in an array,
 `p=(nix shell nixpkgs#jq -c jq); "${p[@]}" ...`, never a string or `eval`.
+
+## Work another agent owns
+
+When another active agent owns the repo a change belongs in, send it the interface and
+acceptance criteria rather than building it yourself; if unreachable, give the user the text.

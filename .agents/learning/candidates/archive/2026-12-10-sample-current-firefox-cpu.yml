@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-10-sample-current-firefox-cpu
+date: 2026-12-10
+expires: 2027-03-10
+status: rejected
+agent: miner-codex
+scope: "repo"
+type: "tooling-wish"
+route: "promote-skill"
+best_form: "skill"
+dedupe_key: "workstation:firefox-lifetime-cpu-used-for-live-load"
+cost: "An ad hoc process walk produced historical averages rather than a measurement of the load during the complaint."
+observation: "The user asked what was heavy *now*. The Firefox probe printed `ps` CPU averages for processes several days old. Those averages cannot distinguish a current spike from earlier activity."
+proposed_upgrade: "Provide a read-only live-load diagnostic for the workstation: sample process CPU counters twice over a short interval, match PID and start time, and rank current CPU deltas by Firefox process role alongside other busy processes. Tolerate children exiting between samples; label a content process as such rather than guessing its tab."
+evidence: ["f03de90bd4ba: “is anything heavy running?” followed by “can you analyse my firefox yourself?”; `ps -o etime=,time=,pcpu=,rss= -p $p` reported `3-23:47:50 12:10:17 12.7` for Firefox and the loop exited 1."]
+targets: ["agents/skills/workstation-live-load/SKILL.md"]
+resolved: 2026-12-10
+resolution: "Happened once, and the lesson is general knowledge: ps %CPU is a lifetime average, and `top -b -n2 -d1` or `pidstat 1` shows current load. A dedicated workstation skill with a sampling script is not worth what it would cost to maintain or the space it takes in agent context. The candidate also says scope 'repo' but targets a global skill, so it doesn't clearly land anywhere."
