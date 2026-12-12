@@ -344,7 +344,9 @@ ssh)
   start_vm
   if (($# > 0)); then
     printf -v cmd '%q ' "$@"
-    ssh "${ssh_opts[@]}" "$target" "cd '$workspace' && bash -lc $(printf '%q' "$cmd")"
+    # A checkout that was never synced has no workspace yet: say so instead
+    # of failing with a bare cd error.
+    ssh "${ssh_opts[@]}" "$target" "cd '$workspace' 2>/dev/null || { echo \"on-worker: this checkout is not on the worker yet; run 'on-worker sync' first\" >&2; exit 2; }; bash -lc $(printf '%q' "$cmd")"
   else
     ssh "${ssh_opts[@]}" -t "$target" "cd '$workspace' 2>/dev/null; exec bash -l"
   fi
