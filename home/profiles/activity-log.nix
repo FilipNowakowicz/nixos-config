@@ -37,10 +37,13 @@ in
   home.packages = [ wrapped ];
 
   # Idle and back: hypridle sees input, the logger cannot. Two minutes, well
-  # before the lock at five.
+  # before the lock at five. ignore_inhibit: a playing video, a busy Claude
+  # session or the shell's Keep awake holds an inhibit lock that skips every
+  # other listener, but the log should still see that no one is at the keys.
   services.hypridle.settings.listener = [
     {
       timeout = 120;
+      ignore_inhibit = true;
       on-timeout = "${lib.getExe wrapped} mark idle";
       on-resume = "${lib.getExe wrapped} mark active";
     }
