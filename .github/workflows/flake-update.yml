@@ -2,8 +2,8 @@ name: Flake update
 
 on:
   schedule:
-    # Friday 6 PM UTC
-    - cron: "0 18 * * 5"
+    # Friday 6:23 PM UTC; off the hour, since GitHub delays or drops schedule runs at :00
+    - cron: "23 18 * * 5"
   workflow_dispatch:
 
 permissions:
