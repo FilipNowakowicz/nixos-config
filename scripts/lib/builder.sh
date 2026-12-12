@@ -167,9 +167,9 @@ move_builder() {
   echo "remote builder: $builder_zone is full, moving to $target (about 10 minutes) ..." >&2
   "${gcloud_cmd[@]}" compute disks snapshot "$builder_name" --zone "$builder_zone" \
     --snapshot-names "$builder_snapshot" --quiet >/dev/null 2>&1 || {
-    echo "remote builder: could not snapshot the disk, or another move is running" >&2
-    return 1
-  }
+      echo "remote builder: could not snapshot the disk, or another move is running" >&2
+      return 1
+    }
   "${gcloud_cmd[@]}" compute instances delete "$builder_name" --zone "$builder_zone" \
     --delete-disks=all --quiet >/dev/null 2>&1 || return 1
   place_builder "$target"

@@ -311,10 +311,10 @@ review_batch() { # $1=batch number, $2=space-separated ids, $3=repo name, $4=1 i
     --disallowedTools "Bash(git push:*)" "Bash(git commit:*)" "Bash(gh pr:*)" "Bash(gh issue:*)" \
     --output-format json --json-schema "$(cat "$prompts/reviewer-schema.json")" \
     <"$run/reviewer-prompt.md" 2>"$run/reviewer.log") >"$run/reviewer-raw.json" || {
-    log "reviewer $n failed; see $run"
-    notify "Learning reviewer failed" "Batch $n. Run dir $run" high
-    return 1
-  }
+      log "reviewer $n failed; see $run"
+      notify "Learning reviewer failed" "Batch $n. Run dir $run" high
+      return 1
+    }
   if ! claude_structured <"$run/reviewer-raw.json" >"$run/reviewer.json"; then
     salvage
     return 1
