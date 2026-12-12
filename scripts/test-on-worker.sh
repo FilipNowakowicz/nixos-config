@@ -61,6 +61,10 @@ done
 printf '%s\n' "$1" >>"$CLOUD.ssh"
 [[ -e $CLOUD.running ]] || exit 255
 shift
+# With $CLOUD.home, run commands there as the worker would.
+if [[ -d $CLOUD.home && $# -gt 0 && $* != true ]]; then
+  cd "$CLOUD.home" && exec bash -c "$*"
+fi
 [[ $# == 0 || $* == true ]]
 STUB
 printf '#!/usr/bin/env bash\n' >"$test_dir/bin/sleep"
@@ -107,4 +111,18 @@ touch "$CLOUD.running"
 on-worker down -f
 grep -qx 'compute instances stop gcp-builder --zone europe-west2-c --quiet' "$CLOUD.log"
 [[ ! -e $CLOUD.running ]]
+
+# ssh CMD from a checkout that was never synced names the fix, not a cd error.
+reset_cloud europe-west2-b
+touch "$CLOUD.running"
+mkdir -p "$CLOUD.home" "$test_dir/repo"
+git -C "$test_dir/repo" init -q
+if (cd "$test_dir/repo" && on-worker ssh echo hi) 2>"$test_dir/err"; then
+  echo 'ssh into an unsynced checkout succeeded' >&2
+  exit 1
+fi
+grep -q "run 'on-worker sync' first" "$test_dir/err"
+toplevel=$(git -C "$test_dir/repo" rev-parse --show-toplevel)
+mkdir -p "$CLOUD.home/work/repo-$(printf '%s' "$toplevel" | sha256sum | cut -c1-8)"
+[[ $(cd "$test_dir/repo" && on-worker ssh echo hi) == hi ]]
 echo 'on-worker builder tests passed'

@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-12-preflight-worker-checkout-for-ssh
+date: 2026-12-12
+expires: 2027-03-12
+status: promoted
+agent: miner-codex
+scope: "repo"
+type: "repo-fix"
+route: "implement-fix"
+best_form: "test"
+dedupe_key: "on-worker:ssh-starts-vm-before-checkout-exists"
+cost: "One worker startup followed by an unsuccessful dependency probe."
+observation: "A dependency probe from a newly initialized local checkout started the worker VM, then failed while entering a remote checkout that did not yet exist."
+proposed_upgrade: "Give on-worker ssh an explicit host-only mode for dependency probes and a clear unsynced-checkout diagnostic in checkout mode. Test both paths with a fake worker backend so a fresh local repository cannot turn a host-only probe into a remote cwd failure."
+evidence: ["cbc8886bf2dc: after 'git init -q', 'on-worker ssh' started gcp-builder and then failed with 'cd: work/ocrjob-72936cd3: No such file or directory'."]
+targets: ["scripts/"]
+resolved: 2026-12-12
+resolution: "Reproduced from source: `on-worker ssh CMD` ran `cd '<workspace>' && ...` with no check, so a checkout that was never synced failed with a bare cd error. It now prints \"this checkout is not on the worker yet; run 'on-worker sync' first\" and exits 2. scripts/test-on-worker.sh (on-builder-contract check) has a new case that runs a fake worker home: the unsynced case must name the fix, and once the workspace exists the command must run. The test fails against the old script. I left out the proposed host-only mode: the diagnostic plus `sync`, which also works for a fresh repo, covers the probe case without adding another flag."
