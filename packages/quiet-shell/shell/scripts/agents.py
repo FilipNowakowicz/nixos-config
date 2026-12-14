@@ -10,9 +10,10 @@ background job's own state file says whether it has finished. Whether a usage
 limit stopped a session comes from the end of its transcript, and whether to
 resume it then (see resume.py) from a file the card leaves per process.
 Codex records its plan, tool calls and context in its own session logs, and
-its limits there too; since Codex runs its sessions through a local app-server
-daemon (0.177), which writes no such logs, the limits come from that daemon
-when it runs, asked at most once a minute (codex_daemon_limits).
+its limits there too, but only as of a turn run here; the limits are the
+account's, also spent from other devices and by ephemeral `codex exec` runs,
+which leave no log. So when Codex's local app-server daemon runs, the limits
+come from it, asked at most once a minute (codex_daemon_limits).
 Anything missing reports null or an empty list, so the card can say there is
 nothing to show.
 
