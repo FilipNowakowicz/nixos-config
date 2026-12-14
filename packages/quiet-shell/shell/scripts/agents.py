@@ -9,7 +9,10 @@ is doing now, the subagents it has running and how full its context is; a
 background job's own state file says whether it has finished. Whether a usage
 limit stopped a session comes from the end of its transcript, and whether to
 resume it then (see resume.py) from a file the card leaves per process.
-Codex records its limits, plan, tool calls and context in its own session logs.
+Codex records its plan, tool calls and context in its own session logs, and
+its limits there too; since Codex runs its sessions through a local app-server
+daemon (0.177), which writes no such logs, the limits come from that daemon
+when it runs, asked at most once a minute (codex_daemon_limits).
 Anything missing reports null or an empty list, so the card can say there is
 nothing to show.
 
@@ -23,7 +26,9 @@ import json
 import os
 import pathlib
 import re
+import socket
 import stat
+import struct
 import subprocess
 import sys
 import time
@@ -47,6 +52,11 @@ TAIL_BYTES = 256 * 1024
 SUB_TAIL = 64 * 1024
 RECENT = 8
 SHOWN_SESSIONS = 8
+# The Codex daemon asks OpenAI for the limits each time, so its answer is kept
+# this long; the card refreshes every few seconds. A daemon that does not answer
+# within the timeout is skipped, so the card never waits on it.
+DAEMON_FRESH = 60
+DAEMON_TIMEOUT = 2
 
 
 def load(path):
@@ -746,7 +756,101 @@ def codex_activity(lines):
     return found
 
 
-def codex(root, auth_path, now, titles=None, brief_only=False):
+def _ws_frame(payload):
+    """One masked WebSocket text frame, as a client must send it."""
+    data = json.dumps(payload).encode()
+    mask = os.urandom(4)
+    n = len(data)
+    head = bytes([0x81]) + (bytes([0x80 | n]) if n < 126 else bytes([0x80 | 126]) + struct.pack(">H", n))
+    return head + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(data))
+
+
+def _ws_ask(path, method, timeout):
+    """Ask the Codex app-server daemon one JSON-RPC question over its control
+    socket, which speaks WebSocket, and return the result, or None."""
+    deadline = time.monotonic() + timeout
+    with socket.socket(socket.AF_UNIX) as s:
+        s.settimeout(timeout)
+        s.connect(str(path))
+        key = base64.b64encode(os.urandom(16)).decode()
+        s.sendall(("GET / HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\n"
+                   f"Connection: Upgrade\r\nSec-WebSocket-Key: {key}\r\n"
+                   "Sec-WebSocket-Version: 13\r\n\r\n").encode())
+        buf = b""
+        while b"\r\n\r\n" not in buf:
+            chunk = s.recv(4096)
+            if not chunk:
+                return None
+            buf += chunk
+        head, buf = buf.split(b"\r\n\r\n", 1)
+        if b" 101 " not in head.split(b"\r\n", 1)[0]:
+            return None
+        s.sendall(_ws_frame({"id": 1, "method": "initialize",
+                             "params": {"clientInfo": {"name": "quiet-shell", "version": "0"}}})
+                  + _ws_frame({"method": "initialized"})
+                  + _ws_frame({"id": 2, "method": method}))
+        while time.monotonic() < deadline:
+            if len(buf) >= 2:
+                n, start = buf[1] & 0x7F, 2
+                if n == 126:
+                    n, start = (struct.unpack(">H", buf[2:4])[0], 4) if len(buf) >= 4 else (None, 0)
+                elif n == 127:
+                    n, start = (struct.unpack(">Q", buf[2:10])[0], 10) if len(buf) >= 10 else (None, 0)
+                if n is not None and len(buf) >= start + n:
+                    opcode, frame, buf = buf[0] & 0x0F, buf[start:start + n], buf[start + n:]
+                    if opcode == 8:
+                        return None
+                    if opcode != 1:
+                        continue
+                    try:
+                        message = json.loads(frame)
+                    except ValueError:
+                        continue
+                    if message.get("id") == 2:
+                        return message.get("result")
+                    continue
+            chunk = s.recv(65536)
+            if not chunk:
+                return None
+            buf += chunk
+    return None
+
+
+def codex_daemon_limits(codex_home, cache_path, now):
+    """The limits the running Codex daemon reports, in the shape its session logs
+    used, and when they were asked; (None, None) when no daemon answers. An
+    answer is kept in the runtime directory for a minute between runs."""
+    cached = load(cache_path) if cache_path else None
+    if isinstance(cached, dict) and isinstance(cached.get("at"), (int, float)) \
+            and 0 <= now - cached["at"] < DAEMON_FRESH:
+        return cached.get("limits"), int(cached["at"])
+    sock = codex_home / "app-server-control/app-server-control.sock"
+    try:
+        result = _ws_ask(sock.resolve(), "account/rateLimits/read", DAEMON_TIMEOUT)
+    except (OSError, ValueError):
+        result = None
+    found = (result or {}).get("rateLimits") if isinstance(result, dict) else None
+    if not isinstance(found, dict) or not (found.get("primary") or found.get("secondary")):
+        return None, None
+
+    def bucket(w):
+        if not isinstance(w, dict):
+            return None
+        return {"used_percent": w.get("usedPercent"), "resets_at": w.get("resetsAt")}
+
+    limits = {"primary": bucket(found.get("primary")), "secondary": bucket(found.get("secondary")),
+              "plan_type": found.get("planType")}
+    if cache_path:
+        try:
+            tmp = cache_path.with_suffix(".tmp")
+            tmp.write_text(json.dumps({"at": int(now), "limits": limits}))
+            tmp.replace(cache_path)
+        except OSError:
+            pass
+    return limits, int(now)
+
+
+def codex(root, auth_path, now, titles=None, brief_only=False, live=(None, None)):
     limits = None
     seen = None
     sessions = []
@@ -819,6 +923,9 @@ def codex(root, auth_path, now, titles=None, brief_only=False):
             sessions.append(session)
         elif limits is not None and now - at > SHOWN:
             break
+    # The daemon's answer, when it is newer than the newest log that had limits.
+    if live[0] is not None and (seen is None or live[1] >= seen):
+        limits, seen = live
     limits = limits or {}
     # A session log names the plan its limits belong to, but only as of that
     # session. The sign-in token is refreshed between sessions, so the newer of
@@ -874,7 +981,8 @@ def main():
     titles.save()
     codex_limits, codex_sessions = codex(
         codex_home / "sessions", codex_home / "auth.json", now,
-        codex_titles(codex_home / "session_index.jsonl"), brief_only)
+        codex_titles(codex_home / "session_index.jsonl"), brief_only,
+        codex_daemon_limits(codex_home, runtime / "quiet-shell-codex-limits.json" if runtime.is_dir() else None, now))
     sessions = sorted(claude_sessions + codex_sessions,
                       key=lambda s: (ORDER.get(s["state"], 2), -s["at"]))[:SHOWN_SESSIONS]
     if brief_only:
