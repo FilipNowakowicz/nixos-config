@@ -53,7 +53,10 @@ Its complete configured path list is:
   `.config/sops`, and fintrack's
   `.config/fintrack/{categories,config}.toml`, `.local/share/fintrack/state/sessions.json`
   and verified copies of its ledger and browsing archive in `.local/share/fintrack/restic-snapshot/`
-  (not `enablebanking.pem`, `raw/`, `rates/`).
+  (not `enablebanking.pem`, `raw/`, `rates/`), and anki-generator's
+  `academic/anki-generator/local/{workspace,paths.json,anki-courses.json,profile,generation,reviews}`
+  with a verified database copy in `local/restic-snapshot/` (not the live
+  `state.sqlite3` or `workspace/backups/`).
 - Under `/etc`: `machine-id`, `ssh/ssh_host_ed25519_key`,
   `ssh/ssh_host_ed25519_key.pub`, `NetworkManager/system-connections`, and
   `mullvad-vpn`.

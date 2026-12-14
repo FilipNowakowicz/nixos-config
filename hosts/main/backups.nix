@@ -179,6 +179,12 @@ in
         "${ankiLocal}/paths.json"
         "${ankiLocal}/anki-courses.json"
         "${ankiSnapshotDir}"
+        # The checked study profile is hand-written and steers every generation
+        # run; past runs and reviews record why cards exist. The course library
+        # and Canvas sync runs beside them are refetchable from Canvas.
+        "${ankiLocal}/profile"
+        "${ankiLocal}/generation"
+        "${ankiLocal}/reviews"
         # fintrack (~/finance-tracking): hand-tuned category rules exist
         # nowhere else; the ledger is ~1000 rows. Bank sessions save two
         # sign-ins. The ledger and the browsing archive go in as
