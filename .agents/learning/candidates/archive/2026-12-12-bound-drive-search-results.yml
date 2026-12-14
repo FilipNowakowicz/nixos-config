@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-12-bound-drive-search-results
+date: 2026-12-12
+expires: 2027-03-12
+status: rejected
+agent: miner-codex
+scope: "global"
+type: "tooling-wish"
+route: "promote-skill"
+best_form: "skill"
+dedupe_key: "drive-search:oversized-file-inventory-responses"
+cost: "Five oversized tool responses across two sessions."
+observation: "Drive archive searches repeatedly exceeded the tool's response limit in two projects. The agent could not inspect the listings directly and had to work from saved overflow output."
+proposed_upgrade: "Add a personal Drive inventory skill that lists folder metadata before fetching content, starts with small pages and minimal fields where supported, narrows by parent and file type, and subdivides broad searches when pagination alone cannot bound the response. If a result spills to disk, extract counts and selected fields rather than reading the whole file into context."
+evidence: ["0416fba810a7: Google Drive search_files returned 176,907- and 194,742-character results, each reporting 'exceeds maximum allowed tokens'.","cbc8886bf2dc: Google Drive search_files returned three oversized results, ranging from 848,653 to 1,248,426 characters."]
+targets: ["agents/skills/drive-inventory/SKILL.md"]
+resolved: 2026-12-12
+resolution: "This would be a global skill for a single MCP connector, and I can't check the paging or field-selection parameters it would recommend against any source here. The harness already writes oversized results to a file, and the generic advice (page small, narrow the query, grep the spilled file) is what an agent does after the first overflow anyway. Two sessions don't justify a skill description that loads in every repo."
