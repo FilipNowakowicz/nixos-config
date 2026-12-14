@@ -9,6 +9,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 
 script = sys.argv[1]
 NOW = 1_800_000_000
@@ -26,6 +27,47 @@ def run(home, *flags):
 
 def touch(path, at):
     os.utime(path, (at, at))
+
+
+def fake_codex_daemon(path, rate_limits):
+    """A Codex app-server control socket that answers one client: the WebSocket
+    upgrade, then account/rateLimits/read with `rate_limits`."""
+    server = socket.socket(socket.AF_UNIX)
+    server.bind(str(path))
+    server.listen(1)
+
+    def frames(conn, buf):
+        """Masked client frames, each shorter than 64 KiB."""
+        def need(n):
+            nonlocal buf
+            while len(buf) < n:
+                buf += conn.recv(65536)
+        while True:
+            need(2)
+            n, at = buf[1] & 0x7F, 2
+            if n == 126:
+                need(4)
+                n, at = int.from_bytes(buf[2:4], "big"), 4
+            need(at + 4 + n)
+            mask, data, buf = buf[at:at + 4], buf[at + 4:at + 4 + n], buf[at + 4 + n:]
+            yield json.loads(bytes(b ^ mask[i % 4] for i, b in enumerate(data)))
+
+    def serve():
+        conn, _ = server.accept()
+        with conn, server:
+            buf = b""
+            while b"\r\n\r\n" not in buf:
+                buf += conn.recv(4096)
+            conn.sendall(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n")
+            for message in frames(conn, buf.split(b"\r\n\r\n", 1)[1]):
+                if message.get("method") == "account/rateLimits/read":
+                    reply = json.dumps({"id": message["id"], "result": {"rateLimits": rate_limits}}).encode()
+                    conn.sendall(bytes([0x81, 126]) + len(reply).to_bytes(2, "big") + reply)
+                    return
+
+    thread = threading.Thread(target=serve, daemon=True)
+    thread.start()
+    return thread
 
 
 with tempfile.TemporaryDirectory() as tmp:
@@ -111,6 +153,27 @@ with tempfile.TemporaryDirectory() as tmp:
     assert got["claude"]["week"] == {"used": 42, "resets": NOW + 3600}, got["claude"]
     assert got["codex"]["five_hour"] == {"used": 0, "resets": None}, got["codex"]
     assert got["codex"]["week"] == {"used": 12, "resets": NOW + 86400}, got["codex"]
+
+    # Codex 0.177 runs sessions through an app-server daemon that writes no logs;
+    # when it runs, its answer is newer than the log above and wins, and it is
+    # kept for a minute, so a gone daemon still shows it within that minute.
+    control = home / ".codex/app-server-control"
+    control.mkdir(parents=True)
+    answered = fake_codex_daemon(control / "app-server-control.sock", {
+        "primary": {"usedPercent": 84, "windowDurationMins": 300, "resetsAt": NOW + 3000},
+        "secondary": {"usedPercent": 13, "windowDurationMins": 10080, "resetsAt": NOW + 9000},
+        "planType": "plus",
+    })
+    got = run(home)
+    answered.join(5)
+    assert got["codex"]["five_hour"] == {"used": 84, "resets": NOW + 3000}, got["codex"]
+    assert got["codex"]["week"] == {"used": 13, "resets": NOW + 9000}, got["codex"]
+    assert got["codex"]["seen"] == NOW and got["codex"]["paid"] is True, got["codex"]
+    (control / "app-server-control.sock").unlink()
+    assert run(home)["codex"]["five_hour"]["used"] == 84
+    (home / "runtime/quiet-shell-codex-limits.json").unlink()
+    # No daemon and nothing kept: back to the log.
+    assert run(home)["codex"]["five_hour"] == {"used": 0, "resets": None}
     # Newest first; only running Claude sessions, and not the old Codex log.
     assert [(s["id"], s["state"], s["project"], s["name"]) for s in got["sessions"]] == [
         ("a", "working", "nix", ""),
