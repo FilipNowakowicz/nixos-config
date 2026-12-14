@@ -156,7 +156,7 @@ Important covered state:
   machine-id, and SSH host identity.
 - Project work that exists only here: `~/trading/secrets`, the research
   outputs in `~/trading/data/{s004,s004-effort,astra}`, and anki-generator's
-  `local/` workspace and config. Its live `state.sqlite3` is never read. The
+  `local/` workspace, config, study profile, generation runs and reviews. Its live `state.sqlite3` is never read. The
   prepare step writes a verified SQLite copy to `local/restic-snapshot/`, and
   that copy is what gets backed up. To restore, place it as
   `local/workspace/state.sqlite3`.
