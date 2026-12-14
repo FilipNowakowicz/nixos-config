@@ -154,8 +154,9 @@ with tempfile.TemporaryDirectory() as tmp:
     assert got["codex"]["five_hour"] == {"used": 0, "resets": None}, got["codex"]
     assert got["codex"]["week"] == {"used": 12, "resets": NOW + 86400}, got["codex"]
 
-    # Codex 0.177 runs sessions through an app-server daemon that writes no logs;
-    # when it runs, its answer is newer than the log above and wins, and it is
+    # Limits spent elsewhere (another device, an ephemeral exec) are in no log
+    # here, but Codex's app-server daemon knows them: when it runs, its answer
+    # is newer than the log above and wins, and it is
     # kept for a minute, so a gone daemon still shows it within that minute.
     control = home / ".codex/app-server-control"
     control.mkdir(parents=True)
