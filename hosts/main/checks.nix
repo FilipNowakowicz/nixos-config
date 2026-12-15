@@ -506,6 +506,33 @@ let
       mkResult (violations == [ ]) (lib.concatStringsSep "; " violations);
   };
 
+  # Conservation mode is on after every boot because UPower re-applies its
+  # state file, which tmpfiles writes as "1" on the rolled-back root. Persisting
+  # /var/lib/upower or dropping the rule would quietly leave it off.
+  mainBatteryConservationDefaultsOn = {
+    name = "main battery conservation is on after every boot";
+    check =
+      cfg:
+      let
+        rule =
+          cfg.systemd.tmpfiles.settings.battery-conservation."/var/lib/upower/charging-threshold-status".f
+            or { };
+        persisted = map (d: d.directory or d) (cfg.environment.persistence."/persist".directories or [ ]);
+        resume = cfg.systemd.services.battery-conservation-resume or { };
+        violations = lib.filter (msg: msg != "") [
+          (lib.optionalString (!cfg.services.upower.enable) "services.upower.enable must be true")
+          (lib.optionalString (
+            (rule.argument or null) != "1"
+          ) "tmpfiles must write \"1\" to /var/lib/upower/charging-threshold-status")
+          (lib.optionalString (lib.elem "/var/lib/upower" persisted) "/var/lib/upower must not be persisted")
+          (lib.optionalString (
+            !(lib.elem "suspend.target" (resume.wantedBy or [ ]))
+          ) "battery-conservation-resume must run after suspend")
+        ];
+      in
+      mkResult (violations == [ ]) (lib.concatStringsSep "; " violations);
+  };
+
   mainNoGloballyOpenPorts = {
     name = "main opens no ports on all interfaces";
     check =
@@ -534,6 +561,7 @@ let
   ];
 
   experienceInvariants = [
+    mainBatteryConservationDefaultsOn
     mainBluetoothDriverHasBootTrigger
     mainInteractiveShellUsesNixIndexAndComma
     mainUserHasDocumentTools

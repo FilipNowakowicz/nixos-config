@@ -15,6 +15,7 @@
     inputs.nix-index-database.nixosModules.default
     ./agent-maintenance.nix
     ./backups.nix
+    ./battery-conservation.nix
     ./bluetooth.nix
     ./boot.nix
     ./btrfs-scrub.nix

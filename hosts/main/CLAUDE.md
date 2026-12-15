@@ -254,6 +254,10 @@ holds a lid/idle inhibitor (`tablet-stream-inhibit.service`).
   nothing (a picture froze at ~30 s). If it freezes, read the Sunshine journal
   while the client is still connected.
 
+## Battery Conservation
+
+`hosts/main/battery-conservation.nix`: conservation mode (firmware stops charging at ~60-80%) is on after every boot through UPower; `battery-conservation off` charges to 100% until the next reboot or `on`, `status` shows it (no password from the active session).
+
 ## Recovery Notes
 
 Runbook: [`runbooks/recovery.md`](runbooks/recovery.md)
