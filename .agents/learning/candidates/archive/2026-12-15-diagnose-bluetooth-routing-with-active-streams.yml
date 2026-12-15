@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-15-diagnose-bluetooth-routing-with-active-streams
+date: 2026-12-15
+expires: 2027-03-15
+status: rejected
+agent: miner-codex
+scope: "repo"
+type: "tooling-wish"
+route: "promote-skill"
+best_form: "skill"
+dedupe_key: "audio:bluetooth-default-sink-does-not-prove-stream-routing"
+cost: "Several diagnostic retries during a 15-call session, including three runs without usable stream-target evidence."
+observation: "The user distinguished automatic Bluetooth connection from routing audio after connection. Repeated probes showed the Bluetooth default sink but did not establish where the existing playback stream was routed."
+proposed_upgrade: "Create a Bluetooth audio diagnostic skill that distinguishes connection state, profile availability, default sink and actual playback-stream links. Capture those states around a natural connection event, validate installed playback-tool flags before generating test audio, and require permission before forcing reconnections or changing routing policy."
+evidence: ["085de12a909e: User clarified `when it connects the audio didn't switch to them but stayed on speakers`.","085de12a909e: Repeated probes reported `default=bluez_output` with empty `stream->` results.","085de12a909e: `pw-play: unrecognized option '--media-name'`."]
+targets: ["agents/skills/bluetooth-audio-diagnostics/SKILL.md"]
+resolved: 2026-12-15
+resolution: "This came from one session (cd2c7b7a…085de12a909e) where the agent was chasing why the user's earbuds didn't take over audio. The retries came from that agent's own probe bugs: `pw-cat`/`pw-play` don't take `--media-name` (`-P '{ media.name = … }'` works), and its first link query came back empty. That isn't a recurring workflow gap. The insight worth keeping, that the default sink says nothing about where a running stream goes, fits in a single line, not a new skill. The proposed target `agents/skills/bluetooth-audio-diagnostics` is a global skill, which would add its description to every session in every repo, but the candidate's own scope is this repo only. That cost isn't justified for one specific laptop issue that came up once."
