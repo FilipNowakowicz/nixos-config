@@ -12,20 +12,8 @@ let
   user = config.profiles.primaryUser;
   inherit (config.users.users.${user}) home;
 
-  # The registry's remote-builder spec, in the form `nix --builders` takes.
-  builderSpec =
-    let
-      builder = hostRegistry.gcp-builder;
-      inherit (builder.remoteBuilder) maxJobs speedFactor supportedFeatures;
-    in
-    lib.concatStringsSep " " [
-      "ssh-ng://${builder.deploy.sshUser}@${builder.tailnetFQDN}"
-      builder.system
-      config.sops.secrets.gcp_builder_build_key.path
-      (toString maxJobs)
-      (toString speedFactor)
-      (lib.concatStringsSep "," supportedFeatures)
-    ];
+  builderSpec = import ./builder-spec.nix { inherit config lib hostRegistry; };
+  activate = import ../../modules/nixos/profiles/auto-update/activate.nix { inherit pkgs; };
 
   agentMaintenanceCommands = [
     # Verify and trigger post-reinstall backup/check jobs.
@@ -108,8 +96,10 @@ let
     done
     toplevel=$(${pkgs.nix}/bin/nix build --no-link --print-out-paths "''${remote_args[@]}" \
       "$source#nixosConfigurations.main.config.system.build.toplevel")
-    ${pkgs.nix}/bin/nix-env -p /nix/var/nix/profiles/system --set "$toplevel"
-    exec "$toplevel/bin/switch-to-configuration" switch
+    # The same activation nixos-auto-update uses, under the same lock. The
+    # auto-updater sees this switch and holds while the result is something
+    # origin/main does not contain (a --rev branch commit, a dirty tree).
+    exec ${lib.getExe activate} "$toplevel" switch
   '';
 
   nixGc14d = pkgs.writeShellScriptBin "nix-gc-14d" ''

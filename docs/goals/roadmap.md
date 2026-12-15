@@ -17,14 +17,13 @@ None. Public-adoption packaging — the last active candidate — is complete; s
 
 Real ideas that should stay parked until there is a concrete need.
 
-| Area       | Item                                                                | Trigger to revisit                                                                                    |
-| :--------- | :------------------------------------------------------------------ | :---------------------------------------------------------------------------------------------------- |
-| Desktop    | `config.specialisation` alternate boot entries, such as gaming mode | A second concrete boot profile is wanted.                                                             |
-| Homeserver | Service-level disk quotas                                           | A service shows unbounded disk growth.                                                                |
-| Homeserver | Grafana visibility for secret-age metadata                          | Rotation drift becomes a real concern.                                                                |
-| GCP        | Metadata endpoint hardening                                         | Metadata-sourced secrets or SSRF exposure becomes a concern.                                          |
-| GCP        | Dedicated network / VPC model                                       | More than one provider service needs network separation.                                              |
-| Deploy     | Automatic `main` workstation rollout                                | The workstation deploy path becomes safe enough to automate without broadening sudo or recovery risk. |
+| Area       | Item                                                                | Trigger to revisit                                           |
+| :--------- | :------------------------------------------------------------------ | :----------------------------------------------------------- |
+| Desktop    | `config.specialisation` alternate boot entries, such as gaming mode | A second concrete boot profile is wanted.                    |
+| Homeserver | Service-level disk quotas                                           | A service shows unbounded disk growth.                       |
+| Homeserver | Grafana visibility for secret-age metadata                          | Rotation drift becomes a real concern.                       |
+| GCP        | Metadata endpoint hardening                                         | Metadata-sourced secrets or SSRF exposure becomes a concern. |
+| GCP        | Dedicated network / VPC model                                       | More than one provider service needs network separation.     |
 
 ---
 
@@ -80,6 +79,12 @@ DNS cannot solve cleanly.
 
 Recorded so they are not re-proposed.
 
+- **Automatic `main` workstation rollout** — done (#741).
+  `nixos-auto-update` follows `origin/main` as a root-owned timer with no new
+  sudo rule, switching live only when away on AC, checking health and rolling
+  back, and holding while a branch is under test; runbook in
+  [`hosts/main/CLAUDE.md`](../../hosts/main/CLAUDE.md#automatic-updates).
+  Boot counting (Part 1 of #741) covers a generation that fails at boot.
 - **Public adoption packaging** — done (2026-06-26). The reusable-module
   engineering shipped: `flake.lib.acl`/`dashboards`/`generators`, the `nixosModules.*` /
   `homeModules.*` outputs with docs and boundary tests, the `doctor` clean-clone

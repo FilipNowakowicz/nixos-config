@@ -182,6 +182,9 @@ in
       inherit nixpkgs system;
       inherit (inputs) lanzaboote;
     };
+    profile-auto-update = import ../tests/nixos/profile-auto-update.nix {
+      inherit nixpkgs system;
+    };
     quiet-shell-smoke = import ../tests/nixos/quiet-shell-smoke.nix {
       inherit nixpkgs system;
     };

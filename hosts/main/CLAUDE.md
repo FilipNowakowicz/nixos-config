@@ -198,6 +198,46 @@ btrbk/Restic, `bootctl`, `efibootmgr -b XXXX -B`, `nix-gc-14d` and
 `nixos-switch-main [--remote] [--rev COMMIT]` commands above. Policy and the reasons:
 [`docs/security.md`](../../docs/security.md#scoped-agent-maintenance-sudo).
 
+## Automatic Updates
+
+`nixos-auto-update.timer` (every 15 minutes, 10 minutes after boot, and on
+resume for runs missed asleep) keeps `main` on `origin/main`
+(`hosts/main/auto-update.nix`, module `modules/nixos/profiles/auto-update`).
+It fetches into the root-owned mirror `/var/lib/nixos-auto-update/mirror.git`
+(never `~/nix`), builds there (on `gcp-builder` when
+`scripts/nix-build-size.sh` calls the build large and the builder answers;
+otherwise a large build waits and says so), and activates through the same
+`nixos-activate` helper and lock as `nixos-switch-main`. It adds no sudo rule.
+
+- **Switch or boot.** Live only on AC with the user away: the activity log's
+  last presence line idle or locked for 3 minutes, a locked or idle logind
+  session, or no one logged in. Otherwise `switch-to-configuration boot`
+  stages it, and a later run switches live once away. A change to a switch
+  inhibitor (dbus implementation, ...) is always staged. A new kernel is
+  switched, with a message saying to reboot.
+- **Health check after a live switch**: no new failed system units,
+  switch-to-configuration exit 0, network (`nm-online`) and tailnet still up
+  if they were before, and `quiet-shell`, `hypridle`, PipeWire, WirePlumber
+  and the ntfy subscriber still running if they were. On failure it switches
+  back and holds.
+- **Holds.** Nothing happens while the running system is something
+  `origin/main` does not contain: a branch tried with `nixos-switch-main --rev`
+  or `nh os switch` (ends once that commit is on `main`, also as a squash-merged
+  PR), a build of uncommitted changes, or an earlier generation picked by hand.
+  A rollback or `sudo nixos-auto-update hold [REASON]` holds until
+  `sudo nixos-auto-update release`, which also waives the check for the
+  running system. A staged update that did not boot holds too.
+- **Messages.** Every action posts once to ntfy as **Updates** (updated, staged
+  for boot, held, rolled back, failed to build, needs the builder) and logs to
+  the journal.
+
+```bash
+nixos-auto-update status                    # running, origin/main, staged, held
+journalctl -u nixos-auto-update -n 50 --no-pager
+sudo systemctl start nixos-auto-update      # a run now
+nixos-auto-update contains <commit>         # would main end a hold on it?
+```
+
 ## USBGuard: Adding a New USB Device
 
 Runbook: [`runbooks/usbguard.md`](runbooks/usbguard.md)

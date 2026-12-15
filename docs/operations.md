@@ -19,6 +19,9 @@ Agents and other non-interactive sessions switch `main` with
 `sudo nixos-switch-main [--rev COMMIT] [--remote]` instead of `nh os switch`.
 `--rev` builds a commit of the repository (a branch in a linked worktree) without
 changing the `~/nix` checkout; `--remote` builds on `gcp-builder`.
+`main` also updates itself from `origin/main` (`nixos-auto-update`, see
+[`hosts/main/CLAUDE.md`](../hosts/main/CLAUDE.md#automatic-updates)); a
+`--rev` switch holds it until that commit is on `main`.
 
 ## Boot Counting
 
