@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-15-preflight-publication-text-for-attribution
+date: 2026-12-15
+expires: 2027-03-15
+status: superseded
+agent: miner-codex
+scope: "global"
+type: "workflow-gotcha"
+route: "promote-skill"
+best_form: "skill"
+dedupe_key: "git:attribution-hook-blocks-compound-publication-commands"
+cost: "Two blocked shell calls across two repositories, requiring command or message reconstruction."
+observation: "The attribution guard blocked publication commands in two unrelated repositories despite an existing global authoring rule. Compound commands also bundled unrelated edits or staging with the blocked operation."
+proposed_upgrade: "Add a publication step to the personal release-cleanup skill that drafts attribution-free commit and PR text, checks it against the existing attribution policy, and runs publication separately from editing and staging. Keep the existing enforcement hook intact."
+evidence: ["a55b08bcf07a: `git add -A && git status --short && git commit -q -F -` was blocked by `PreToolUse:Bash hook error: This commit, PR or issue text carries agent attribution`.","0798521efc52: A compound command beginning `git switch -q -c plan-merged-status && uv run python -` was blocked by the same attribution hook."]
+targets: ["agents/skills/release-cleanup/SKILL.md"]
+resolved: 2026-12-15
+resolution: "This is already covered. `agents/instructions.md` (line 5) forbids Co-Authored-By, session and tool-attribution trailers. `agents/hooks/agent-guard.sh` (`check_attribution`, lines 60-75) enforces that rule on every git commit and on every gh pr/issue create, edit, comment or merge, and its message tells the agent exactly what to remove. In both cited cases the hook worked as designed and the agent recovered with one retry. The proposed home, release-cleanup, is about tags, release notes and deleting branches, not writing commit text, so prose there would duplicate the rule in the wrong place."
