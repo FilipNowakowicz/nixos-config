@@ -83,6 +83,10 @@ in
   };
 
   profiles = {
+    # sops decrypts every service credential here; a boot without them has
+    # no working ntfy, Grafana, backups or Tailscale re-login.
+    bootAssessment.checks.sops-secrets = ''test -n "$(ls -A /run/secrets/)"'';
+
     drift = {
       trackedServices = [
         "adguard"

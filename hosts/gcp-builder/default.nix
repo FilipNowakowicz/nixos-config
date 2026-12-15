@@ -52,6 +52,14 @@
   };
 
   profiles = {
+    # A builder whose store cannot be read is no builder: boot counting falls
+    # back from a generation that boots without a working daemon or database.
+    bootAssessment = {
+      units = [ "nix-daemon.socket" ];
+      checks.nix-store = "nix-store --verify-path /run/current-system";
+      path = [ config.nix.package ];
+    };
+
     # Its busy check (a running job keeps the VM up) merges with the one below.
     batchJobs.enable = true;
 

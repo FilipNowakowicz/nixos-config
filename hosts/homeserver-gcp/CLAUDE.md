@@ -283,6 +283,24 @@ about a minute without tailnet DNS then.
 The deploy user has broad passwordless sudo, so merge access to `main` and the
 `homeserver-gcp-deploy` environment secrets are root-equivalent here.
 
+## Boot Counting
+
+Each new boot entry gets 3 tries; how it works and the commands to see which
+entry booted and whether it was blessed are in
+[`docs/operations.md`](../../docs/operations.md#boot-counting). Here a boot is
+good once `/` and `/boot` are mounted, sshd and tailscaled are active, there is
+a default route and the sops secrets are decrypted (`gce-server.nix`,
+`default.nix`).
+
+A deploy never reboots, so every deployed generation waits with a fresh
+counter until the next reboot, normally the nightly kernel reboot
+(`kernel-reboot.nix`). If that boot fails its check, the host stays up on the
+new generation and alerts on the failed unit; nothing reboots again on its own
+(the nightly timer sees the kernel already booted). Spend the remaining tries
+with `gcloud compute instances reset homeserver-gcp`, or roll back over SSH;
+after 3 bad boots the previous generation boots. The serial console shows the
+boot menu's choice and `boot-health-check` output.
+
 ## Out-of-band Recovery
 
 SSH is tailnet-only (in-guest firewall plus the `deny-public-ssh` GCP rule), so

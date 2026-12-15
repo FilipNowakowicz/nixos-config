@@ -1,10 +1,40 @@
-# Secure Boot, kernel parameters, and the initrd SSH unlock path.
+# Secure Boot, boot counting, kernel parameters, and the initrd SSH unlock
+# path.
 {
+  config,
   lib,
   pkgs,
   ...
 }:
+let
+  persist = config.environment.persistence."/persist";
+in
 {
+  # Boot counting through lanzaboote (boot-assessment.nix sets its tries and
+  # protected system). A boot is good once the system side is up: every
+  # filesystem and persisted bind mount, the persisted identity files, sops
+  # secrets, and the services remote recovery needs. Nothing here waits for a
+  # graphical login, and nothing reboots: a bad boot is retried only when the
+  # user reboots, and after three the previous generation boots instead.
+  profiles.bootAssessment = {
+    enable = true;
+    mounts = lib.mkOptionDefault (map (d: d.dirPath) persist.directories);
+    units = [
+      "systemd-journald.service"
+      "dbus.service"
+      "NetworkManager.service"
+      "sshd.service"
+      "tailscaled.service"
+      "nix-daemon.socket"
+    ];
+    checks = {
+      persisted-files = lib.concatMapStrings (f: ''
+        test -e ${lib.escapeShellArg f.filePath}
+      '') persist.files;
+      sops-secrets = ''test -n "$(ls -A /run/secrets/)"'';
+    };
+  };
+
   environment.systemPackages = with pkgs; [
     efibootmgr
     sbctl

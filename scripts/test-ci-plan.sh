@@ -164,6 +164,14 @@ freeze_sampler_output="$(run_plan $'modules/nixos/profiles/freeze-sampler.nix')"
 assert_contains "$freeze_sampler_output" '{"name":"main-ci"}'
 assert_contains "$freeze_sampler_output" '{"name":"profile-freeze-sampler","command":"profile-test","target":"profile-freeze-sampler"}'
 
+boot_assessment_output="$(run_plan $'modules/nixos/profiles/boot-assessment.nix')"
+for host in main-ci homeserver-gcp gcp-builder; do
+  assert_contains "$boot_assessment_output" '{"name":"'"$host"'"}'
+done
+for test in profile-boot-assessment profile-boot-assessment-lanzaboote; do
+  assert_contains "$boot_assessment_output" '{"name":"'"$test"'","command":"profile-test","target":"'"$test"'"}'
+done
+
 meta_output="$(run_plan $'.agents/scripts/check-agent-sync.sh')"
 assert_contains "$meta_output" "run_lint=true"
 assert_contains "$meta_output" "run_eval=false"

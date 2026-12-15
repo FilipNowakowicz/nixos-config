@@ -175,6 +175,13 @@ in
     profile-freeze-sampler = import ../tests/nixos/profile-freeze-sampler.nix {
       inherit nixpkgs system;
     };
+    profile-boot-assessment = import ../tests/nixos/profile-boot-assessment.nix {
+      inherit nixpkgs system;
+    };
+    profile-boot-assessment-lanzaboote = import ../tests/nixos/profile-boot-assessment-lanzaboote.nix {
+      inherit nixpkgs system;
+      inherit (inputs) lanzaboote;
+    };
     quiet-shell-smoke = import ../tests/nixos/quiet-shell-smoke.nix {
       inherit nixpkgs system;
     };

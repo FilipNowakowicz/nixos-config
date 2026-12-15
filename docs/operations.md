@@ -20,6 +20,48 @@ Agents and other non-interactive sessions switch `main` with
 `--rev` builds a commit of the repository (a branch in a linked worktree) without
 changing the `~/nix` checkout; `--remote` builds on `gcp-builder`.
 
+## Boot Counting
+
+Every host counts boots (systemd's Automatic Boot Assessment, #741):
+`modules/nixos/profiles/boot-assessment.nix`, through
+`boot.loader.systemd-boot.bootCounting` on the GCE hosts and
+`boot.lanzaboote.bootCounting.initialTries` on `main`.
+
+- A new boot entry gets 3 tries. Each boot of it counts one down (the entry's
+  file name ends in `+LEFT-DONE`). When the boot reaches
+  `boot-complete.target`, `systemd-bless-boot` drops the counter and the entry
+  is good for good. An entry at `+0-3` is bad: the boot loader skips it for the
+  newest entry that is not bad, normally the previous generation.
+- `boot-health-check.service` is what `boot-complete.target` requires: the
+  host's mounts, essential units and a few named local checks
+  (`profiles.bootAssessment`). It never checks the internet. It runs once per
+  boot; a switch does not re-run it.
+- A failed check does not reboot anything. The bad generation keeps running
+  until the next reboot spends another try.
+- The last generation that reached `boot-complete.target` is recorded in
+  `/nix/var/nix/gcroots/boot-assessment/` (`system-N-link`, plus `system` for
+  lanzaboote's `protectedSystem`). Its closure stays alive, and
+  `boot-restore-blessed.path` puts its profile link back whenever a garbage
+  collection or `nix-env --delete-generations` removes it, so the next boot
+  loader install still writes its entry. On systemd-boot the module requires
+  `configurationLimit = null` for the same reason.
+
+Which entry booted, and was it blessed:
+
+```bash
+sudo bootctl status --no-pager | rg 'Current Entry|Default Entry'
+sudo bootctl list --no-pager     # "(selected)", "(default)", tries left/done per entry
+systemctl status boot-health-check.service systemd-bless-boot.service --no-pager
+journalctl -b -u boot-health-check.service --no-pager   # which check failed
+ls -l /nix/var/nix/gcroots/boot-assessment/             # last good generation
+```
+
+`systemd-bless-boot.service` only exists on a boot of an entry with a counter.
+An entry written before boot counting was enabled has none and is already good.
+If a host is running a bad generation, roll back
+(`switch-to-configuration` of an older generation) or reboot; after 3 bad boots
+it falls back on its own.
+
 ## main Workstation Operations
 
 `main` is an impermanent workstation. Rebuilds are normal NixOS switches, but

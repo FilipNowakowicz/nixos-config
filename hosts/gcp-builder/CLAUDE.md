@@ -80,6 +80,17 @@ on-worker run -w -- make test   # wait in the foreground
   interrupted move. It waits up to `ON_WORKER_QUOTA_WAIT` (1800 s) for CPU quota.
 - `network-doctor worker`, run as `jobs`, checks DNS and the PyPI index.
 
+## Boot counting
+
+Each new boot entry gets 3 tries; how it works and the commands to see which
+entry booted and whether it was blessed are in
+[`docs/operations.md`](../../docs/operations.md#boot-counting). Here a boot is
+good once `/` and `/boot` are mounted, sshd, tailscaled and the nix-daemon
+socket are active, there is a default route, and
+`nix-store --verify-path /run/current-system` passes (`default.nix`). Every
+start of this on-demand VM is a boot, so a bad generation falls back after its
+third start.
+
 ## Idle auto-shutdown
 
 `builder-idle-shutdown.timer` (in `default.nix`) checks every 5 min and powers

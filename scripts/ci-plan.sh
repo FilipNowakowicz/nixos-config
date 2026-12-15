@@ -23,7 +23,7 @@ homeserver_change='^hosts/homeserver-gcp/'
 # prebuilt.nix embeds builder-prebuild.sh in the builder's own closure.
 builder_change='^(hosts/gcp-builder/|scripts/builder-prebuild\.sh)'
 installer_change='^hosts/installer/'
-module_all_hosts='^modules/nixos/(default\.nix|services/|profiles/(base|backup|security|sops-base|user)\.nix|profiles/observability/)'
+module_all_hosts='^modules/nixos/(default\.nix|services/|profiles/(base|backup|boot-assessment|security|sops-base|user)\.nix|profiles/observability/)'
 module_desktop_hosts='^modules/nixos/(profiles/(desktop|freeze-sampler|observability-client)\.nix|hardware/nvidia-prime\.nix)'
 module_machine_hosts='^modules/nixos/profiles/impermanence-base\.nix'
 home_all_hosts='^home/(profiles/base\.nix|users/user/common\.nix)'
@@ -254,7 +254,7 @@ if [[ $homeserver_gcp_smoke == "true" ]]; then
   sep=","
 fi
 if [[ $profile_tests == "true" ]]; then
-  for profile in profile-security profile-observability profile-hardening profile-runtime-timezone profile-freeze-sampler; do
+  for profile in profile-security profile-observability profile-hardening profile-runtime-timezone profile-freeze-sampler profile-boot-assessment profile-boot-assessment-lanzaboote; do
     tests_matrix+="${sep}"'{"name":"'"$profile"'","command":"profile-test","target":"'"$profile"'"}'
     sep=","
   done
