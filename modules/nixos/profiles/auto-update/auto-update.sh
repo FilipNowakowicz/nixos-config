@@ -83,6 +83,14 @@ contained() {
 
 revision_of() { "$1/sw/bin/nixos-version" --configuration-revision 2>/dev/null || true; }
 
+# When this boot started, in epoch seconds. Not `uptime --since`: coreutils
+# ships an `uptime` without it, and it comes first on PATH.
+boot_time() {
+  local up
+  read -r up _ </proc/uptime
+  echo $(($(date +%s) - ${up%.*}))
+}
+
 # Prints why updates are held, or nothing (status 1) when they may go ahead.
 held() {
   local current rev commit staged staged_at booted
@@ -94,7 +102,7 @@ held() {
   booted=$(readlink -f /run/booted-system)
   read -r staged staged_at < <(read_file "$staged_file" && echo) || true
   if [[ -n ${staged:-} && $current != "$staged" && $booted != "$staged" ]] &&
-    ((staged_at < $(date -d "$(uptime --since)" +%s))); then
+    ((staged_at < $(boot_time))); then
     printf 'the update staged for boot (%s) did not boot: an older generation was chosen' \
       "$(revision_of "$staged")"
     return 0
