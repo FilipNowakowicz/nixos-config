@@ -4,6 +4,9 @@
 # health_check function; docs are in that file and in hosts/main/CLAUDE.md.
 
 mirror=$STATE_DIR/mirror.git
+# The mirror is root's; `status` runs as any user, and git refuses a repository
+# another user owns unless it is listed as safe.
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0=$mirror
 # What this tool last made live, what it staged for the next boot (path and
 # time), every system it made live, a waiver for one running system, an
 # explicit hold, and the commit -> system builds it has done.

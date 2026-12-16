@@ -165,6 +165,11 @@ in
             run()
             assert version() == "3", version()
 
+        with subtest("status works for a user who does not own the mirror"):
+            out = machine.succeed("su alice -c 'nixos-auto-update status'")
+            assert "not fetched yet" not in out, out
+            assert "held:     no" in out, out
+
         with subtest("a new failed unit rolls back and holds"):
             publish("broken", "Break a unit (#4)")
             run()
