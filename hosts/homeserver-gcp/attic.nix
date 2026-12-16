@@ -43,6 +43,11 @@ let
     text = ''
       api="${local}/_api/v1/cache-config/${cfg.cacheName}"
       headers="$RUNTIME_DIRECTORY/headers"
+      # Right after atticd starts (boot or switch), its sqlite database can
+      # still be write-locked, and a request then fails with a 500 "database
+      # is locked" after sqlite's 5 s busy timeout. Retry rather than leave
+      # the unit failed until the next 12-hourly run.
+      retry=(--retry 5 --retry-delay 10 --retry-all-errors)
 
       for _ in $(seq 60); do
         if curl -sS -o /dev/null -H 'Host: ${cfg.fqdn}' '${local}/'; then
@@ -69,7 +74,7 @@ let
       }')
       unset keypair
 
-      code=$(curl -sS -o /dev/null -w '%{http_code}' -H @"$headers" "$api")
+      code=$(curl -sS "''${retry[@]}" -o /dev/null -w '%{http_code}' -H @"$headers" "$api")
       case "$code" in
       200) ;;
       404)
@@ -85,11 +90,11 @@ let
 
       # retention_period "Global" follows garbage-collection.default-retention-period.
       jq '. + { retention_period: "Global" } | del(.store_dir)' <<<"$settings" |
-        curl -fsS -o /dev/null -X PATCH -H @"$headers" -H 'Content-Type: application/json' \
+        curl -fsS "''${retry[@]}" -o /dev/null -X PATCH -H @"$headers" -H 'Content-Type: application/json' \
           --data-binary @- "$api"
       unset settings
 
-      actual=$(curl -fsS -H @"$headers" "$api" | jq -r .public_key)
+      actual=$(curl -fsS "''${retry[@]}" -H @"$headers" "$api" | jq -r .public_key)
       if [[ "$actual" != '${cfg.publicKey}' ]]; then
         echo "cache ${cfg.cacheName} signs with $actual, but the fleet trusts ${cfg.publicKey}" >&2
         exit 1
