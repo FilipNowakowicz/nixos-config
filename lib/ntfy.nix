@@ -81,6 +81,13 @@ rec {
       emoji = "alarm_clock";
       host = "main";
     };
+    # main updating itself from origin/main (modules/nixos/profiles/auto-update).
+    updates = {
+      appName = "Updates";
+      glyph = "nixos";
+      emoji = "arrows_counterclockwise";
+      host = "main";
+    };
     # Failures of main's own system units that aren't backups.
     system = {
       appName = "System";

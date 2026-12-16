@@ -14,6 +14,7 @@
     inputs.lanzaboote.nixosModules.lanzaboote
     inputs.nix-index-database.nixosModules.default
     ./agent-maintenance.nix
+    ./auto-update.nix
     ./backups.nix
     ./battery-conservation.nix
     ./bluetooth.nix

@@ -172,6 +172,10 @@ for test in profile-boot-assessment profile-boot-assessment-lanzaboote; do
   assert_contains "$boot_assessment_output" '{"name":"'"$test"'","command":"profile-test","target":"'"$test"'"}'
 done
 
+auto_update_output="$(run_plan $'modules/nixos/profiles/auto-update/auto-update.sh')"
+assert_contains "$auto_update_output" '{"name":"main-ci"}'
+assert_contains "$auto_update_output" '{"name":"profile-auto-update","command":"profile-test","target":"profile-auto-update"}'
+
 meta_output="$(run_plan $'.agents/scripts/check-agent-sync.sh')"
 assert_contains "$meta_output" "run_lint=true"
 assert_contains "$meta_output" "run_eval=false"

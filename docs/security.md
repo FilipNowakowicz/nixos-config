@@ -375,6 +375,11 @@ The `nixos-switch-main` exception is root-equivalent because it activates from
 the user-writable `/home/user/nix` checkout; keep it as the only passwordless
 switch path unless a future reviewed immutable activation flow replaces it.
 
+`nixos-auto-update` is not such a path for users: it is a root timer that
+builds only `origin/main` from GitHub (where `merge-gate` is required) into a
+root-owned mirror, and adds no sudo rule. Its `hold` and `release` commands
+need the normal passworded sudo.
+
 ## Deploy And Bootstrap Sudo
 
 Some non-`main` paths intentionally keep broad passwordless root after SSH
