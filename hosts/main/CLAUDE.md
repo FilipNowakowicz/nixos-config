@@ -238,6 +238,19 @@ sudo systemctl start nixos-auto-update      # a run now
 nixos-auto-update contains <commit>         # would main end a hold on it?
 ```
 
+## Fleet Triage
+
+Firing alerts, unit failures and a daily sweep are investigated unattended
+by `fleet-triage.service` (user unit, `home/profiles/fleet-triage.nix`), in a
+bubblewrap sandbox with an empty root: one `incident` issue per problem in the
+private `fleet-incidents` repo, and for an alert with a small evidenced fix a
+draft PR labelled `skip-builder` (CI with credentials runs only after you mark
+it ready and remove the label), never merged or deployed by triage. Runs are
+capped per day and deduplicated for a week. `fleet-triage status` shows the queue, today's runs
+and spend and the last runs; `fleet-triage pause` / `resume` stops and
+restarts it without a switch. Details, the sandbox and the read-only query
+path: [`docs/fleet-triage.md`](../../docs/fleet-triage.md).
+
 ## USBGuard: Adding a New USB Device
 
 Runbook: [`runbooks/usbguard.md`](runbooks/usbguard.md)

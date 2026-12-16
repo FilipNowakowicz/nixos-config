@@ -227,6 +227,8 @@ Only same-repository `pull_request` events with heavy checks selected by
 `scripts/ci-plan.sh` may use it. Fork PRs never enter the credential-bearing job,
 and docs-only plans do not authenticate, join the tailnet or start the VM.
 The `skip-builder` PR label opts out; adding/removing it triggers a fresh run.
+Draft PRs never get the builder either (fleet triage opens its fixes as
+drafts with the label); marking one ready for review triggers a run.
 When every planned check passes, the builder also diffs each host it built
 against the PR's base commit (`nix store diff-closures`, plus closure sizes),
 and `closure-diff-comment` posts that as one PR comment. The GitHub-hosted

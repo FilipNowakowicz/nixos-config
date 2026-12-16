@@ -6,6 +6,9 @@
 #
 # usage: fleet-investigate offer SOURCE PRIORITY TITLE
 #          prints the host the alert is about and succeeds if the button fits
+#        fleet-investigate host SOURCE TITLE
+#          prints the host any alert from a fleet source is about, resolved
+#          ones included (fleet triage cancels queued alerts with them)
 #        fleet-investigate prompt HOST APP TITLE MESSAGE
 #        fleet-investigate open HOST APP TITLE MESSAGE
 #
@@ -34,6 +37,12 @@ offer() { # $1=source $2=priority $3=title
   [[ -n ${source_hosts[$1]:-} ]] || return 1
   [[ $3 == "[FIRING]"* || ${2:-3} -ge 4 ]] || return 1
   host_of "$1" "$3"
+}
+
+# Any alert from a source that is about a host, whatever its state.
+host() { # $1=source $2=title
+  [[ -n ${source_hosts[$1]:-} ]] || return 1
+  host_of "$1" "$2"
 }
 
 prompt() { # $1=host $2=app $3=title $4=message
@@ -65,6 +74,10 @@ offer)
   shift
   offer "$@"
   ;;
+host)
+  shift
+  host "$@"
+  ;;
 prompt)
   shift
   prompt "$@"
@@ -74,7 +87,7 @@ open)
   open_session "$@"
   ;;
 *)
-  echo "usage: fleet-investigate offer|prompt|open ..." >&2
+  echo "usage: fleet-investigate offer|host|prompt|open ..." >&2
   exit 2
   ;;
 esac

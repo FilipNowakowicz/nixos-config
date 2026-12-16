@@ -57,7 +57,8 @@ produced for this repo stays in this repo's own agent folder,
     landed.
   - `validate-candidates.sh` and `index-candidates.sh` back the others.
   - `digest.py`, `mine.sh`, `review.sh` and `status.sh` run the loop
-    (`runtime.sh` holds what they share). The flake check
+    (`runtime.sh` holds what they share, and `headless.sh` what any
+    unattended `claude -p` loop shares, fleet triage included). The flake check
     `agent-scripts` runs `tests/home/agent-learning-digest.py` against fake
     session stores: which sessions are read, how they are grouped, and the
     size caps.

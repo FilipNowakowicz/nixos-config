@@ -16,6 +16,9 @@
 # Investigate button: a click opens kitty running `claude` in the repo, asked
 # to diagnose the alert with the host's runbook (home/files/scripts/
 # fleet-investigate.sh). Only a click starts it.
+#
+# The same messages (the button's `offer` filter) go to every command in
+# fleet.ntfy.onAlert; fleet triage queues them there (fleet-triage.nix).
 {
   config,
   hostRegistry,
@@ -69,10 +72,26 @@ let
           --hint=string:x-quiet-shell-glyph:"$glyph" \
           "$@" -- "''${NTFY_TITLE:-$app}" "''${NTFY_MESSAGE:-}"
       }
+      ${lib.optionalString (cfg.investigate.enable || cfg.onAlert != [ ]) ''
+        host=$(${lib.getExe investigate} offer "$source" "''${NTFY_PRIORITY:-3}" "''${NTFY_TITLE:-}") || host=
+      ''}
+      ${lib.optionalString (cfg.onAlert != [ ]) ''
+        # Resolved alerts go too: they cancel the same alert while it is queued.
+        alert_host=$host
+        if [[ -z $alert_host && ''${NTFY_TITLE:-} == "[RESOLVED"* ]]; then
+          alert_host=$(${lib.getExe investigate} host "$source" "''${NTFY_TITLE:-}") || alert_host=
+        fi
+        if [[ -n $alert_host ]]; then
+          ${lib.concatMapStrings (command: ''
+            ${command} "$alert_host" "$source" "$app" "''${NTFY_ID:-}" "''${NTFY_TIME:-}" \
+              "''${NTFY_PRIORITY:-3}" "''${NTFY_TITLE:-}" "''${NTFY_MESSAGE:-}" "''${NTFY_TAGS:-}" || true
+          '') cfg.onAlert}
+        fi
+      ''}
       ${
         if cfg.investigate.enable then
           ''
-            if host=$(${lib.getExe investigate} offer "$source" "''${NTFY_PRIORITY:-3}" "''${NTFY_TITLE:-}"); then
+            if [[ -n $host ]]; then
               # A button needs notify-send to wait for the click, which can
               # take days, so it waits in the background. It prints the action
               # clicked, or nothing once the notification is dismissed.
@@ -136,6 +155,16 @@ in
         sops file holding the ntfy secrets: `token` (this user's access token on
         the self-hosted server), `builder_token` (the builder's publish token,
         which on-worker seeds) and `topic_url` (the public fallback topic URL).
+      '';
+    };
+    onAlert = lib.mkOption {
+      type = with lib.types; listOf str;
+      default = [ ];
+      internal = true;
+      description = ''
+        Commands run once for each message that qualifies for the Investigate
+        button, with the arguments HOST SOURCE APP ID TIME PRIORITY TITLE
+        MESSAGE TAGS. They must return quickly.
       '';
     };
     investigate = {

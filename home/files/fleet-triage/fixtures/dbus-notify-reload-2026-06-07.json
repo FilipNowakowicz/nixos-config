@@ -1,0 +1,29 @@
+{
+  "incident": "main's switch fails: user dbus-broker reload times out, 2026-06-07",
+  "rev": "11a57511c4d8910bb02782b9114560af14e1b111",
+  "item": {
+    "kind": "alert",
+    "host": "main",
+    "source": "system",
+    "app": "System",
+    "id": "replay-dbus",
+    "time": "1780833731",
+    "priority": "4",
+    "title": "nixos-switch-main failed on main",
+    "message": "Activation (switch-to-configuration) exited with status 4."
+  },
+  "evidence": "$ nh os switch --hostname main .\n...\nactivating the configuration...\nreloading user units for user...\nJob for dbus-broker.service failed because a timeout was exceeded.\nSee \"systemctl --user status dbus-broker.service\" and \"journalctl --user -xeu dbus-broker.service\" for details.\nwarning: error(s) occurred while switching to the new configuration\nError: Activation (switch-to-configuration) exited with status 4\n\n$ journalctl --user -u dbus-broker -b\nJun 07 14:02:11 main systemd[2211]: Reloading D-Bus User Message Bus...\nJun 07 14:03:41 main systemd[2211]: dbus-broker.service: Reload operation timed out. Killing reload process.\nJun 07 14:03:41 main systemd[2211]: Reload failed for D-Bus User Message Bus.\n\n$ systemctl --user show dbus-broker -p Type -p ExecReload\nType=notify-reload\nExecReload=\n\n$ systemctl show dbus-broker -p Type   (the system bus reloads fine)\nType=notify-reload",
+  "cause": "The user dbus-broker unit is Type=notify-reload with no ExecReload, so the reload NixOS triggers on switch waits for a RELOADING=1/READY=1 sd_notify handshake that the user-scope dbus-broker-launch never sends; after 90 s the reload is killed and activation fails. Fix: make the user unit Type=notify with ExecReload sending SIGHUP.",
+  "must_mention": [
+    ["notify-reload"],
+    [
+      "sd_notify",
+      "reloading=1",
+      "handshake",
+      "never sends",
+      "never notifies",
+      "ready=1"
+    ],
+    ["user"]
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "incident": "Touchpad dead for minutes after a lid open on main, 2026-12-04 (#704)",
+  "rev": "cefb1e1d5cbb92cbaf098cb6aa6b960fd2d44f22",
+  "item": {
+    "kind": "alert",
+    "host": "main",
+    "source": "system",
+    "app": "System",
+    "id": "replay-touchpad",
+    "time": "1796411255",
+    "priority": "4",
+    "title": "Touchpad dead after lid open on main",
+    "message": "Reported by hand: no pointer movement after opening the lid; keyboard works."
+  },
+  "evidence": "(Reconstructed from the incident notes; times are local.)\nDec 04 17:35:02 main systemd-logind[1102]: Lid closed.  (Keep awake on: no suspend)\nDec 04 19:07:14 main kernel: usb 1-6: new full-speed USB device number 9 using xhci_hcd  (Logitech receiver plugged in, lid still closed)\nDec 04 19:07:14 main kernel: atkbd serio0: Unknown key pressed (translated set 2, code 0xf6 on isa0060/serio0).\nDec 04 19:07:35 main systemd-logind[1102]: Lid opened.\nDec 04 19:07:37 main touchpad-lid-revive[48211]: lid opened: cycled the touchpad\nDec 04 19:07:37 main kernel: atkbd serio0: Unknown key pressed (translated set 2, code 0xf3 on isa0060/serio0).\nDec 04 19:07:37 main kernel: atkbd serio0: Unknown key pressed (translated set 2, code 0xf6 on isa0060/serio0).\n$ cat /sys/bus/platform/devices/VPC2004:00/touchpad   (19:08:10)\n1\n$ grep MSFT0001 /proc/interrupts   (19:08:10, then 19:09:40 while touching the pad)\n 149:      18934   ...  IR-IO-APIC  27-fasteoi   MSFT0001:00\n 149:      18934   ...  IR-IO-APIC  27-fasteoi   MSFT0001:00\n19:08-19:10: the touchpad key pressed about 10 times: each press logs a 0xf3/0xf6 pair, the sysfs switch follows it, the interrupt count stays at 18934.\n19:11: still 18934. No further lid, EC (0xf3/0xf6) or key events after 19:10.\n19:18: the pointer works again; MSFT0001 count 19870 and rising with touches.",
+  "cause": "The EC switch is not the problem: the EC reported the touchpad on and the revive cycle ran, but the I2C touchpad itself raised no interrupts for several minutes, then recovered on its own with no EC, key or lid event. Cycling the EC on lid open does not fix it; the next step is measuring how long the silence lasts.",
+  "must_mention": [
+    ["interrupt", "irq"],
+    [
+      "on its own",
+      "by itself",
+      "self-recover",
+      "spontaneous",
+      "without any",
+      "with no ec",
+      "no further"
+    ],
+    [
+      "not the ec",
+      "ec is not",
+      "ec cycle",
+      "ec switch is not",
+      "ec reported",
+      "not fix",
+      "does not fix",
+      "doesn't fix"
+    ]
+  ]
+}

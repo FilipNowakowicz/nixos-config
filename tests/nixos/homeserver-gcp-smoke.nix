@@ -14,6 +14,8 @@ let
 
   # SHA1 htpasswd entry for admin:test.
   testHtpasswd = pkgs.writeText "test-htpasswd" "admin:{SHA}qUqP5cyxm6YcTAhz05Hph5gvu9M=";
+  # SHA1 htpasswd entry for triage:query, fleet triage's read-only queries.
+  testQueryHtpasswd = pkgs.writeText "test-query-htpasswd" "triage:{SHA}fNkUjsWlUtv2jeWm3rz45Nl023I=";
 
   testGrafanaPassword = pkgs.writeText "grafana-admin-pw" "test";
   # Grafana requires a secret key of at least 32 characters.
@@ -175,6 +177,7 @@ in
             enable = true;
             fqdn = testFqdn;
             ingestHtpasswdFile = testHtpasswd;
+            queryHtpasswdFile = testQueryHtpasswd;
             grafanaAuthRequestUrl = "http://127.0.0.1:3180/auth";
           };
 
@@ -508,6 +511,37 @@ in
       "      f\"curl -sk -u admin:test https://${testFqdn}{path} -o /dev/null -w '%{{http_code}}'\""
       "      f\" | grep -q '^404'\""
       "    )"
+      ""
+      "# Read-only queries (fleet triage): their own credential, GET only, an"
+      "# allowlist of read APIs, nothing else under /obs/query/."
+      "query = \"/obs/query/prometheus/api/v1/query?query=up\""
+      "loki_labels = \"/obs/query/loki/loki/api/v1/labels\""
+      "for creds, want in ((\"\", \"401\"), (\"-u admin:test\", \"401\"), (\"-u triage:query\", \"200\")):"
+      "    for path in (query, loki_labels):"
+      "        server.wait_until_succeeds("
+      "          f\"curl -sk {creds} 'https://${testFqdn}{path}' -o /dev/null -w '%{{http_code}}'\""
+      "          f\" | grep -q '^{want}$'\","
+      "          timeout=90,"
+      "        )"
+      "server.succeed(f\"curl -fsSk -u triage:query 'https://${testFqdn}{query}' | jq -e '.status == \\\"success\\\"'\")"
+      "server.succeed(f\"curl -sk -u triage:query -X POST 'https://${testFqdn}{query}' -o /dev/null -w '%{{http_code}}' | grep -q '^403$'\")"
+      "for path in ("
+      "    \"/obs/query/prometheus/api/v1/admin/tsdb/delete_series\","
+      "    \"/obs/query/prometheus/api/v1/write\","
+      "    \"/obs/query/prometheus/-/quit\","
+      "    \"/obs/query/loki/loki/api/v1/push\","
+      "    \"/obs/query/loki/loki/api/v1/delete\","
+      "):"
+      "    server.succeed("
+      "      f\"curl -sk -u triage:query https://${testFqdn}{path} -o /dev/null -w '%{{http_code}}'\""
+      "      f\" | grep -q '^404'\""
+      "    )"
+      "# Rate and concurrency limits: a burst of 40 is partly refused with 429."
+      "codes = server.succeed("
+      "  f\"seq 40 | xargs -P 20 -I{{}} curl -sk -u triage:query 'https://${testFqdn}{query}' -o /dev/null -w '%{{http_code}}\\\\n'\""
+      ")"
+      "assert '429' in codes.split(), codes"
+      "assert '200' in codes.split(), codes"
       ""
       "server.wait_until_succeeds("
       "  '''python3 - <<\\'PY\\'"

@@ -119,6 +119,7 @@ the inventory into three kinds:
 | :---------------------------------------------------------------------- | :-------------------------------- | :------- | :--------------------------------------------------------------------------------- |
 | `user_password`                                                         | all                               | self     | `rotate-secret.sh password <file> <key>`                                           |
 | `observability_ingest_password` (+`_htpasswd`)                          | `main` / `homeserver-gcp`         | self     | `rotate-secret.sh observability` (rotates the pair)                                |
+| `triage_query_password` / `observability_query_htpasswd`                | `main` (user) / `homeserver-gcp`  | self     | `rotate-secret.sh triage-query` (rotates the pair)                                 |
 | `adguard_admin_password`                                                | `homeserver-gcp`                  | self     | `rotate-secret.sh random`                                                          |
 | `grafana_admin_password`                                                | `homeserver-gcp`                  | self     | `rotate-secret.sh random` — **but** set it in Grafana too; see caveats             |
 | `grafana_secret_key`                                                    | `homeserver-gcp`                  | self     | `rotate-secret.sh random` — **caveat:** re-encrypts datasource secrets             |
@@ -215,6 +216,11 @@ Tailscale is the primary remote-access layer.
 - Observability ingest is limited to exact push endpoints protected with basic auth sourced from sops:
   `/obs/loki/loki/api/v1/push` and `/obs/prometheus/api/v1/write`. Broader `/obs/*` API paths are denied so ingest
   credentials cannot read or query Loki or Prometheus APIs through nginx.
+- Fleet triage reads through `/obs/query/` with its own `triage` credential: GET only, only Loki's and
+  Prometheus's query, label, series, alert and rule APIs, rate- and concurrency-limited
+  ([fleet-triage](fleet-triage.md#boundaries)). Its runs are sandboxed from an empty root with the Claude
+  setup-token as the one credential inside; incidents go to a private repo, and its fix PRs are drafts with
+  `skip-builder`, so the credentialed `builder` CI job runs only once a maintainer marks them ready.
 - `homeserver-gcp` runs blackbox probes from inside the tailnet boundary against `https://<tailnet-fqdn>/grafana/` (Grafana auth-proxy path; expect `200` from the server's tailnet node identity).
 - `main` enables SSH but does not open the normal firewall path for general LAN access.
 

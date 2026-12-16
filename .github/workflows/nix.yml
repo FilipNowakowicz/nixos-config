@@ -5,7 +5,9 @@ on:
     branches:
       - main
   pull_request:
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+    # ready_for_review: a draft (such as a fleet triage fix) gets the
+    # builder once a maintainer marks it ready.
+    types: [opened, synchronize, reopened, labeled, unlabeled, ready_for_review]
   merge_group:
   workflow_dispatch:
 
@@ -108,6 +110,7 @@ jobs:
       github.event_name == 'pull_request'
       && github.event.pull_request.head.repo.full_name == github.repository
       && !contains(github.event.pull_request.labels.*.name, 'skip-builder')
+      && !github.event.pull_request.draft
       && (needs.changes.outputs.run_light == 'true'
           || needs.changes.outputs.run_packages == 'true'
           || needs.changes.outputs.hosts == 'true'
