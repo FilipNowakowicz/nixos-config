@@ -150,6 +150,15 @@ in
             assert staged() == spec("v3"), staged()
             assert "staged for the next boot" in journal()
 
+        with subtest("a staged update counts as not booted only if staged before this boot"):
+            out = machine.succeed("nixos-auto-update status 2>&1")
+            assert "did not boot" not in out and "unrecognized" not in out, out
+            saved = machine.succeed("cat /var/lib/nixos-auto-update/staged")
+            machine.succeed(f"echo '{staged()} 1' > /var/lib/nixos-auto-update/staged")
+            out = machine.succeed("nixos-auto-update status 2>&1")
+            assert "did not boot" in out, out
+            machine.succeed(f"printf %s '{saved}' > /var/lib/nixos-auto-update/staged")
+
         with subtest("on battery it is staged too, even when away"):
             away()
             machine.succeed(
