@@ -258,6 +258,27 @@ holds a lid/idle inhibitor (`tablet-stream-inhibit.service`).
 
 `hosts/main/battery-conservation.nix`: conservation mode (firmware stops charging at ~60-80%) is on after every boot through UPower; `battery-conservation off` charges to 100% until the next reboot or `on`, `status` shows it (no password from the active session).
 
+## Boot Counting
+
+Lanzaboote gives each new UKI 3 tries (`/boot/EFI/Linux/nixos-generation-N-…+LEFT-DONE.efi`);
+how it works, and the commands to see which entry booted and whether it was
+blessed, are in [`docs/operations.md`](../../docs/operations.md#boot-counting).
+On `main`:
+
+- A boot is good once every filesystem and persisted bind mount
+  (`impermanence.nix`) is mounted, the persisted identity files and sops
+  secrets exist, and journald, dbus, NetworkManager, sshd, tailscaled and the
+  nix-daemon socket are active (`boot.nix`). It never waits for a graphical
+  login, so a broken desktop does not count against a generation.
+- Nothing reboots on its own: a bad generation is retried only when the user
+  reboots. After 3 bad boots the previous generation boots instead, and is
+  blessed if its own check passes.
+- The fallback is signed with the same key, and the TPM unlock is bound to
+  PCRs 0+7 (Secure Boot state), not to the UKI, so it still unlocks without
+  the passphrase. The ephemeral root is rolled back on every try as usual.
+- `configurationLimit` (5) never drops the last good generation: lanzaboote
+  protects `/nix/var/nix/gcroots/boot-assessment/system`.
+
 ## Recovery Notes
 
 Runbook: [`runbooks/recovery.md`](runbooks/recovery.md)

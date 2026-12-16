@@ -18,6 +18,7 @@ in
   imports = [
     ../hardware/gce-vm.nix
     ./base.nix
+    ./boot-assessment.nix
     ./fleet-cache.nix
     ./security.nix
     ./sops-base.nix
@@ -50,6 +51,25 @@ in
   };
 
   networking.firewall.checkReversePath = "loose";
+
+  # Boot counting: a generation whose boot fails the health check three times
+  # is skipped for the previous one. A failed check does not reboot; the
+  # tries are spent by reboots (the homeserver's nightly kernel reboot, a
+  # `gcloud compute instances reset`, a Spot restart). The check is the
+  # recovery path itself: SSH and tailscaled up, with a default route.
+  profiles.bootAssessment = {
+    enable = true;
+    units = [
+      "sshd.service"
+      "tailscaled.service"
+    ];
+    path = [ pkgs.iproute2 ];
+    checks.default-route = "ip -4 route show default | grep -q .";
+  };
+  systemd.services.boot-health-check = {
+    wants = [ "network-online.target" ];
+    after = [ "network-online.target" ];
+  };
 
   services = {
     # The firewall stays closed; hosts open port 22 on tailscale0 only.

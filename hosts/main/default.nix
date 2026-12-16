@@ -36,6 +36,7 @@
     self.nixosModules.profiles-desktop
     self.nixosModules.observability-client
     self.nixosModules.profiles-security
+    ../../modules/nixos/profiles/boot-assessment.nix
     ../../modules/nixos/profiles/fleet-cache.nix
     ../../modules/nixos/profiles/freeze-sampler.nix
     ../../modules/nixos/profiles/sops-base.nix
