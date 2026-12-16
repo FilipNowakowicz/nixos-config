@@ -14,6 +14,7 @@
     ../../profiles/agent-usage.nix
     ../../profiles/calendar.nix
     ../../profiles/fintrack-sync.nix
+    ../../profiles/fleet-triage.nix
     ../../profiles/on-worker.nix
     ../../profiles/ntfy-notifications.nix
     ../../profiles/phone.nix
@@ -31,6 +32,12 @@
       sopsFile = ./secrets/phone-backup.yaml;
     };
     agentLearning.sopsFile = ./secrets/agent-learning.yaml;
+    # Unattended triage of alerts and a daily sweep (docs/fleet-triage.md);
+    # `fleet-triage pause` stops it without a switch.
+    triage = {
+      enable = true;
+      sopsFile = ./secrets/agent-learning.yaml;
+    };
     calendar = {
       sopsFile = ./secrets/calendar-feeds.yaml;
       privateFeeds = [

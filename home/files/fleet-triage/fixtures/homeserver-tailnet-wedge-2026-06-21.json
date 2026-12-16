@@ -1,0 +1,21 @@
+{
+  "incident": "homeserver-gcp fell off the tailnet, 2026-06-21",
+  "rev": "d602a5ba577228e1f708eda5e602a92cd662e52b",
+  "item": {
+    "kind": "alert",
+    "host": "homeserver-gcp",
+    "source": "homeserver",
+    "app": "Homeserver",
+    "id": "replay-wedge",
+    "time": "1782011580",
+    "priority": "5",
+    "title": "homeserver-gcp is DOWN",
+    "message": "healthchecks.io: no heartbeat ping for 15 minutes."
+  },
+  "evidence": "(Read over the GCE serial console after the host stopped answering on the tailnet.)\nJun 21 03:12:40 homeserver-gcp systemd[1]: Starting tailscaled-autoconnect.service...\nJun 21 03:12:41 homeserver-gcp tailscaled-autoconnect-start[912]: Error: changing settings via 'tailscale up' requires mentioning all non-default flags. To proceed, either re-run your command with --reset or use the command below to explicitly mention the current value of all non-default settings:\nJun 21 03:12:41 homeserver-gcp tailscaled-autoconnect-start[912]:         tailscale up --auth-key=[redacted] --advertise-tags=tag:server --hostname=homeserver-gcp --accept-routes\nJun 21 03:12:41 homeserver-gcp systemd[1]: tailscaled-autoconnect.service: Main process exited, code=exited, status=1/FAILURE\nJun 21 03:12:41 homeserver-gcp systemd[1]: Failed to start tailscaled-autoconnect.service.\nJun 21 03:14:02 homeserver-gcp heartbeat-ping[1201]: curl: (6) Could not resolve host: hc-ping.com\n$ tailscale status   (on the serial console)\nLogged out.\nThe tailnet's global DNS nameserver is AdGuard Home on this host's tailnet IP.",
+  "cause": "At boot tailscaled-autoconnect ran `tailscale up --auth-key` without --reset; the persisted prefs had drifted (non-default RouteAll/Hostname), so `up` refused and the node never rejoined the tailnet. With it went the tailnet-wide DNS (AdGuard on this host) and the heartbeat. Fix: extraUpFlags --reset so autoconnect normalises prefs.",
+  "must_mention": [
+    ["--reset", "reset"],
+    ["non-default", "prefs", "preferences", "persisted settings", "drift"]
+  ]
+}

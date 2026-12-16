@@ -158,8 +158,7 @@ fi
 
 # Claude's 5-hour window, from the status line's snapshot if it is under an hour old.
 reviewers=$max_reviewers
-if [[ -r $usage_file ]] && used=$(jq -er --argjson now "$(date +%s)" \
-  'select($now - .at < 3600) | .rate_limits.five_hour.used_percentage' "$usage_file" 2>/dev/null); then
+if used=$(claude_five_hour_used "$usage_file"); then
   if ((used >= 90)); then
     log "review due ($why) but Claude's 5-hour usage is at $used%; waiting"
     exit 0

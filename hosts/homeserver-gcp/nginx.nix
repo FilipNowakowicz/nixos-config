@@ -4,6 +4,28 @@ let
   gen = import ../../lib/generators.nix { inherit lib; };
   certDir = "/var/lib/nginx-certs";
   proxy = gen.nginx.proxyLocation;
+  # A regex location's capture is the backend path; the query string follows.
+  readOnlyQuery =
+    backend:
+    proxy {
+      target = "${backend}/$1$is_args$args";
+      basicAuthFile = cfg.queryHtpasswdFile;
+      # One client at a time-ish: a short burst, then 1 request a second and
+      # 2 in flight; a slow query is cut off after a minute. Loki (5000
+      # entries, 30-day range) and Prometheus (2-minute timeout, 50M samples)
+      # bound each query on their side.
+      extraConfig = ''
+        limit_except GET {
+          deny all;
+        }
+        limit_req zone=obs_query burst=10 nodelay;
+        limit_req_status 429;
+        limit_conn obs_query_conn 2;
+        limit_conn_status 429;
+        proxy_read_timeout 60s;
+        proxy_send_timeout 60s;
+      '';
+    };
 
   # Security response headers. nginx add_header is per-block: once any
   # add_header appears in a location, inherited server-level headers are
@@ -32,6 +54,17 @@ in
       description = "htpasswd file protecting the /obs/* observability ingest paths";
     };
 
+    queryHtpasswdFile = lib.mkOption {
+      type = with lib.types; nullOr path;
+      default = null;
+      description = ''
+        htpasswd file for the read-only query paths under /obs/query/: GET
+        only, and only Loki's and Prometheus's query, label, series, alert and
+        rule APIs. Fleet triage on `main` reads logs and metrics through them
+        (home/profiles/fleet-triage.nix). Unset, they do not exist.
+      '';
+    };
+
     grafanaAuthRequestUrl = lib.mkOption {
       type = with lib.types; nullOr str;
       default = null;
@@ -57,6 +90,11 @@ in
           '"method":"$request_method","uri":"$request_uri","status":$status,'
           '"ua":"$http_user_agent","rt":$request_time}';
         access_log syslog:server=unix:/dev/log,nohostname json_combined;
+      ''
+      + lib.optionalString (cfg.queryHtpasswdFile != null) ''
+        # The read-only /obs/query/ paths (fleet triage).
+        limit_req_zone $binary_remote_addr zone=obs_query:1m rate=1r/s;
+        limit_conn_zone $binary_remote_addr zone=obs_query_conn:1m;
       '';
 
       # AdGuard Home web UI — HTTPS on tailscale0:3001, proxied to localhost:13001.
@@ -149,6 +187,15 @@ in
             target = "http://127.0.0.1:9090/api/v1/write";
             basicAuthFile = cfg.ingestHtpasswdFile;
           };
+
+          # Read-only queries for fleet triage: an allowlist of read APIs, GET
+          # only, behind their own credential. Nothing here can write, delete
+          # or reach Prometheus's admin or lifecycle endpoints.
+          "~ ^/obs/query/loki/(loki/api/v1/(query|query_range|labels|label/[A-Za-z0-9_]+/values|series))$" =
+            lib.mkIf (cfg.queryHtpasswdFile != null)
+              (readOnlyQuery "http://127.0.0.1:3100");
+          "~ ^/obs/query/prometheus/(api/v1/(query|query_range|labels|label/[A-Za-z0-9_]+/values|series|alerts|rules))$" =
+            lib.mkIf (cfg.queryHtpasswdFile != null) (readOnlyQuery "http://127.0.0.1:9090");
 
         };
       };

@@ -1,0 +1,83 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["summary", "findings", "fix"],
+  "properties": {
+    "summary": {
+      "type": "string",
+      "description": "One line for the phone: what happened and the likely cause."
+    },
+    "findings": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "signature",
+          "host",
+          "title",
+          "likely_cause",
+          "confidence",
+          "evidence",
+          "body"
+        ],
+        "properties": {
+          "signature": {
+            "type": "string",
+            "description": "Stable kebab-case name of the problem, the same every time it recurs."
+          },
+          "host": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "likely_cause": {
+            "type": "string"
+          },
+          "confidence": {
+            "enum": ["low", "medium", "high"]
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "body": {
+            "type": "string",
+            "description": "The incident write-up in Markdown."
+          }
+        }
+      }
+    },
+    "fix": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status"],
+      "properties": {
+        "status": {
+          "enum": ["none", "proposed"]
+        },
+        "why_not": {
+          "type": "string"
+        },
+        "pr_title": {
+          "type": "string"
+        },
+        "pr_body": {
+          "type": "string"
+        },
+        "validation": {
+          "type": "string",
+          "description": "The commands run to validate the change and their results."
+        }
+      }
+    },
+    "lesson": {
+      "type": "string",
+      "description": "Optional: one learning candidate in the agents/learning/TEMPLATE.yml format, or empty."
+    }
+  }
+}

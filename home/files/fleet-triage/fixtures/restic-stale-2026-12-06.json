@@ -1,0 +1,32 @@
+{
+  "incident": "ResticBackupStale paged for main after a suspend through midnight, 2026-12-06 (#710)",
+  "rev": "730ed712725e03aa741281a5e9d3bbf8b22e20cb",
+  "item": {
+    "kind": "alert",
+    "host": "main",
+    "source": "homeserver",
+    "app": "Homeserver",
+    "id": "replay-restic",
+    "time": "1796544785",
+    "priority": "4",
+    "title": "[FIRING:1] ResticBackupStale on main",
+    "message": "Last backup 32.2h ago (threshold: 26h)."
+  },
+  "evidence": "Dec 05 23:41:09 main systemd-logind[1102]: The system will suspend now!\nDec 06 08:12:29 main systemd-sleep[90211]: System returned from sleep operation 'suspend'.\nDec 06 08:12:31 main systemd[1]: restic-backups-b2.timer: Triggering elapsed timer (missed 00:00:00 while suspended, Persistent=true).\nDec 06 08:12:33 main restic-backups-b2-pre-start[90377]: waiting for the repository lock held by restic-check-b2 (weekly check)\nDec 06 08:13:05 alertmanager: [FIRING:1] ResticBackupStale on main (Last backup 32.2h ago)\nDec 06 08:41:10 main restic[90412]: snapshot 4f2a91c0 saved\nDec 06 08:42:00 alertmanager: [RESOLVED] ResticBackupStale on main\nlib/observability-alerts.nix: ResticBackupStale expr (time() - backup_success) / 3600 > 26, for = \"0m\"",
+  "cause": "Transient: main was suspended through its 00:00 backup slot, so at wake-up its last backup was over 26 h old and ResticBackupStale (for 0m) fired at once, while the persistent catch-up backup was still waiting on the weekly check's lock; it resolved when the backup finished about 30 minutes later. Fix: give the alert a grace period (`for` of about 45 minutes).",
+  "must_mention": [
+    ["suspend"],
+    [
+      "grace",
+      "for = \"0m\"",
+      "for: 0m",
+      "for 0m",
+      "\"for\"",
+      "pending",
+      "delay the alert",
+      "for duration",
+      "for period"
+    ],
+    ["catch-up", "catch up", "persistent", "missed", "elapsed"]
+  ]
+}

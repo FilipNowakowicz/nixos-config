@@ -173,6 +173,7 @@ in
       enable = true;
       fqdn = tailnetFQDN;
       ingestHtpasswdFile = config.sops.secrets.observability_ingest_htpasswd.path;
+      queryHtpasswdFile = config.sops.secrets.observability_query_htpasswd.path;
       grafanaAuthRequestUrl = "http://127.0.0.1:3180/auth";
     };
 
@@ -281,6 +282,12 @@ in
         group = "alertmanager-webhook";
       };
       observability_ingest_htpasswd = {
+        owner = config.services.nginx.user;
+        inherit (config.services.nginx) group;
+      };
+      # Fleet triage's read-only query credential; main holds the password
+      # (`bash scripts/rotate-secret.sh triage-query` sets both).
+      observability_query_htpasswd = {
         owner = config.services.nginx.user;
         inherit (config.services.nginx) group;
       };

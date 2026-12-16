@@ -321,6 +321,7 @@ store caching.
 
 - [Systemd Hardening DSL](docs/modules/services-hardened.md) — the `services.hardened` option contract.
 - [Observability Stack](docs/observability-stack.md) — monitoring stack modes and ingest routes.
+- [Fleet Triage](docs/fleet-triage.md) — unattended investigation of alerts and a daily log sweep: incidents, fix PRs, caps, pausing.
 - [Tailscale ACLs](docs/tailscale-acl.md) — metadata contract, validation, and drift detection.
 - [Theming](docs/theme.md) — runtime color contract and public module usage.
 - [Neovim](docs/neovim.md) — editor module layout and generated-config contract.

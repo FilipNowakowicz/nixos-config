@@ -261,6 +261,9 @@ in
       fleet-investigate = import ../tests/home/fleet-investigate.nix {
         inherit nixpkgs system;
       };
+      fleet-triage = import ../tests/home/fleet-triage.nix {
+        inherit nixpkgs system;
+      };
       agent-scripts = import ../tests/home/agent-scripts.nix {
         inherit nixpkgs system;
       };

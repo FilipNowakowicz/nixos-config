@@ -32,6 +32,7 @@ Usage:
   bash scripts/rotate-secret.sh password <file> <key> [method]   # prompt + mkpasswd hash (default yescrypt)
   bash scripts/rotate-secret.sh sshkey   <file> <key> [comment]  # generate an ed25519 key, print the public half
   bash scripts/rotate-secret.sh observability                    # rotate the telemetry ingest password across main+homeserver
+  bash scripts/rotate-secret.sh triage-query                     # rotate fleet triage's read-only query password across main+homeserver
   bash scripts/rotate-secret.sh ntfy-token <main|builder|homeserver>    # rotate one self-hosted ntfy token in every file holding it
   bash scripts/rotate-secret.sh ntfy-fallback                    # move the public ntfy.sh fallback to a new random topic
 
@@ -64,9 +65,9 @@ require_tools() {
 # jq -Rs encodes the whole file verbatim (trailing newline included) as a JSON
 # string, so no `$(cat)`-style newline stripping can occur.
 sops_set_from_file() {
-  local file=$1 key=$2 src=$3 value_json
-  value_json=$(jq -Rs . <"$src")
-  sops --set "[\"$key\"] $value_json" "$file"
+  local file=$1 key=$2 src=$3
+  # The value goes through stdin, never argv, so it is not in process listings.
+  jq -Rs . <"$src" | sops set --value-stdin "$file" "[\"$key\"]"
 }
 
 # Decrypt the stored value to $dst as raw bytes. JSON output + `jq -j` reproduce
@@ -161,33 +162,72 @@ cmd_sshkey() {
   next_steps "$file"
 }
 
-# The telemetry ingest credential is split: main holds the raw password,
-# homeserver-gcp holds its htpasswd line. Rotating one side without the other
-# silently breaks authenticated metric/log/trace push, so do both at once.
-cmd_observability() {
-  require_tools sops jq nix mkpasswd base64
-  local user=telemetry
-  local main=hosts/main/secrets/secrets.yaml
-  local hs=hosts/homeserver-gcp/secrets/secrets.yaml
-  local f
-  for f in "$main" "$hs"; do [[ -f $f ]] || die "missing $f"; done
+# A basic-auth credential split across hosts: the client's file holds the raw
+# password, homeserver-gcp's holds its htpasswd line. Rotating one side without
+# the other silently breaks the client, so both change at once.
+split_credential() { # $1=user $2=client file:key $3=htpasswd file:key
+  require_tools sops jq nix mkpasswd
+  local user=$1 client=$2 server=$3 f
+  for f in "${client%%:*}" "${server%%:*}"; do [[ -f $f ]] || die "missing $f"; done
 
-  local pw src_pw src_ht
-  pw=$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 48)
+  # Finite chunks of /dev/urandom: `tr </dev/urandom | head` dies of SIGPIPE,
+  # which pipefail turns into a silent exit 141 (see cmd_random).
+  local pw='' hash check src_pw src_ht
+  while ((${#pw} < 48)); do
+    pw+=$(head -c 256 /dev/urandom | LC_ALL=C tr -dc 'A-Za-z0-9')
+  done
+  pw=${pw:0:48}
+
+  # The hash on its own, checked before anything is written: a failed
+  # mkpasswd must not leave "user:" (no password) in the htpasswd file.
+  hash=$(printf '%s' "$pw" | mkpasswd -m bcrypt -R 10 --stdin) || die "mkpasswd failed"
+  [[ $hash =~ ^\$2[aby]\$10\$[./A-Za-z0-9]{53}$ ]] || die "mkpasswd returned no bcrypt hash"
+  check=$(printf '%s' "$pw" | mkpasswd -m bcrypt -R 10 -S "${hash:7:22}" --stdin) || die "mkpasswd failed"
+  [[ $check == "$hash" ]] || die "the bcrypt hash does not verify against the password"
+
   src_pw=$(mktemp -p "$scratch")
   printf '%s' "$pw" >"$src_pw"
   src_ht=$(mktemp -p "$scratch")
-  printf '%s:%s\n' "$user" "$(printf '%s' "$pw" | mkpasswd -m bcrypt --stdin)" >"$src_ht"
+  printf '%s:%s\n' "$user" "$hash" >"$src_ht"
+  unset pw check
 
-  rotate_one "$main" observability_ingest_password "$src_pw"
-  rotate_one "$hs" observability_ingest_htpasswd "$src_ht"
+  # Both files change or neither: the originals come back if either fails.
+  local bak_client bak_server
+  bak_client=$(mktemp -p "$scratch")
+  bak_server=$(mktemp -p "$scratch")
+  cp "${client%%:*}" "$bak_client"
+  cp "${server%%:*}" "$bak_server"
+  if ! (
+    rotate_one "${client%%:*}" "${client#*:}" "$src_pw"
+    rotate_one "${server%%:*}" "${server#*:}" "$src_ht"
+  ); then
+    cp "$bak_client" "${client%%:*}"
+    cp "$bak_server" "${server%%:*}"
+    die "rotation failed; both files restored"
+  fi
   rm -f "$src_pw" "$src_ht"
+}
 
+# The telemetry ingest credential: main pushes logs and metrics with it.
+cmd_observability() {
+  split_credential telemetry hosts/main/secrets/secrets.yaml:observability_ingest_password \
+    hosts/homeserver-gcp/secrets/secrets.yaml:observability_ingest_htpasswd
   echo
-  echo "Both files updated with a new '$user' ingest credential. Next:"
+  echo "Both files updated with a new 'telemetry' ingest credential. Next:"
   echo "  - homeserver-gcp: commit + push (auto-deploys via .github/workflows/deploy-homeserver.yml)"
   echo "  - main:           rebuild"
   echo "  Deploy homeserver-gcp BEFORE main so the new htpasswd is live when the client switches."
+}
+
+# Fleet triage's read-only query credential (#742). The password is a user
+# secret (only the user's age key, which lives on main, opens it); the
+# htpasswd line guards homeserver-gcp's /obs/query/ paths.
+cmd_triage_query() {
+  split_credential triage home/users/user/secrets/agent-learning.yaml:triage_query_password \
+    hosts/homeserver-gcp/secrets/secrets.yaml:observability_query_htpasswd
+  echo
+  echo "Both files updated with a new 'triage' query credential. Next: commit, let"
+  echo "homeserver-gcp deploy, then switch main's Home Manager config."
 }
 
 # Self-hosted ntfy tokens (#630). homeserver-gcp provisions every token, and
@@ -268,6 +308,7 @@ main() {
   password) cmd_password "$@" ;;
   sshkey) cmd_sshkey "$@" ;;
   observability) cmd_observability "$@" ;;
+  triage-query) cmd_triage_query "$@" ;;
   ntfy-token) cmd_ntfy_token "$@" ;;
   ntfy-fallback) cmd_ntfy_fallback "$@" ;;
   -h | --help | "") usage ;;
