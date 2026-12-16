@@ -77,7 +77,8 @@ if $SAVE; then
     exit 1
   fi
   echo "import ./themes/$THEME.nix" >"$ACTIVE_FILE"
-  echo "Saved $THEME as the default in active.nix"
+  echo "Saved $THEME as the default in $ACTIVE_FILE"
+  echo "Commit it: until then a rebuild from this checkout differs from the repository's."
 fi
 
 # Check if already active
