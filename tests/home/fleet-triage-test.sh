@@ -350,6 +350,11 @@ refused r5 toolarge 'for i in $(seq 1 250); do echo "l$i = $i;"; done >>lib/aler
 refused r6 token 'echo "key = \"sk-ant-oat01-leaked\";" >>lib/alerts.nix'
 refused r7 dotdot 'mkdir -p docs && echo x >docs/..hidden.md'
 grep -q 'sk-ant-oat01-leaked' "$STATE/comments" && fail "a refusal comment leaks the token"
+refused r9 secretpath 'mkdir -p docs && echo x >docs/supersecretvalue42.md'
+refused r10 plusplus 'printf "++ supersecretvalue42\\n" >>lib/alerts.nix'
+refused r11 password 'echo "password = \"hunter2hunter2\";" >>lib/alerts.nix'
+refused r12 urlcred 'echo "url = https://u:pw12345@example.invalid/x;" >>lib/alerts.nix'
+grep -q 'supersecretvalue42' "$STATE/comments" && fail "a refusal comment leaks the secret path"
 answer "Low confidence fix" proposed "" low sig-low
 edit 'echo "z = 3;" >>lib/alerts.nix'
 ntfy_message r8 "[FIRING:1] LowConfidence on homeserver-gcp"

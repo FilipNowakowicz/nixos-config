@@ -85,10 +85,16 @@ daily timer -----------(sweep)-------> queue/pending        |
   binaries or executable non-scripts, paths under `hosts/`, `modules/`,
   `home/`, `lib/`, `docs/`, `tests/` or `packages/` only and never `secrets/`,
   `.sops.yaml`, `disko.nix`, `boot.nix` or `CLAUDE.md`, at most 8 files and
-  200 lines, and no secret-shaped added lines. It then pushes
+  200 lines, and no secret-shaped content in the added lines (taken from the
+  hunks only) or in any path: known secret values, tokens, keys, quoted
+  password literals, URL credentials, email addresses. The export has its own
+  2-minute timeout, and only a complete patch is kept. It then pushes
   `HEAD:refs/heads/triage-*` only and opens a **draft** PR with the
-  `skip-builder` label in `fleet.triage.fixRepo`. Its title is the redacted
-  fix title; its body only a short redacted summary and the incident link. A
+  `skip-builder` label in `fleet.triage.fixRepo`. Its title is the model's
+  fix title only when that is a plain short sentence with no token-like word
+  and nothing the redactor would change, otherwise `Fix triaged incident
+<id>`; its body is fixed text and the private incident link. The model's
+  write-up never goes to the public repo. A
   refused patch is noted on the incident with counts, not paths. Sweep
   findings are L0 only.
 - **CI waits for a human.** The `builder` job (the only one with credentials:
@@ -131,6 +137,10 @@ daily timer -----------(sweep)-------> queue/pending        |
   injection could send what the sandbox holds (the evidence, the clone, the
   setup-token, the query password) elsewhere. Restricting egress to the API
   and the tailnet would need a network namespace with a proxy: not done here.
+  For the same reason the query helper's limits (7 days, 1000 entries) are a
+  convenience, not a boundary: with the password the sandbox can call nginx
+  directly, bounded only by nginx's rate limits and Loki's and Prometheus's
+  own query limits.
 - **Evidence is read-only.** The runner exports `main`'s failed units, user
   timers, recent boots, the last day's warnings and the failed unit's or the
   sweep's anomaly logs to `/evidence`. Loki and Prometheus on homeserver-gcp

@@ -169,8 +169,9 @@ capped() {
 
 # ------------------------------------------------------------------ redaction
 
-# REDACT_SCAN=1 keeps the high-signal rules only (it checks code, where
-# `passwordFile = ...` and addresses are normal).
+# REDACT_SCAN=1 checks code: a secret assignment counts only with a quoted
+# literal value (`passwordFile = config.sops...` is normal Nix), and URL
+# credentials and email addresses still count.
 # Whatever is published passes through this: the values of the known secret
 # files, then whole private-key blocks, whole Authorization headers, bearer
 # and basic credentials, token-shaped strings, secret assignments, URL
@@ -197,8 +198,11 @@ redact() {
     s/\bAKIA[0-9A-Z]{16}\b/[redacted]/g;
     s/\bAIza[0-9A-Za-z_-]{35}/[redacted]/g;
     s/\bxox[baprs]-[A-Za-z0-9-]{10,}/[redacted]/g;
-    next if $ENV{REDACT_SCAN};
-    s/\b([a-z0-9_-]*(?:password|passwd|secret|token|api[_-]?key)[a-z0-9_-]*["\x27]?\s*[:=]\s*)(?!\[redacted\])("[^"\n]*"|\x27[^\x27\n]*\x27|[^\s,;]+)/$1\[redacted]/gi;
+    if ($ENV{REDACT_SCAN}) {
+      s/\b([a-z0-9_-]*(?:password|passwd|secret|token|api[_-]?key)[a-z0-9_-]*["\x27]?\s*[:=]\s*)("[^"\n\$]+"|\x27[^\x27\n]+\x27)/$1\[redacted]/gi;
+    } else {
+      s/\b([a-z0-9_-]*(?:password|passwd|secret|token|api[_-]?key)[a-z0-9_-]*["\x27]?\s*[:=]\s*)(?!\[redacted\])("[^"\n]*"|\x27[^\x27\n]*\x27|[^\s,;]+)/$1\[redacted]/gi;
+    }
     s#\b([a-z][a-z0-9+.-]*://)[^\s/@:]+:[^\s/@]+@#$1\[redacted]@#gi;
     s/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/[email]/g;
   ' <<<"$text"
@@ -431,8 +435,14 @@ investigate() { # $1=item file
   # The proposed fix leaves as a patch, made inside the sandbox: the trusted
   # side never runs git in a repository the agent could configure.
   if [[ $allow == yes && -s $run/result.json && $(jq -r .fix.status "$run/result.json") == proposed ]]; then
-    sandboxed "$work" "$evidence" bash -c 'git add -A && git diff --cached --binary --no-ext-diff --no-textconv "$1"' _ "$(jq -r .base "$item")" \
-      >"$run/fix.patch" 2>>"$run/agent.log" || log "could not export the fix"
+    rm -f "$run/fix.patch"
+    if sandboxed "$work" "$evidence" timeout 2m bash -c 'git add -A && git diff --cached --binary --no-ext-diff --no-textconv "$1"' _ "$(jq -r .base "$item")" \
+      >"$run/fix.patch.new" 2>>"$run/agent.log"; then
+      mv "$run/fix.patch.new" "$run/fix.patch"
+    else
+      rm -f "$run/fix.patch.new"
+      log "could not export the fix"
+    fi
   fi
 }
 
@@ -562,9 +572,16 @@ check_outgoing() { # $1=clone $2=base
     echo "$files files and $lines lines, over the limit of $max_fix_files files and $max_fix_lines lines"
     bad=1
   fi
-  added=$(tgit -C "$dir" diff --cached -U0 "$base" | grep '^+' | grep -v '^+++ ' || true)
+  # Added lines are taken from hunks only (an added line may itself start
+  # with "++"), and every path of the change, both sides of a rename, is
+  # checked with them: a file name can carry a secret too.
+  added=$(
+    tgit -C "$dir" diff --cached -U0 --no-color "$base" |
+      awk '/^diff --git /{h = 1; next} /^@@/{h = 0; next} !h && /^\+/'
+    tgit -C "$dir" diff --cached --name-only -z --no-renames "$base" | tr '\0' '\n'
+  ) || added=$'scan failed\nsecret="unknown"'
   if [[ -n $added && $(REDACT_SCAN=1 redact <<<"$added") != "$added" ]]; then
-    echo "added lines contain secret-shaped content (a token, key, password, credential or email address)"
+    echo "added lines or paths contain secret-shaped content (a known secret, token, key, quoted password, URL credential or email address)"
     bad=1
   fi
   return "$bad"
@@ -575,7 +592,7 @@ check_outgoing() { # $1=clone $2=base
 # so credentialed CI waits for a maintainer. Updates the item as it goes, so a
 # retry resumes. Prints a status note.
 publish_fix() { # $1=item file $2=incident url
-  local item=$1 incident_url=$2 base branch dir title body reasons url summary
+  local item=$1 incident_url=$2 base branch dir title body reasons url
   run=$(jq -r .run "$item")
   base=$(jq -r .base "$item")
   if [[ $(jq -r '.pr_url // empty' "$item") ]]; then
@@ -590,9 +607,16 @@ publish_fix() { # $1=item file $2=incident url
     echo "refused: bad branch name"
     return 0
   }
-  title=$(jq -r '.fix.pr_title // empty' "$run/result.json" | one_line 100)
-  [[ -n $title ]] || title="Fix triaged incident $(jq -r .fp "$item" | cut -c1-8)"
-  summary=$(jq -r .summary "$run/result.json" | one_line 300)
+  # The public title is the model's only when it is a plain short sentence
+  # the redactor leaves alone; the rest of the public text is a template, and
+  # the write-up stays on the private incident.
+  title=$(jq -r '.fix.pr_title // empty' "$run/result.json" | tr -s '\n\r\t' '   ')
+  if [[ ! $title =~ ^[A-Za-z][A-Za-z0-9\ ,.\(\)\'/:_-]{7,79}$ ||
+    $title =~ [A-Za-z0-9_-]*[0-9][A-Za-z0-9_-]*[A-Za-z][A-Za-z0-9_-]{14,} ||
+    $title =~ [A-Za-z0-9_-]{24,} ||
+    $(redact <<<"$title") != "$title" ]]; then
+    title="Fix triaged incident $(jq -r .fp "$item" | cut -c1-8)"
+  fi
 
   if [[ $(jq -r '.pushed // false' "$item") != true ]]; then
     dir=$state/publish-clone
@@ -615,7 +639,7 @@ publish_fix() { # $1=item file $2=incident url
     set_fields "$item" --arg b "$branch" '.branch = $b | .pushed = true'
   fi
   body=$(
-    printf '%s\n\nIncident (private): %s\n\n' "$summary" "$incident_url"
+    printf 'A fix proposed for a triaged incident. What happened, the evidence and the reasoning are on the private incident.\n\nIncident (private): %s\n\n' "$incident_url"
     printf 'Opened unattended by fleet triage as a draft with the `skip-builder` label, so CI with credentials does not run on it. '
     printf 'After reviewing the diff, let it run with `gh pr ready <number>` and `gh pr edit <number> --remove-label skip-builder`. '
     printf 'Triage never merges or deploys.\n'

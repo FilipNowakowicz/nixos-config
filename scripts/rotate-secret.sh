@@ -22,7 +22,27 @@ cd "$repo_root"
 # Plaintext values, hashes and generated private keys are staged here. One EXIT
 # trap removes it however the script ends, including on a failed sops call.
 scratch=$(mktemp -d)
-trap 'rm -rf "$scratch"' EXIT
+# A paired rotation registers its backups here until both files are written,
+# so an interrupt between the two writes restores them too.
+restore_pending=()
+on_exit() {
+  local i failed=0
+  for ((i = 0; i + 1 < ${#restore_pending[@]}; i += 2)); do
+    if ! cp "${restore_pending[i]}" "${restore_pending[i + 1]}"; then
+      echo "could not restore ${restore_pending[i + 1]}; its encrypted backup is ${restore_pending[i]}" >&2
+      failed=1
+    fi
+  done
+  ((${#restore_pending[@]} == 0)) || echo "rotation interrupted; restored the original files" >&2
+  if ((failed)); then
+    # Keep the backups; drop only the plaintext staged beside them.
+    find "$scratch" -type f ! -name 'bak.*' -delete
+  else
+    rm -rf "$scratch"
+  fi
+}
+trap on_exit EXIT
+trap 'exit 130' INT TERM HUP
 
 usage() {
   cat <<'EOF'
@@ -193,18 +213,21 @@ split_credential() { # $1=user $2=client file:key $3=htpasswd file:key
 
   # Both files change or neither: the originals come back if either fails.
   local bak_client bak_server
-  bak_client=$(mktemp -p "$scratch")
-  bak_server=$(mktemp -p "$scratch")
+  bak_client=$(mktemp -p "$scratch" bak.XXXXXX)
+  bak_server=$(mktemp -p "$scratch" bak.XXXXXX)
   cp "${client%%:*}" "$bak_client"
   cp "${server%%:*}" "$bak_server"
+  restore_pending=("$bak_client" "${client%%:*}" "$bak_server" "${server%%:*}")
   if ! (
     rotate_one "${client%%:*}" "${client#*:}" "$src_pw"
     rotate_one "${server%%:*}" "${server#*:}" "$src_ht"
   ); then
     cp "$bak_client" "${client%%:*}"
     cp "$bak_server" "${server%%:*}"
+    restore_pending=()
     die "rotation failed; both files restored"
   fi
+  restore_pending=()
   rm -f "$src_pw" "$src_ht"
 }
 
