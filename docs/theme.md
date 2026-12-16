@@ -82,8 +82,13 @@ asserting the generated `vars` and Kitty palette match the theme definition.
    `magick in.png -strip -resize '3840x2160^>' -quality 92 -interlace JPEG <name>.jpg`.
    Git keeps every version of a binary forever.
 2. Rebuild so Home Manager generates its assets.
-3. `theme-switch <name>`, or `theme-switch --save <name>` to also make it the
-   default in `active.nix` for machines with no runtime choice yet.
+3. `theme-switch <name>`. The choice is kept in `~/.local/state/theme/active`
+   and survives rebuilds. `theme-switch --save <name>` also writes it into
+   `active.nix` as the default for machines with no runtime choice yet. Commit
+   that change: a build from an uncommitted `active.nix` differs from what
+   `main` builds, so on `main` the automatic update holds until it is
+   committed. Never hide it with `git update-index --skip-worktree`, which
+   makes such a build look committed.
 
 ## Public module (`homeModules.runtime-theme`)
 

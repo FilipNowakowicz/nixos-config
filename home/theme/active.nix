@@ -1,1 +1,1 @@
-import ./themes/nighthawks.nix
+import ./themes/skyline-window.nix
