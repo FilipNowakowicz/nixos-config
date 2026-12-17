@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-16-summarize-pr-user-impact-first
+date: 2026-12-16
+expires: 2027-03-16
+status: rejected
+agent: miner-codex
+scope: "global"
+type: "behavior-upgrade"
+route: "promote-skill"
+best_form: "skill"
+dedupe_key: "pr-review:missing-user-impact-and-action-summary"
+cost: "Seven follow-up user turns after the initial batch-review request, several asking for information suitable for the initial summary."
+observation: "A contributor PR review required repeated follow-ups to establish whether behavior changed, what ordinary users would experience, what the contributor intended, and what action to take."
+proposed_upgrade: "Add a contributor PR review skill that begins with a short per-PR summary of current versus proposed behavior, default-user impact, affected exceptional configurations, contributor rationale from the discussion, and a recommended disposition. Include whether a maintainer-side fix is feasible instead of requesting contributor changes."
+evidence: ["6a6fc90f9d75: \"summarise quickly simply just the changes etc\"","6a6fc90f9d75: \"so the behaviour is the same?\"","6a6fc90f9d75: \"did the contributor say anything about this\"","6a6fc90f9d75: \"what is the behaviour for a normal user that doesn't know hwats happening, doesn't have a vpn and just want to use it\"","6a6fc90f9d75: \"can we doing ourselves instead of posting comment?\""]
+targets: ["agents/skills/contributor-pr-review/SKILL.md"]
+resolved: 2026-12-17
+resolution: "It comes from one conversation about reviewing a contributor's PR in another repo. The follow-up questions are ordinary conversation, not a missing procedure, and the advice is generic reporting advice. That isn't worth a new global skill or more lines in the global instruction file on one occurrence."

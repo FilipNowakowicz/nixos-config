@@ -15,9 +15,13 @@
 let
   codex = pkgs.writeShellApplication {
     name = "codex";
+    # bubblewrap backs Codex's Linux sandbox (`-s`, and the app-server daemon,
+    # which logs an error at every start when it is not on PATH and falls back
+    # to a bundled copy). Scoped to the wrapper, as for claude in desktop.nix.
     runtimeInputs = [
       pkgs.nodejs
       pkgs.jq
+      pkgs.bubblewrap
     ];
     text = ''
       pkg=@openai/codex

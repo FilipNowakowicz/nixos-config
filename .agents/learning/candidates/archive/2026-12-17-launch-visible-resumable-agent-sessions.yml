@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-17-launch-visible-resumable-agent-sessions
+date: 2026-12-17
+expires: 2027-03-17
+status: rejected
+agent: miner-codex
+scope: "global"
+type: "tooling-wish"
+route: "promote-skill"
+best_form: "skill"
+dedupe_key: "agent-handoff:visible-interactive-session-launch-and-verification"
+cost: "A separate test session and multiple manual launch and readiness probes before the actual handoff."
+observation: "The user wanted an interactive session they could continue themselves. Establishing that the launched terminal actually contained a usable session required a separate test session and manual process and transcript inspection."
+proposed_upgrade: "Create a personal skill for explicitly requested visible handoffs. Launch a named interactive session in the intended checkout with safely passed arguments and the user's publication constraints, preserve normal permission checks, verify both terminal presence and session readiness, and report how to resume it. Keep ordinary background work off the user's screen."
+evidence: ["f58d722f547d: user asked `can you run claude sessions in a way that they display on my screen so that i can continue them later?`","f58d722f547d: `ps -o pid,stat,etime,cmd -p 276608` exposed a test launch using `--dangerously-skip-permissions`.","d6554a7bfe58: separate readiness-test session requested a one-line reply followed by waiting.","7f0d85dc4c40: PR #136 was handed off with explicit local-only publication constraints."]
+targets: ["agents/skills/visible-agent-handoff/SKILL.md"]
+resolved: 2026-12-17
+resolution: "A one-off request. The proposed skill would launch sessions on the user's real screen, which the user's rules require asking about first. It also asks to keep normal permission checks, which contradicts this setup: the claude wrapper always passes --dangerously-skip-permissions. A working launch pattern already exists in the repo (home/files/scripts/fleet-investigate.nix runs kitty + claude through systemd-run) and can be reused when asked."

@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-17-verify-codex-daemon-sandbox-prerequisites
+date: 2026-12-17
+expires: 2027-03-17
+status: promoted
+agent: miner-codex
+scope: "repo"
+type: "repo-fix"
+route: "implement-fix"
+best_form: "test"
+dedupe_key: "codex-daemon:bubblewrap-missing-from-service-path"
+cost: "A recorded daemon startup prerequisite error and manual log inspection; the digest does not establish whether it caused the widget issue."
+observation: "The application-server daemon logged that bubblewrap was unavailable. Starting the daemon at login does not by itself establish that its service environment contains the sandbox prerequisite."
+proposed_upgrade: "Check the deployed daemon's effective PATH for bubblewrap and add it to the service environment if absent. Add a service-environment smoke test that resolves the executable without relying on an interactive shell or making a model request."
+evidence: ["5c3821d6c405: `cat daemon.stderr.log daemon.stderr.log.previous` reported `Codex could not find bubblewrap on PATH`.","5c3821d6c405: `nix fmt home/users/user/codex.nix` was run in the `codex-daemon-at-login` worktree."]
+targets: ["home/users/user/codex.nix","flake/checks.nix"]
+resolved: 2026-12-17
+resolution: "Reproduced: both of today's ~/.codex/app-server-daemon/daemon.stderr.log files say 'Codex could not find bubblewrap on PATH'. The daemon's PATH (/proc/<pid>/environ) has no bwrap, because only the claude wrapper (desktop.nix) carries bubblewrap and nothing puts it on the user's PATH. Added pkgs.bubblewrap to the codex wrapper's runtimeInputs in home/users/user/codex.nix, the same way desktop.nix does it for claude. A smoke test would only restate runtimeInputs, so I left it out. The rebuilt wrapper's PATH contains bubblewrap-0.13.1, main's Home Manager path evaluates, and validate.sh light passes."
