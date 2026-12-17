@@ -16,6 +16,11 @@
 #     .exitNodeCanProvide — optional; true makes the host advertise itself as an
 #                    exit node (IP forwarding, ACL auto-approval). Devices
 #                    still opt in from their Tailscale client; false when omitted
+#     .userOwned  — optional; true for a device that joins the tailnet as the
+#                    admin's own untagged node rather than carrying .tag. It
+#                    reaches and is reached through the admin break-glass rule,
+#                    so the tag's ACL grants do not apply to it, and the drift
+#                    check does not expect the tag live. false when omitted
 #     .exitNodeUse — optional host name selected as this host's exit node;
 #                    lib/invariants/registry.nix rejects it so exit nodes stay opt-in
 #   homeManager — primary-user Home Manager mapping for this host
@@ -58,6 +63,11 @@ let
       tailnetFQDN = "main.${tailnetDomain}";
       tailscale = {
         tag = "workstation";
+        # main has never advertised tag:workstation: as the admin's own device
+        # it keeps Taildrop, its user identity and the break-glass path to
+        # every node. A tagged phone or tablet would therefore not reach it
+        # (their grants target tag:workstation); keep them untagged too.
+        userOwned = true;
         ip4 = "100.111.88.61";
         acceptFrom = {
           workstation = [ 22 ];

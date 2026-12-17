@@ -108,12 +108,15 @@ let
       };
       trackedServices = driftFacts.trackedServices or [ ];
       drift = {
-        tailscaleTag = meta.tailscale.tag or null;
+        # A user-owned node is the admin's untagged device (lib/hosts.nix).
+        tailscaleTag = if meta.tailscale.userOwned or false then null else meta.tailscale.tag or null;
         tailnetFQDN = meta.tailnetFQDN or null;
         tcpPorts = tailscaleFirewall.allowedTCPPorts or [ ];
         # Listeners deliberately not opened on tailscale0; see the
         # profiles.drift.expectedExtraTCPPorts option description.
         expectedExtraTCPPorts = driftFacts.expectedExtraTCPPorts or [ ];
+        # Opened on tailscale0 but listening only while in use.
+        onDemandTCPPorts = driftFacts.onDemandTCPPorts or [ ];
         strictTCPPortSet = meta ? deploy;
         systemdUnits = driftLib.systemdUnits c;
       };

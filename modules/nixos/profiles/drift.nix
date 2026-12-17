@@ -17,6 +17,17 @@
       '';
     };
 
+    onDemandTCPPorts = lib.mkOption {
+      type = lib.types.listOf lib.types.port;
+      default = [ ];
+      example = [ 1739 ];
+      description = ''
+        Ports opened on tailscale0 that a service listens on only while it is in
+        use, such as KDE Connect's file-transfer range. The drift check does not
+        report them as missing when nothing is listening.
+      '';
+    };
+
     expectedExtraTCPPorts = lib.mkOption {
       type = lib.types.listOf lib.types.port;
       default = [ ];

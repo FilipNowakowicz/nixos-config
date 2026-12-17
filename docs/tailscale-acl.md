@@ -90,7 +90,11 @@ which the Tailscale API would reject only on the next live apply.
   Omitted when no host provides one.
 
 Rules are tag-to-tag, so new nodes joining an existing tag inherit access
-automatically. Tailscale ACLs are connection-oriented, so accepted inbound
+automatically. A registry host with `tailscale.userOwned = true` (`main`) is
+the exception: it joins as the admin's own untagged device, so it reaches and is
+reached through the break-glass rule, and the grants written for its tag apply
+to no node. A tagged phone or tablet would lose `main` for that reason, so they
+stay untagged. Tailscale ACLs are connection-oriented, so accepted inbound
 flows do not need separate reverse rules for return traffic.
 
 Serialize with `builtins.toJSON` to obtain `acl.hujson` content.
