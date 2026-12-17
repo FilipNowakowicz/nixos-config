@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # fleet: one entry point for this repository's operator scripts.
 #
 # Each command runs scripts/<name>.sh from the checkout you are in (a worktree
@@ -43,7 +44,7 @@ if ! is_fleet_repo "$repo"; then
   echo "fleet: $repo is not a checkout of the fleet flake; set FLEET_REPO" >&2
   exit 2
 fi
-cd "$repo"
+cd "$repo" || exit
 
 run() { # $1=script name, rest=args
   local script=scripts/$1.sh
