@@ -1,7 +1,6 @@
 {
   config,
   lib,
-  osConfig,
   pkgs,
   self,
   ...
@@ -74,22 +73,12 @@ in
     zsh = {
       shellAliases = {
         theme = "theme-switch";
+        # `rebuild --remote` builds on gcp-builder, `rebuild --prebuilt`
+        # activates its weekly closure (packages/fleet/fleet.sh).
+        rebuild = "fleet rebuild";
       };
 
       initContent = ''
-        # Run `rebuild --remote` to do every build step on gcp-builder.
-        rebuild() {
-          if [[ "''${1:-}" == --prebuilt ]]; then
-            shift
-            bash ${nixRepo}/scripts/rebuild-prebuilt.sh "$@"
-          elif [[ "''${1:-}" == --remote ]]; then
-            shift
-            bash ${nixRepo}/scripts/rebuild-remote.sh "$@"
-          else
-            nh os switch --hostname ${osConfig.networking.hostName} . "$@"
-          fi
-        }
-
         _theme_switch_completion() {
           local themes
           themes=($(ls ${nixRepo}/home/theme/themes | sed 's/\.nix//'))

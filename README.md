@@ -228,7 +228,7 @@ tooling).
 ├── packages/          # Repo-owned packages and generated artifacts
 ├── lib/               # Pure helpers: host registry, ACLs, dashboards, invariants
 ├── tests/             # Pure tests, flake fixtures, and NixOS profile tests
-├── scripts/           # Validation, deployment, CI planning, drift checks
+├── scripts/           # Validation, deployment, CI planning, drift checks (`fleet` runs them)
 ├── docs/              # Architecture, operations, security, restore drills
 └── infra/             # Cloud infrastructure for homeserver rollback support
 ```
@@ -251,7 +251,10 @@ go in `hosts/<name>/checks.nix`, which `flake/checks.nix` picks up by name. See
 | `gcp-builder`    | `deploy '.#gcp-builder'`         | On-demand remote builder; start the VM first. See its `CLAUDE.md`.   |
 
 Agents and other non-interactive sessions switch `main` with
-`sudo nixos-switch-main [--remote]`. `scripts/deploy-gcp.sh` is for
+`sudo nixos-switch-main [--remote]`. On `main`, `fleet` (`packages/fleet`) runs
+the operator scripts with their tools on PATH: `fleet rebuild [--remote]`,
+`fleet validate light`, `fleet rotate-secret`, `fleet drift`, `fleet acl check`;
+elsewhere, `nix run .#fleet -- help`. `scripts/deploy-gcp.sh` is for
 provisioning/reinstall only (Terraform apply + `nixos-anywhere`), not an
 ongoing-deploy alias. See
 [`docs/operations.md`](docs/operations.md) for the full deploy and recovery

@@ -8,6 +8,8 @@ README high-level; put command-heavy procedures here.
 - `README.md` - project overview, host inventory, feature map.
 - `CLAUDE.md` - agent/operator preferences and deploy commands.
 - `bash scripts/validate.sh --help` - the validation commands.
+- `fleet help` (`packages/fleet`) - the operator scripts behind one command,
+  with their tools on PATH, so they run from a bare shell.
 - `docs/architecture.md` - structural rules and module boundaries.
 - `docs/security.md` - secrets, network exposure, and hardening model.
 - `docs/restore-drill.md` - quarterly manual restore procedure for the B2 restic repository.

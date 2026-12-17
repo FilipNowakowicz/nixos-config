@@ -19,9 +19,11 @@ debugging a host, read its runbook (Codex does not load these on its own):
 
 - **Dev machine:** NixOS (`main`).
 - **Dev shell:** `nix develop` — provides `deploy-rs`, `nixos-anywhere`, `nixd`, `statix`, `deadnix`, `sops`, `ssh-to-age`, `vulnix`, `direnv`, and the flake-managed pre-commit hook tooling.
-- **Bare agent shells lack repo tooling** (`sops`, `statix`, …): run repo
-  scripts and checks as `nix develop -c <cmd>`, and one-off tools as
-  `nix shell nixpkgs#<pkg> -c <cmd>`. `python3` on PATH is uv's managed 3.12
+- **Bare agent shells lack repo tooling** (`sops`, `statix`, …): run the
+  operator scripts through `fleet <command>` (`fleet help`; `nix run .#fleet --`
+  where it is not installed), which runs this checkout's `scripts/*.sh` with
+  their tools on PATH. Other repo commands go through `nix develop -c <cmd>`,
+  and one-off tools through `nix shell nixpkgs#<pkg> -c <cmd>`. `python3` on PATH is uv's managed 3.12
   (`home/profiles/python-development.nix`); projects use `uv run`.
 - **Git hooks:** `nix develop` installs a `commit-msg` hook that strips `Co-authored-by:` trailers to keep history single-author.
 - **Fresh linked worktrees** (`~/.local/share/worktrees/nix/*`, per the global worktree rule)**:** a `codex/*` branch may already be checked out in another worktree (`git worktree list`), and `.pre-commit-config.yaml` is flake-generated so a worktree never entered via `nix develop` lacks it — commit there with `--no-verify`, but never use `--no-verify` to skip a real lint failure in the primary checkout.
@@ -124,7 +126,7 @@ Managed with sops-nix + age. Edit secrets with `sops <file>`.
 - `boot.initrd.secrets` MUST only point to sops-managed `/run/secrets/*`
   paths (e.g., `config.sops.secrets.X.path`) — enforced by a native NixOS
   assertion in `modules/nixos/profiles/sops-base.nix`.
-- **Rotate or generate secrets with `bash scripts/rotate-secret.sh`**
+- **Rotate or generate secrets with `fleet rotate-secret`** (`scripts/rotate-secret.sh`)
   (`sshkey`, `set`, `random`, `password`): it keeps values byte-exact, stages
   plaintext in a trap-cleaned scratch dir, and re-verifies the decrypt. Never
   chain keygen, `sops -e` and `shred` as separate shell commands; a failed
