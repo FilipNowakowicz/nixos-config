@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-17-test-fleet-triage-query-contract
+date: 2026-12-17
+expires: 2027-03-17
+status: superseded
+agent: miner-codex
+scope: "repo"
+type: "repo-fix"
+route: "implement-fix"
+best_form: "test"
+dedupe_key: "fleet-triage:query-route-and-credential-contract"
+cost: "At least three unsuccessful live diagnostic calls, without conclusive authenticated verification in the digest."
+observation: "Validating fleet-triage required guessing the reverse-proxy path and how the service receives its credentials. The initial route returned 404 and subsequent authenticated probes had no password file."
+proposed_upgrade: "Add a synthetic integration test exercising the configured query client against the generated proxy configuration. Verify that the actual client route reaches the intended backend, unauthenticated requests receive 401, and the service can authenticate using its configured credential delivery mechanism without printing credentials."
+evidence: ["f1b23bf6d6b7: `u=/obs/query/loki/api/v1/labels` returned `noauth 404` and `auth 404`.","f1b23bf6d6b7: `u=/obs/query/loki/loki/api/v1/labels` returned `pwfile= noauth 401` and `cat: '': No such file or directory`."]
+targets: ["flake/checks.nix","docs/fleet-triage.md"]
+resolved: 2026-12-17
+resolution: "The contract is already encoded and tested. query.sh calls loki/loki/api/v1/..., which matches nginx's /obs/query allowlist regex. tests/nixos/homeserver-gcp-smoke.nix checks that /obs/query/loki/loki/api/v1/labels and the Prometheus query return 401 without credentials or with admin credentials, 200 with the triage credential, 403 for POST and 404 for write/admin paths. tests/home/fleet-triage-test.sh checks that the password file and URL are passed into the sandbox. The 404 and the missing password file came from hand-typed probes with the wrong path, not from the client."
