@@ -1,6 +1,6 @@
 # The status line, the notification hooks, no terminal notifications, and
 # transcripts kept for good, merged into ~/.claude/settings.json
-# (home/profiles/agent-usage.nix).
+# (home/agents/usage.nix).
 #
 # $command: the status line command. $hook: the notification hook command.
 

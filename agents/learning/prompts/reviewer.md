@@ -47,7 +47,7 @@ which repo (none means the nix flake). Check both: the miner can misjudge.
   instruction file both agents read everywhere,
   `agents/instructions.md`, or a personal skill under
   `agents/skills/<name>/SKILL.md` (every directory there is linked
-  into both agents' skill folders by `home/profiles/agent-skills.nix`). Prefer
+  into both agents' skill folders by `home/agents/skills.nix`). Prefer
   a skill to prose here too. Never put a cross-repo lesson in this repo's
   `CLAUDE.md` or `.agents/skills/`, and never put a lesson about this repo in
   the global file. The global file counts toward the 6-line budget.

@@ -22,14 +22,7 @@ let
     text = builtins.readFile ../../agents/hooks/agent-guard.sh;
   };
 
-  merge = pkgs.writeShellApplication {
-    name = "agent-settings-merge";
-    runtimeInputs = with pkgs; [
-      coreutils
-      jq
-    ];
-    text = builtins.readFile ../../agents/hooks/agent-settings-merge.sh;
-  };
+  merge = import ./settings-merge.nix { inherit pkgs; };
 in
 {
   home.packages = [ guard ];

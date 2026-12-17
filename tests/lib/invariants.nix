@@ -6,7 +6,7 @@
 let
   inherit (nixpkgs) lib;
   pkgs = nixpkgs.legacyPackages.${system};
-  invariants = import ../../lib/invariants.nix { inherit lib pkgs; };
+  invariants = import ../../lib/invariants { inherit lib pkgs; };
 
   mainChecks = import ../../hosts/main/checks.nix {
     inherit lib pkgs invariants;
@@ -1123,4 +1123,4 @@ in
 if failures == [ ] then
   pkgs.runCommand "lib-invariants-tests" { } "touch $out"
 else
-  throw "lib/invariants.nix tests failed:\n${lib.generators.toPretty { } failures}"
+  throw "lib/invariants tests failed:\n${lib.generators.toPretty { } failures}"

@@ -85,7 +85,7 @@
 
       pkgs = mkPkgs { system = defaultSystem; };
 
-      invariants = import ./lib/invariants.nix { inherit lib pkgs; };
+      invariants = import ./lib/invariants { inherit lib pkgs; };
       aclGen = import ./lib/acl.nix { inherit lib; };
 
       # This fleet's tailnet policy, rendered by `packages.tailscale-acl` and

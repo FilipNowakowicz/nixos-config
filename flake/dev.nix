@@ -83,6 +83,7 @@ in
     quiet-shell = quietShellPackage;
     inherit (pkgs)
       deadnix
+      fleet
       lazyactions
       shellcheck
       statix

@@ -12,7 +12,7 @@ let
   # Home Manager entry modules follow a naming convention under
   # home/users/user/: `<role>.nix` for the registry's `homeManager.role`, plus
   # `<host>.nix` when that file exists. Shared building blocks there
-  # (common.nix, secrets.nix, codex.nix) are never named after a role or host.
+  # (common.nix, secrets.nix) are never named after a role or host.
   mkHomeManagerImports =
     host: hostMeta:
     let

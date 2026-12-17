@@ -11,7 +11,7 @@
 }:
 let
   hostRegistryLib = import ./host-registry.nix;
-  invariants = import ./invariants.nix { inherit lib pkgs; };
+  invariants = import ./invariants { inherit lib pkgs; };
   driftLib = import ./drift.nix { inherit lib; };
 
   defaultHealthAssertionsFor =

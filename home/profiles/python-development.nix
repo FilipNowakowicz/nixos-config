@@ -1,8 +1,5 @@
 { pkgs, lib, ... }:
 let
-  globalAgentInstructions = pkgs.writeText "global-agent-instructions.md" (
-    builtins.readFile ../../agents/instructions.md
-  );
   pythonShim =
     name:
     pkgs.writeShellScriptBin name ''
@@ -23,43 +20,7 @@ in
       "python3"
       "python"
     ];
-
-    # These are the supported user-global instruction surfaces for the three
-    # agent CLIs installed on main. One source keeps their Python workflow,
-    # worktree layout, and personal Git preferences identical across every repository.
-    file = {
-      ".claude/CLAUDE.md" = {
-        force = true;
-        source = globalAgentInstructions;
-      };
-      ".codex/AGENTS.md" = {
-        force = true;
-        source = globalAgentInstructions;
-      };
-      ".gemini/GEMINI.md" = {
-        force = true;
-        source = globalAgentInstructions;
-      };
-    };
   };
-
-  # The commit rule above is only an instruction, and the nix repo's
-  # commit-msg hook only strips trailers there. Turn Claude Code's own
-  # commit/PR attribution off so every repository starts clean. Claude Code
-  # writes ~/.claude/settings.json itself, so set just this key in place.
-  home.activation.claudeNoAttribution = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-    settings="$HOME/.claude/settings.json"
-    mkdir -p "$(dirname "$settings")"
-    [ -s "$settings" ] || printf '{}\n' >"$settings"
-    tmp=$(mktemp "$settings.XXXXXX")
-    if ${lib.getExe pkgs.jq} '.attribution = {commit: "", pr: ""}' "$settings" >"$tmp"; then
-      chmod --reference="$settings" "$tmp"
-      run mv "$tmp" "$settings"
-    else
-      rm -f "$tmp"
-      echo "claude-attribution: $settings is not valid JSON; attribution not disabled" >&2
-    fi
-  '';
 
   xdg.configFile = {
     "uv/uv.toml".text = ''

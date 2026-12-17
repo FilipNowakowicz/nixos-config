@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # Claude Code hook (Stop, Notification): tells the quiet shell the moment a turn
 # ends or Claude needs the person, so it can say so in one notification. Claude
-# Code's own terminal notifications are off (agent-usage.nix): they came late, and
+# Code's own terminal notifications are off (home/agents/usage.nix): they came late, and
 # the shell's agents panel already knows which session is which.
 #
 # Reads the hook's JSON on stdin. Never fails the hook: without the shell there

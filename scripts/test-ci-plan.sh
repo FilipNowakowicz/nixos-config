@@ -110,7 +110,9 @@ assert_not_contains "$agents_md_output" '{"name":"homeserver-gcp"}'
 loop_output="$(run_plan $'agents/learning/scripts/review.sh')"
 assert_contains "$loop_output" "run_light=true"
 assert_contains "$loop_output" '{"name":"main-ci"}'
-assert_not_contains "$(run_plan $'home/profiles/agent-guards.nix')" '{"name":"homeserver-gcp"}'
+home_agents_output="$(run_plan $'home/agents/guards.nix')"
+assert_contains "$home_agents_output" '{"name":"main-ci"}'
+assert_not_contains "$home_agents_output" '{"name":"homeserver-gcp"}'
 
 # A host runbook is documentation: no host build.
 runbook_output="$(run_plan $'hosts/gcp-builder/CLAUDE.md')"

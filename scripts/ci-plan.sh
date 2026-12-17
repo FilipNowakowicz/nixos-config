@@ -31,7 +31,7 @@ home_desktop_hosts='^home/(desktop/|profiles/desktop\.nix|profiles/workflow-pack
 home_server_hosts='^home/users/user/server\.nix'
 # The agent setup for every repo (agents/) and its wiring are imported by
 # main's user only (home/users/user/main.nix).
-home_main_hosts='^(agents/|home/profiles/(agent-[a-z-]+|python-development)\.nix$)'
+home_main_hosts='^(agents/|home/agents/|home/profiles/python-development\.nix$)'
 # common.nix enables Neovim for every Home Manager user: main and homeserver-gcp.
 home_neovim_hosts='^home/(neovim/|files/nvim/)'
 # Everything the booted desktop tests load: the shell, the Lua config, the

@@ -18,7 +18,7 @@
 #        fleet-triage replay [--list] [NAME...]   score triage on past incidents
 #        fleet-triage check-sandbox      what a run's sandbox sees (no model call)
 #
-# Environment (home/profiles/fleet-triage.nix sets these):
+# Environment (home/agents/triage.nix sets these):
 #   FLEET_TRIAGE_REPO            primary checkout, only read (default ~/nix)
 #   FLEET_TRIAGE_INCIDENT_REPO   private owner/name for incident issues
 #   FLEET_TRIAGE_FIX_REPO        owner/name fix PRs go to (default: from origin)

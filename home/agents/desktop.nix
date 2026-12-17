@@ -14,14 +14,7 @@ let
     text = builtins.readFile ../../agents/hooks/agent-desktop-guard.sh;
   };
 
-  mergeSettings = pkgs.writeShellApplication {
-    name = "agent-settings-merge";
-    runtimeInputs = [
-      pkgs.coreutils
-      pkgs.jq
-    ];
-    text = builtins.readFile ../../agents/hooks/agent-settings-merge.sh;
-  };
+  mergeSettings = import ./settings-merge.nix { inherit pkgs; };
 in
 {
   # Claude Code's own permission prompt is the only approval for an agent to use

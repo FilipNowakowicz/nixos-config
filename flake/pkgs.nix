@@ -4,6 +4,7 @@ let
   # host and in `packages.<system>`.
   overlays = [
     (_: prev: {
+      fleet = prev.callPackage ../packages/fleet { };
       lazyactions = prev.callPackage ../packages/lazyactions { };
     })
   ];

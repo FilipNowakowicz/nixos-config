@@ -18,7 +18,7 @@
 # fleet-investigate.sh). Only a click starts it.
 #
 # The same messages (the button's `offer` filter) go to every command in
-# fleet.ntfy.onAlert; fleet triage queues them there (fleet-triage.nix).
+# fleet.ntfy.onAlert; fleet triage queues them there (home/agents/triage.nix).
 {
   config,
   hostRegistry,

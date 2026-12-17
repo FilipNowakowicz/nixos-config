@@ -150,7 +150,7 @@ and `mkAcl` auto-approves the host's tag as an exit node. Only the sources in
 to use it, so CI runners and the builder never see it.
 
 Nothing is routed through an exit node until a device picks it in its client.
-`lib/invariants.nix` keeps it that way: no registry host may set `exitNodeUse`,
+`lib/invariants/network.nix` keeps it that way: no registry host may set `exitNodeUse`,
 no host may pass `--exit-node`, and only `exitNodeCanProvide` hosts may pass
 `--advertise-exit-node`. The `autogroup:internet` sources and approver tags are
 part of the reviewed-grants list in `invariants-registry-security`.
