@@ -115,9 +115,10 @@ let
               )
               && (!cfg.tailscale ? exitNodeCanProvide || builtins.isBool cfg.tailscale.exitNodeCanProvide)
               && (!cfg.tailscale ? exitNodeUse || builtins.isString cfg.tailscale.exitNodeUse)
+              && (!cfg.tailscale ? userOwned || builtins.isBool cfg.tailscale.userOwned)
             )
           )
-          "${name}.tailscale: expected tag string, optional acceptFrom ports, ip4, route lists, and exit-node metadata"
+          "${name}.tailscale: expected tag string, optional acceptFrom ports, ip4, route lists, exit-node metadata, and userOwned bool"
         )
         (ok (
           !p "homeManager"

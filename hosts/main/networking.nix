@@ -74,6 +74,13 @@ let
   '';
 in
 {
+  # KDE Connect listens on its transfer ports (all of the phone's ports but the
+  # 1716 link) only while a file is moving, so the drift check must not expect
+  # them at rest.
+  profiles.drift.onDemandTCPPorts = lib.filter (
+    port: port != 1716
+  ) hostRegistry.main.tailscale.acceptFrom.phone;
+
   networking = {
     networkmanager.enable = true;
     # Required because Mullvad + Tailscale create asymmetric VPN routing on this host.

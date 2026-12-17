@@ -59,6 +59,7 @@ host_json="$(
   read -r deploy_user
   read -r expected_ports_json
   read -r expected_extra_ports_json
+  read -r on_demand_ports_json
 } < <(jq -r '
   .drift.tailscaleTag // "",
   .drift.tailnetFQDN // "",
@@ -66,7 +67,8 @@ host_json="$(
   (.deployable // false | tostring),
   .deployUser // "",
   (.drift.tcpPorts // [] | tojson),
-  (.drift.expectedExtraTCPPorts // [] | tojson)
+  (.drift.expectedExtraTCPPorts // [] | tojson),
+  (.drift.onDemandTCPPorts // [] | tojson)
 ' <<<"$host_json")
 mapfile -t units < <(jq -r '.drift.systemdUnits // [] | .[]' <<<"$host_json")
 
@@ -224,7 +226,8 @@ while true; do
     jq -nc \
       --argjson expected "$expected_ports_json" \
       --argjson actual "$actual_ports_json" \
-      '$expected - $actual'
+      --argjson onDemand "$on_demand_ports_json" \
+      '$expected - $actual - $onDemand'
   )"
   if [[ "$(jq 'length' <<<"$missing_ports_json")" -gt 0 ]]; then
     record_failure "missing listening TCP ports: expected $(jq -r 'join(", ")' <<<"$missing_ports_json") from networking.firewall.interfaces.tailscale0.allowedTCPPorts"
