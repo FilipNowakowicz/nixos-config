@@ -61,7 +61,7 @@ in
         htpasswd file for the read-only query paths under /obs/query/: GET
         only, and only Loki's and Prometheus's query, label, series, alert and
         rule APIs. Fleet triage on `main` reads logs and metrics through them
-        (home/profiles/fleet-triage.nix). Unset, they do not exist.
+        (home/agents/triage.nix). Unset, they do not exist.
       '';
     };
 

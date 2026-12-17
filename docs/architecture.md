@@ -46,6 +46,12 @@ Files that have **unconditional side-effects** (e.g., adding packages to `enviro
   (`desktop.nix`, `server.nix`), plus `home/users/user/<host>.nix` when that
   file exists, such as `main.nix`. Use a host file for apps and aliases that
   should not leak into every desktop.
+- **Subsystems are one import:** a feature made of several Home Manager
+  modules gets its own folder with a `default.nix`, imported once by the
+  host file. `home/agents/` (the agent CLIs, their guards, skills, the
+  learning loop and fleet triage) is the example. What it deploys stays in
+  `agents/`: learning-loop PRs that touch only `agents/learning/` auto-merge,
+  and that must not extend to the units and secrets `home/agents/` defines.
 - **Global Infrastructure:** Globally imported files must either define reusable options or gate their effects behind explicit options/host metadata. The current global imports are `profiles/backup.nix`, `profiles/meta.nix`, `profiles/nix-trusted-users.nix`, `profiles/runtime-timezone.nix`, `profiles/observability/`, `services/systemd-failure-notify.nix`, and `services/hardened.nix`.
 - **Conditional Global Profiles:** A profile such as `backup.nix` may be global only because it is inert unless `hostMeta.backup.class` is set.
 

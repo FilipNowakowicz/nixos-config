@@ -149,7 +149,7 @@ improvements.
 
 ## The loop (unattended)
 
-[`home/profiles/agent-learning.nix`](../../home/profiles/agent-learning.nix)
+[`home/agents/learning.nix`](../../home/agents/learning.nix)
 runs it on `main` as user units; `agent-learning mine|review|status` runs the
 same scripts by hand. Interactive Claude sign-ins expire, so the reviewer uses a
 `claude setup-token` token from `home/users/user/secrets/agent-learning.yaml`

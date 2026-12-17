@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # Global PreToolUse guard for Claude Code and Codex, in every repository
-# (home/profiles/agent-guards.nix merges it into ~/.claude/settings.json and
+# (home/agents/guards.nix merges it into ~/.claude/settings.json and
 # ~/.codex/hooks.json). Repo hooks still run beside it.
 #
 #   deny  reading a secret file: .env files (not .env.example and the like), the

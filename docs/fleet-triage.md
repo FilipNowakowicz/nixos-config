@@ -6,7 +6,7 @@ failure notifier, ntfy) and a click on **Investigate** opens an interactive
 session. Triage does the same work without the click, and once a day looks for
 problems nobody wrote an alert for.
 
-Code: [`home/profiles/fleet-triage.nix`](../home/profiles/fleet-triage.nix)
+Code: [`home/agents/triage.nix`](../home/agents/triage.nix)
 (units and options), [`home/files/fleet-triage/`](../home/files/fleet-triage/)
 (`triage.sh`, `query.sh`, prompts, output schema, replay fixtures). Runs share
 the learning loop's headless runtime

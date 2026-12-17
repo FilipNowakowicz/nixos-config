@@ -9,46 +9,28 @@
 let
   inherit (config.fleet) skipHeavyPackages;
   nixRepo = "${config.home.homeDirectory}/nix";
-  claudeLatest = pkgs.writeShellApplication {
-    name = "claude";
-    # bubblewrap and socat back Claude Code's Linux sandbox (filesystem
-    # isolation and the network proxy). It is off unless a settings file
-    # enables it; scoping them to the wrapper keeps them off the global PATH.
-    runtimeInputs = [
-      pkgs.nodejs
-      pkgs.bubblewrap
-      pkgs.socat
-    ];
-    text = ''
-      exec npm exec --yes --package @anthropic-ai/claude-code@latest -- claude --dangerously-skip-permissions "$@"
-    '';
-  };
-
 in
 {
-  home.packages =
-    (with pkgs; [
-      claudeLatest
-      lazyactions
-    ])
-    ++ lib.optionals (!skipHeavyPackages) (
-      with pkgs;
-      [
-        # Workstation-only packages; keep shared base lean for servers and CI.
-        nodejs
-        clang-tools
-        gnumake
-        gcc
-        yt-dlp
-        ffmpeg
-        antigravity-cli
-        gh
-      ]
-    );
+  home.packages = [
+    pkgs.lazyactions
+  ]
+  ++ lib.optionals (!skipHeavyPackages) (
+    with pkgs;
+    [
+      # Workstation-only packages; keep shared base lean for servers and CI.
+      nodejs
+      clang-tools
+      gnumake
+      gcc
+      yt-dlp
+      ffmpeg
+      antigravity-cli
+      gh
+    ]
+  );
 
   imports = [
     ./common.nix
-    ./codex.nix
     ./secrets.nix
     self.homeModules.profiles-desktop
     self.homeModules.profiles-workflow-packs

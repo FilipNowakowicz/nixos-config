@@ -9,7 +9,7 @@ _: {
     power-profiles-daemon.enable = true;
 
     # The lid is blocked while a Claude Code session works on AC
-    # (home/profiles/agent-lid-guard.nix); logind rechecks a closed lid when
+    # (home/agents/lid-guard.nix); logind rechecks a closed lid when
     # that lock goes, so it then suspends.
     logind.settings.Login = {
       HandleLidSwitch = "suspend";

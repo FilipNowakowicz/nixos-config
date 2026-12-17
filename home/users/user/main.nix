@@ -6,16 +6,10 @@
 }:
 {
   imports = [
+    ../../agents
     ../../profiles/activity-log.nix
-    ../../profiles/agent-desktop.nix
-    ../../profiles/agent-guards.nix
-    ../../profiles/agent-lid-guard.nix
-    ../../profiles/agent-learning.nix
-    ../../profiles/agent-skills.nix
-    ../../profiles/agent-usage.nix
     ../../profiles/calendar.nix
     ../../profiles/fintrack-sync.nix
-    ../../profiles/fleet-triage.nix
     ../../profiles/on-worker.nix
     ../../profiles/ntfy-notifications.nix
     ../../profiles/phone.nix

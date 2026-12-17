@@ -86,8 +86,8 @@ shared profiles changed, build all affected hosts.
   `CODEX.md`/`AGENTS.md` copies.
 - **Two agent folders.** `agents/` is what nix installs for both agents in
   every repo: global instructions, personal skills, global hooks, the learning
-  loop ([`agents/README.md`](agents/README.md) maps it; `home/profiles/agent-*.nix`
-  wire it). `.agents/` is this repo's own: its skills (Claude reads them
+  loop ([`agents/README.md`](agents/README.md) maps it; `home/agents/` wires
+  it). `.agents/` is this repo's own: its skills (Claude reads them
   through the `.claude/skills` symlink; both agents list them by description,
   so they are not repeated here), repo map, helper scripts, and the loop's
   outputs for this repo. A lesson for every repo goes in `agents/`, never in

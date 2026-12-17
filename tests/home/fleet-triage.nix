@@ -1,4 +1,4 @@
-# Fleet triage (home/profiles/fleet-triage.nix) end to end, with claude, gh,
+# Fleet triage (home/agents/triage.nix) end to end, with claude, gh,
 # bwrap, curl, journalctl and systemctl stubbed (fleet-triage-test.sh): the
 # sandbox's arguments and environment, the patch checks, redaction, the
 # private incident and draft fix PR, dedup and recurrence, caps and budget

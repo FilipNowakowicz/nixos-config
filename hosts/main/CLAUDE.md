@@ -241,7 +241,7 @@ nixos-auto-update contains <commit>         # would main end a hold on it?
 ## Fleet Triage
 
 Firing alerts, unit failures and a daily sweep are investigated unattended
-by `fleet-triage.service` (user unit, `home/profiles/fleet-triage.nix`), in a
+by `fleet-triage.service` (user unit, `home/agents/triage.nix`), in a
 bubblewrap sandbox with an empty root: one `incident` issue per problem in the
 private `fleet-incidents` repo, and for an alert with a small evidenced fix a
 draft PR labelled `skip-builder` (CI with credentials runs only after you mark

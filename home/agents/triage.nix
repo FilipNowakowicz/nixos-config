@@ -151,7 +151,7 @@ let
 in
 {
   # The ntfy token and the Investigate filter come from here.
-  imports = [ ./ntfy-notifications.nix ];
+  imports = [ ../profiles/ntfy-notifications.nix ];
 
   options.fleet.triage = {
     enable = lib.mkEnableOption "unattended triage of fleet alerts and a daily log sweep";
@@ -240,7 +240,7 @@ in
             After = [ "sops-nix.service" ];
             Wants = [ "sops-nix.service" ];
             # A run takes up to 45 minutes; a switch must not kill it (see
-            # agent-learning.nix). The next trigger picks up the new unit.
+            # home/agents/learning.nix). The next trigger picks up the new unit.
             X-SwitchMethod = "keep-old";
             # The path unit starts it once per queued message.
             StartLimitIntervalSec = 0;
