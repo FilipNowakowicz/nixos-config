@@ -17,7 +17,7 @@
 #                    exit node (IP forwarding, ACL auto-approval). Devices
 #                    still opt in from their Tailscale client; false when omitted
 #     .exitNodeUse — optional host name selected as this host's exit node;
-#                    lib/invariants.nix rejects it so exit nodes stay opt-in
+#                    lib/invariants/registry.nix rejects it so exit nodes stay opt-in
 #   homeManager — primary-user Home Manager mapping for this host
 #     .role     — entrypoint module under home/users/user; host additions live
 #                 in home/users/user/<host>.nix
@@ -32,7 +32,7 @@
 #                 lib/backup-evidence.nix turns these into the timestamps the
 #                 BackupEvidenceMissing alert expects from each active host
 #   dnsServer   — true on the one active host whose AdGuard Home is the tailnet
-#                 DNS nameserver (exactly one; lib/invariants.nix checks its grants)
+#                 DNS nameserver (exactly one; lib/invariants/registry.nix checks its grants)
 #   sops        — whether this host should have host-secret SOPS coverage; defaults to true
 #   remoteBuilder — presence means other hosts offload Nix builds to this one
 #     .maxJobs           — concurrent remote jobs callers pass in `--builders`

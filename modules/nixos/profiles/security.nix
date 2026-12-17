@@ -5,7 +5,7 @@
   ...
 }:
 let
-  invariants = import ../../../lib/invariants.nix { inherit lib pkgs; };
+  invariants = import ../../../lib/invariants { inherit lib pkgs; };
   sshEnabled = config.services.openssh.enable;
   globallyOpenRemoteAccessPorts =
     lib.filter (port: builtins.elem port (config.networking.firewall.allowedTCPPorts or [ ]))

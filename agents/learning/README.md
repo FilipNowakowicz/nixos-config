@@ -129,7 +129,7 @@ prose only _asks_ a future agent to remember. A lesson written as an executable
 check _makes the mistake impossible_ and stays correct because it fails loudly
 when the repo changes underneath it. Prefer, in order:
 
-1. **assertion / test / CI gate** — `lib/invariants.nix`, a NixOS assertion, a
+1. **assertion / test / CI gate** — `lib/invariants/`, a NixOS assertion, a
    profile/package/smoke test, a `scripts/validate.sh` check. Self-checking:
    `merge-gate` is the reviewer.
 2. **hook**: `.claude/hooks/*`, wired in both `.claude/settings.json` and
