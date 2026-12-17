@@ -11,7 +11,7 @@
 # dist-tag (`linux-x64`, `darwin-arm64`, ...) pointing at the newest release
 # that has that binary, so fall back to it when `latest` lacks ours, and purge
 # any cached npx install that was left without the binary.
-{ pkgs, ... }:
+{ lib, pkgs, ... }:
 let
   codex = pkgs.writeShellApplication {
     name = "codex";
@@ -65,4 +65,26 @@ let
 in
 {
   home.packages = [ codex ];
+
+  # Codex's app-server daemon is the only live source of the account's usage
+  # limits (the quiet shell's agents widget asks it, scripts/agents.py). Only
+  # the interactive CLI starts it, and a reboot ends it, so after a reboot the
+  # `codex exec --ephemeral` runs that Claude makes (second opinions, research)
+  # spent the limits with nothing to report them: they leave no session log.
+  # Start it at login instead. `daemon start` forks the daemon and exits, and
+  # is a no-op when one already runs; KillMode=process lets a restart of this
+  # unit (a Home Manager switch) leave the daemon, and any work in it, alone.
+  systemd.user.services.codex-app-server = {
+    Unit.Description = "Start Codex's app-server daemon";
+    Service = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      KillMode = "process";
+      ExecStart = "${lib.getExe codex} app-server daemon start";
+      # npm may not reach the registry this early after login.
+      Restart = "on-failure";
+      RestartSec = 30;
+    };
+    Install.WantedBy = [ "default.target" ];
+  };
 }
