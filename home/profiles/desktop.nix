@@ -67,6 +67,11 @@ in
   # Firefox with VA-API hardware video decoding (Intel iGPU on Wayland)
   programs.firefox = {
     enable = true;
+    # Mozilla's official build, because it carries Google's Safe Browsing API key.
+    # The nixpkgs source build has none, so its phishing and malware blocklists
+    # never download. Same Home Manager wrapper, so the profile, prefs and
+    # VA-API setup are unchanged.
+    package = pkgs.firefox-bin;
     configPath = "${config.xdg.configHome}/mozilla/firefox";
     profiles."default" = {
       id = 0;
