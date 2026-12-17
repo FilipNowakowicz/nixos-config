@@ -11,6 +11,8 @@ let
 in
 {
   home.packages = [
+    # This repo's operator scripts (packages/fleet); `rebuild` below calls it.
+    pkgs.fleet
     pkgs.lazyactions
   ]
   ++ lib.optionals (!skipHeavyPackages) (
