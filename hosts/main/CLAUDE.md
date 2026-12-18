@@ -309,7 +309,7 @@ holds a lid/idle inhibitor (`tablet-stream-inhibit.service`).
 
 ## Battery Conservation
 
-`hosts/main/battery-conservation.nix`: conservation mode (firmware stops charging at ~60-80%) is on after every boot through UPower; `battery-conservation off` charges to 100% until the next reboot or `on`, `status` shows it (no password from the active session).
+`hosts/main/battery-conservation.nix`: conservation mode (firmware stops charging at ~60-80%) is on after every boot through UPower; `battery-conservation off` charges to 100% until the next reboot or `on`, `status` shows it (no password from the active session). Limit Charging in the quiet shell's battery menu runs the same command.
 
 ## Boot Counting
 

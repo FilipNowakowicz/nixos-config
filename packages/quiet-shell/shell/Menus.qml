@@ -83,6 +83,18 @@ Item {
             MenuRow { title: "Balanced"; checked: Sys.profile === "balanced"; onClicked: Sys.setProfile("balanced") }
             MenuRow { title: "High Performance"; checked: Sys.profile === "performance"; onClicked: Sys.setProfile("performance") }
             FailRow { Layout.fillWidth: true; writeKey: "profile" }
+            Sep { visible: limitRow.visible }
+            MenuRow {
+                id: limitRow
+                visible: Sys.has("chargeLimit")
+                title: "Limit Charging"
+                hint: Sys.chargeLimit ? "Stops at 60–80%" : "Full until restart"
+                checkable: true
+                toggled: Sys.chargeLimit
+                checked: Sys.chargeLimit
+                onClicked: Sys.toggleChargeLimit()
+            }
+            FailRow { Layout.fillWidth: true; writeKey: "charge-limit" }
         }
     }
 }

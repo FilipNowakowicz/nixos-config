@@ -162,6 +162,9 @@ elif cmd == "powerprofilesctl":
         print(state["profile"])
     else:
         state["profile"] = args[1]
+elif cmd == "battery-conservation":
+    types = "Standard [Long_Life]" if args[0] == "on" else "[Standard] Long_Life"
+    (pathlib.Path(os.environ["QUIET_POWER_SUPPLY"]) / "BAT0/charge_types").write_text(types + "\n")
 elif cmd == "playerctl":
     # Unscoped, playerctl follows whichever player was active last, like a browser video.
     spotify = args[0] == "--player=spotify"

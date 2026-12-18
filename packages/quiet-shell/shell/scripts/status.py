@@ -223,6 +223,22 @@ def battery():
     return None
 
 
+def charge_limit():
+    """Whether the firmware stops charging early, or None where it can't.
+
+    The kernel brackets the type in use: "Standard [Long_Life]".
+    """
+    root = pathlib.Path(os.environ.get("QUIET_POWER_SUPPLY", "/sys/class/power_supply"))
+    for path in sorted(root.glob("BAT*/charge_types")):
+        try:
+            types = path.read_text()
+        except OSError:
+            continue
+        if "Long_Life" in types:
+            return "[Long_Life]" in types
+    return None
+
+
 def mouse():
     cache = pathlib.Path(os.environ.get("XDG_CACHE_HOME") or pathlib.Path.home() / ".cache")
     return hidpp.mouse(pathlib.Path(os.environ.get("QUIET_HIDRAW", "/sys/class/hidraw")),
@@ -267,6 +283,7 @@ print(json.dumps({
     "brightness": brightness(),
     "profile": power_profile(),
     "battery": battery(),
+    "chargeLimit": charge_limit(),
     "mouse": mouse(),
     "night": night(),
     "timezone": zone,

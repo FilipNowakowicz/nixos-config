@@ -25,6 +25,7 @@ with tempfile.TemporaryDirectory() as tmp:
     power.mkdir(parents=True)
     (power / "capacity").write_text("64\n")
     (power / "status").write_text("Charging\n")
+    (power / "charge_types").write_text("Standard [Long_Life]\n")
     env = {
         "PATH": f"{bin_dir}:{os.environ['PATH']}",
         "QUIET_FAKE_STATE": str(root / "state.json"),
@@ -51,10 +52,14 @@ with tempfile.TemporaryDirectory() as tmp:
     assert [d["name"] for d in out["devices"]["sinks"] if d["active"]] == ["alsa_output.speakers"]
     assert out["brightness"] == 50 and out["profile"] == "balanced"
     assert out["battery"] == {"level": 64, "charging": True}, out["battery"]
+    for types, limit in (("Standard [Long_Life]", True), ("[Standard] Long_Life", False), ("[Standard] Fast", None)):
+        (power / "charge_types").write_text(types + "\n")
+        limited = json.loads(subprocess.check_output([sys.executable, status], env=env))["chargeLimit"]
+        assert limited is limit, (types, limited)
 
     empty = json.loads(subprocess.check_output(
         [sys.executable, status], env={"PATH": str(root / "nothing"), "QUIET_POWER_SUPPLY": str(root / "none"), "QUIET_HIDRAW": str(root / "none")}))
-    for key in ("wifi", "bluetooth", "vpn", "sink", "devices", "brightness", "profile", "battery", "mouse"):
+    for key in ("wifi", "bluetooth", "vpn", "sink", "devices", "brightness", "profile", "battery", "chargeLimit", "mouse"):
         assert empty[key] is None, (key, empty[key])
 
     # An event khal repeats on each day it covers is one event. No khal, no agenda.
