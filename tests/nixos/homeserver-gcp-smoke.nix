@@ -122,6 +122,84 @@ let
     )
   '';
 
+  # Phone usage uploads. A network namespace plays the tailnet's other end, on an
+  # interface named tailscale0 so the host's own firewall rule admits it: the
+  # phone has a tailnet address, the stranger has not.
+  phoneUsageChecks = ''
+    server.succeed(
+        "ip netns add phone",
+        "ip link add tailscale0 type veth peer name eth0 netns phone",
+        "ip addr add 100.64.0.1/24 dev tailscale0",
+        "ip addr add 192.0.2.1/24 dev tailscale0",
+        "ip link set tailscale0 up",
+        "ip -n phone addr add 100.64.0.2/24 dev eth0",
+        "ip -n phone addr add 192.0.2.2/24 dev eth0",
+        "ip -n phone link set eth0 up",
+        "head -c 2000000 /dev/urandom > /tmp/usage",
+    )
+    usage = "/var/lib/phone-usage"
+    first, second = "usage-1700000000000.ndjson.gz", "usage-1700000000001.ndjson.gz"
+
+    def phone(path, args="", host="100.64.0.1"):
+        return server.succeed(
+            f"ip netns exec phone curl -sk -o /tmp/answer -w '%{{http_code}}' {args}"
+            f" --resolve ${testFqdn}:8444:{host} https://${testFqdn}:8444{path}"
+        ).strip()
+
+    put = "-T /tmp/usage"
+    server.wait_until_succeeds("ip netns exec phone ping -c 1 100.64.0.1", timeout=30)
+    server.succeed("systemctl start phone-usage-stale-check.service")  # no file yet: quiet
+    assert phone(f"/phone-usage/{first}", put) == "201"
+    assert phone(f"/phone-usage/{first}", put) == "204"
+    server.succeed(f"cmp /tmp/usage {usage}/{first}")
+
+    # Nothing but an upload under the agreed name.
+    for args in ("", "-I", "-X DELETE", "-X POST -d x", "-X MKCOL"):
+        status = phone(f"/phone-usage/{first}", args)
+        assert status == "403", f"{args}: {status}"
+    for other in ("usage-1.ndjson.gz", "usage-1700000000000.ndjson.gz.sh", "x/" + first, "other", ""):
+        for args in (put if other else "-X PUT -d x", ""):
+            status = phone(f"/phone-usage/{other}", args)
+            assert status == "404", f"{other} {args}: {status}"
+    assert phone(f"/phone-usage/../fintrack-overview/{first}", f"--path-as-is {put}") == "404"
+    assert server.succeed(f"ls -A {usage}").split() == [first]
+
+    # The same virtual host still serves the overview page, and only to the tailnet.
+    assert phone("/") == "200"
+    server.succeed("grep -q smoke /tmp/answer")
+    assert phone(f"/phone-usage/{second}", put, host="192.0.2.1") == "403"
+    for host in ("127.0.0.1", "100.64.0.1"):
+        status = server.succeed(
+            f"curl -sk -o /dev/null -w '%{{http_code}}' {put} --resolve ${testFqdn}:8444:{host}"
+            f" https://${testFqdn}:8444/phone-usage/{second}"
+        )
+        assert status == "403", f"{host}: {status}"
+    server.fail(f"test -e {usage}/{second}")
+
+    # fintrack's collection, and who else can read the files.
+    assert server.succeed(f"stat -c '%a %U %G' {usage}/{first}").strip() == "640 nginx phone-usage"
+    server.succeed(
+        "su user -c \"rsync -a --ignore-existing --include='usage-*.ndjson.gz' --exclude='*'"
+        f" {usage}/ /tmp/collected/\""
+    )
+    server.succeed(f"cmp /tmp/usage /tmp/collected/{first}")
+    server.fail(f"su -s /bin/sh spotify-poller -c 'ls {usage}'")
+    server.succeed(
+        f"systemd-run --wait -p DynamicUser=yes -p SupplementaryGroups=phone-usage-check ${pkgs.coreutils}/bin/ls {usage}"
+    )
+    server.fail(
+        f"systemd-run --wait -p DynamicUser=yes -p SupplementaryGroups=phone-usage-check ${pkgs.coreutils}/bin/cat {usage}/{first}"
+    )
+
+    stale = f"{poll_main} | jq -se 'any(.[]; .title == \"phone usage records are stale\")'"
+    server.succeed(f"touch -d '6 days ago' {usage}/{first}")
+    server.succeed("systemctl start phone-usage-stale-check.service")
+    server.fail(stale)
+    server.succeed(f"touch -d '8 days ago' {usage}/{first}")
+    server.succeed("systemctl start phone-usage-stale-check.service")
+    server.succeed(stale)
+  '';
+
   # Throwaway attic cache keypair; the JWT key is generated at boot.
   smokeCacheKeypair = pkgs.writeText "smoke-cache-keypair" "smoke-cache-1:BydnatGgj4Kg6gYoCgb7XziABuW7pma+ZP/khOQMpXq6MfcvA/fJjognckEw6vZ2J0War9KY9BIAK9FnaLN6jA==";
   smokeCachePublicKey = "smoke-cache-1:ujH3LwP3yY6IJ3JBMOr2didFmq/SmPQSACvRZ2izeow=";
@@ -141,6 +219,7 @@ in
           ../../hosts/homeserver-gcp/ntfy.nix
           ../../hosts/homeserver-gcp/spotify-poller.nix
           ../../hosts/homeserver-gcp/fintrack-overview.nix
+          ../../hosts/homeserver-gcp/phone-usage.nix
           ../../modules/nixos/profiles/meta.nix
           ../../modules/nixos/profiles/observability
           ../../modules/nixos/services/systemd-failure-notify.nix
@@ -204,6 +283,11 @@ in
             fqdn = testFqdn;
             sslCertificate = "/var/lib/nginx-certs/homeserver-gcp.crt";
             sslCertificateKey = "/var/lib/nginx-certs/homeserver-gcp.key";
+            ntfyTokenFile = ntfyTokenFiles.homeserver;
+          };
+
+          homeserverPhoneUsage = {
+            enable = true;
             ntfyTokenFile = ntfyTokenFiles.homeserver;
           };
 
@@ -465,6 +549,7 @@ in
       ntfyChecks
       spotifyChecks
       fintrackChecks
+      phoneUsageChecks
       ""
       "# / -> redirects to Grafana"
       "server.wait_until_succeeds("
