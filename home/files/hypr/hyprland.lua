@@ -387,24 +387,113 @@ hl.gesture({ fingers = 3, direction = "down", action = scratch })
 -- Click hints over any app, as Tridactyl does in Firefox: type a label to click what is
 -- under it. wl-kbptr finds the targets in an image of the screen, so apps need no support
 -- for it. SUPER+G labels the focused window (the whole screen when there is none),
--- SUPER+SHIFT+G the whole screen, SUPER+CTRL+G right-clicks. Escape cancels.
+-- SUPER+SHIFT+G the whole screen, SUPER+CTRL+G right-clicks. Escape or the same keys
+-- again cancel.
+--
+-- The labels are a still picture over every desktop, so they are only right while the
+-- windows stay as they were: anything that moves, resizes, opens, closes or switches
+-- them, and any click or scroll, takes the labels away. So does SUPER, which no label
+-- uses.
+hl.layer_rule({ name = "hints", match = { namespace = "^selection$" }, no_anim = true })
+local hints_screen, hints_watch
+local hints_up, hints_shut, hints_after = false, false, nil
+local hints_pointer = {}
+local function screen_now()
+	local active = hl.get_active_window()
+	local parts = { active and active.address or "" }
+	for _, m in ipairs(hl.get_monitors()) do
+		for _, ws in ipairs({ m.active_workspace or false, m.active_special_workspace or false }) do
+			if ws then
+				parts[#parts + 1] = m.name .. ws.name
+				for _, w in ipairs(ws:get_windows()) do
+					parts[#parts + 1] = string.format("%s %d %d %d %d", w.address, w.at.x, w.at.y, w.size.x, w.size.y)
+				end
+			end
+		end
+	end
+	return table.concat(parts, "|")
+end
+local function hints_watching(on)
+	if hints_watch then
+		hints_watch:set_enabled(on)
+	end
+	for _, bind in ipairs(hints_pointer) do
+		bind:set_enabled(on)
+	end
+end
+local function hints_close()
+	hints_watching(false)
+	hl.exec_cmd("pkill -x wl-kbptr")
+end
+for _, button in ipairs({ "mouse:272", "mouse:273", "mouse:274", "mouse_down", "mouse_up" }) do
+	hints_pointer[#hints_pointer + 1] = hl.bind(button, hints_close, { non_consuming = true })
+end
+hints_watching(false)
+-- The overlay closes before its own click is sent, so that click never counts as one here.
+hl.on("layer.opened", function(layer)
+	if layer and layer.namespace == "selection" and hints_screen then
+		-- Made here because a timer made while the config loads crashes --verify-config.
+		hints_watch = hints_watch
+			or hl.timer(function()
+				if screen_now() ~= hints_screen then
+					hints_close()
+				end
+			end, { timeout = 50, type = "repeat" })
+		hints_up = true
+		hints_watching(true)
+	end
+end)
+hl.on("layer.closed", function(layer)
+	if layer and layer.namespace == "selection" then
+		hints_up = false
+		hints_watching(false)
+		if hints_after then
+			hl.timer(hints_after, { timeout = 1, type = "oneshot" })
+			hints_after = nil
+		end
+	end
+end)
+hl.on("input.keyboard.key", function(keycode, _, pressed)
+	if keycode == 133 or keycode == 134 then
+		hints_shut = pressed == 1 and hints_up
+		if hints_shut then
+			hints_close()
+		end
+	end
+end)
 local function hints(whole_screen, button)
 	return function()
-		local cmd = "wl-kbptr -o mode_click.button=" .. button
+		-- This SUPER already closed them, so the same keys again only cancel.
+		if hints_shut then
+			hints_shut = false
+			return
+		end
+		local cmd = "pkill -x wl-kbptr || exec wl-kbptr -o mode_click.button=" .. button
 		local w = hl.get_active_window()
 		if w and not whole_screen then
 			cmd = cmd .. string.format(" -r %dx%d+%d+%d", w.size.x, w.size.y, w.at.x, w.at.y)
 		end
+		hints_screen = screen_now()
 		hl.exec_cmd(cmd)
 	end
 end
 hl.bind("SUPER + g", hints(false, "left"))
 hl.bind("SUPER + SHIFT + g", hints(true, "left"))
 hl.bind("SUPER + CTRL + g", hints(false, "right"))
-hl.bind("SUPER + h", hl.dsp.focus({ direction = "left" }))
-hl.bind("SUPER + j", hl.dsp.focus({ direction = "down" }))
-hl.bind("SUPER + k", hl.dsp.focus({ direction = "up" }))
-hl.bind("SUPER + l", hl.dsp.focus({ direction = "right" }))
+-- Hyprland keeps the focus on the click hints while they are up, and they take a moment
+-- to close, so a focus key pressed over them waits for that.
+for key, direction in pairs({ h = "left", j = "down", k = "up", l = "right" }) do
+	hl.bind("SUPER + " .. key, function()
+		local function go()
+			hl.dispatch(hl.dsp.focus({ direction = direction }))
+		end
+		if hints_up then
+			hints_after = go
+		else
+			go()
+		end
+	end)
+end
 hl.bind("SUPER + SHIFT + h", hl.dsp.window.move({ direction = "left" }))
 hl.bind("SUPER + SHIFT + j", hl.dsp.window.move({ direction = "down" }))
 hl.bind("SUPER + SHIFT + k", hl.dsp.window.move({ direction = "up" }))
