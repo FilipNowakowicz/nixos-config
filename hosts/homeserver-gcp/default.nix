@@ -46,6 +46,7 @@ in
     ./tailnet-presence.nix
     ./spotify-poller.nix
     ./fintrack-overview.nix
+    ./phone-usage.nix
     ./audits.nix
     ./hardening.nix
     ./build-resource-limits.nix
@@ -204,6 +205,11 @@ in
       fqdn = tailnetFQDN;
       sslCertificate = "/var/lib/nginx-certs/homeserver-gcp.crt";
       sslCertificateKey = "/var/lib/nginx-certs/homeserver-gcp.key";
+      ntfyTokenFile = config.sops.secrets.ntfy_token_homeserver.path;
+    };
+
+    homeserverPhoneUsage = {
+      enable = true;
       ntfyTokenFile = config.sops.secrets.ntfy_token_homeserver.path;
     };
   };

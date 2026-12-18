@@ -21,6 +21,7 @@ Status: **active** — deployed on GCP and accessible via Tailscale.
   (tailnet-only), chunks in GCS; see [Binary cache](#binary-cache)
 - **Spotify poller** — keeps Spotify's recently played tracks for fintrack (see [Spotify poller](#spotify-poller))
 - **fintrack overview** — serves the finance overview page fintrack uploads, tailnet-only on HTTPS port 8444 (see [fintrack overview](#fintrack-overview))
+- **Phone usage records** — takes uploads from the owner's phone on the same port, for fintrack to collect (see [Phone usage records](#phone-usage-records))
 - **Restic/B2** — off-site backups to Backblaze B2 (`/var/lib/grafana`, staged AdGuard state, raw Spotify responses, and a restore canary)
 - **GCE snapshots** — daily 7-day boot disk snapshots for fast provider-local rollback
 
@@ -245,6 +246,24 @@ sync stay on the laptop; this host only receives the finished file.
   out of restic. The daily GCE boot-disk snapshots still hold it for 7 days.
 - **Check** — `systemctl start fintrack-overview-stale-check`;
   `curl -sI https://homeserver-gcp.tail90fc7a.ts.net:8444/` from `main`.
+
+## Phone usage records
+
+`phone-usage.nix` takes small files of phone usage records from an app on the
+owner's phone and holds them until fintrack on the laptop collects them.
+
+- **Upload** — `PUT https://homeserver-gcp.tail90fc7a.ts.net:8444/phone-usage/usage-<13 digits>.ndjson.gz`,
+  up to 32 MB; 201 for a new file, 204 for a repeat. It is a location on the
+  fintrack overview's virtual host, so reach is the same: workstation and phone
+  only. Other methods get 403 and other names 404.
+- **Collect** — fintrack runs
+  `rsync -a --ignore-existing --include='usage-*.ndjson.gz' --exclude='*' user@homeserver-gcp:/var/lib/phone-usage/ <local>/`.
+  The directory is `2750 nginx:phone-usage` (setgid) and `user` is the group's
+  only member.
+- **Alert** — `phone-usage-stale-check` runs daily and posts to ntfy when the
+  newest file is 7 days old, and never before the first one.
+- **Backup** — none: the laptop backs up what it collected, and `checks.nix`
+  keeps the directory out of restic. Nothing prunes it (about 100 KB a day).
 
 ## Provisioning & First Deploy
 

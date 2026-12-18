@@ -51,17 +51,19 @@ let
           "/var/lib/spotify-poller/raw"
         ];
         # fintrack's overview page is personal financial data that fintrack
-        # can rebuild at any time, so it stays out of the off-site backups.
+        # can rebuild at any time, and the phone usage records are personal
+        # data the laptop backs up, so both stay out of the off-site backups.
         # Any backup root that contains the directory counts, not just an
-        # exact match.
-        fintrackDir = cfg.profiles.homeserverFintrackOverview.dir;
-        fintrackPaths = lib.filter (
-          p:
-          let
-            root = lib.removeSuffix "/" p;
-          in
-          root == "" || root == fintrackDir || lib.hasPrefix "${root}/" fintrackDir
-        ) backup.paths;
+        # exact match, and so does anything inside it.
+        pathsTouching =
+          dir:
+          lib.filter (
+            p:
+            let
+              root = lib.removeSuffix "/" p;
+            in
+            lib.hasPrefix "${root}/" "${dir}/" || lib.hasPrefix "${dir}/" "${root}/"
+          ) backup.paths;
         tokenPaths = [
           "/var/lib"
           "/var/lib/spotify-poller"
@@ -89,8 +91,11 @@ let
             lib.intersectLists tokenPaths backup.paths != [ ]
           ) "the Spotify refresh token must stay out of services.restic.backups.b2.paths")
           (lib.optionalString (
-            fintrackPaths != [ ]
+            pathsTouching cfg.profiles.homeserverFintrackOverview.dir != [ ]
           ) "the fintrack overview page must stay out of services.restic.backups.b2.paths")
+          (lib.optionalString (
+            pathsTouching cfg.profiles.homeserverPhoneUsage.dir != [ ]
+          ) "the phone usage records must stay out of services.restic.backups.b2.paths")
         ];
       in
       mkResult (violations == [ ]) (lib.concatStringsSep "; " violations);
