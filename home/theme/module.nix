@@ -155,6 +155,10 @@ let
       target = "${config.xdg.configHome}/zathura/colors";
     }
     {
+      source = "wl-kbptr.conf";
+      target = "${config.xdg.configHome}/wl-kbptr/config";
+    }
+    {
       source = "quiet-colors.json";
       target = "${config.xdg.configHome}/quiet-shell/colors.json";
     }
@@ -372,6 +376,24 @@ let
       # No theme defines a red, and a failed unlock should read as an error
       # in every theme, so this one stays fixed.
       $fail      = rgb(cc241d)
+    '';
+
+    # Click hints (SUPER+G). The labels are Dvorak's home row; the boxes stay
+    # translucent so what they cover can still be read. Read on every start.
+    "themes/${themeName}/wl-kbptr.conf".text = ''
+      [general]
+      modes=floating,click
+
+      [mode_floating]
+      source=detect
+      label_symbols=aoeuidhtns
+      label_font_family=JetBrainsMono Nerd Font
+      label_font_size=11 60% 14
+      label_color=#${theme.colors.text}ff
+      label_select_color=#${theme.colors.accent}ff
+      unselectable_bg_color=#${theme.colors.bg}22
+      selectable_bg_color=#${theme.colors.bg}e6
+      selectable_border_color=#${theme.colors.accent}cc
     '';
 
     # Zathura reads this at start and on :source. Its D-Bus interface has no
