@@ -385,10 +385,10 @@ end
 hl.bind("SUPER + grave", scratch)
 hl.gesture({ fingers = 3, direction = "down", action = scratch })
 -- Click hints over any app, as Tridactyl does in Firefox: type a label to click what is
--- under it. wl-kbptr finds the targets in an image of the screen, so apps need no support
--- for it. SUPER+G labels the focused window (the whole screen when there is none),
--- SUPER+SHIFT+G the whole screen, SUPER+CTRL+G right-clicks. Escape or the same keys
--- again cancel.
+-- under it. SUPER+G labels the controls the focused window describes to screen readers
+-- (packages/click-hints), SUPER+CTRL+G right-clicks them. SUPER+SHIFT+G labels the whole
+-- screen, bar included, by guessing at buttons in an image of it. So do the first two in
+-- an app that describes nothing. Escape or the same keys again cancel.
 --
 -- The labels are a still picture over every desktop, so they are only right while the
 -- windows stay as they were: anything that moves, resizes, opens, closes or switches
@@ -461,25 +461,20 @@ hl.on("input.keyboard.key", function(keycode, _, pressed)
 		end
 	end
 end)
-local function hints(whole_screen, button)
+local function hints(cmd)
 	return function()
 		-- This SUPER already closed them, so the same keys again only cancel.
 		if hints_shut then
 			hints_shut = false
 			return
 		end
-		local cmd = "pkill -x wl-kbptr || exec wl-kbptr -o mode_click.button=" .. button
-		local w = hl.get_active_window()
-		if w and not whole_screen then
-			cmd = cmd .. string.format(" -r %dx%d+%d+%d", w.size.x, w.size.y, w.at.x, w.at.y)
-		end
 		hints_screen = screen_now()
-		hl.exec_cmd(cmd)
+		hl.exec_cmd("pkill -x wl-kbptr || exec " .. cmd)
 	end
 end
-hl.bind("SUPER + g", hints(false, "left"))
-hl.bind("SUPER + SHIFT + g", hints(true, "left"))
-hl.bind("SUPER + CTRL + g", hints(false, "right"))
+hl.bind("SUPER + g", hints("click-hints left"))
+hl.bind("SUPER + SHIFT + g", hints("wl-kbptr"))
+hl.bind("SUPER + CTRL + g", hints("click-hints right"))
 -- Hyprland keeps the focus on the click hints while they are up, and they take a moment
 -- to close, so a focus key pressed over them waits for that.
 for key, direction in pairs({ h = "left", j = "down", k = "up", l = "right" }) do

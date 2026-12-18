@@ -9,6 +9,7 @@ let
   # Theme-reloaded Wayland UI tools (kitty); shared with
   # theme-switch's runtimeInputs in home/theme/module.nix.
   themedRuntime = import ./desktop-runtime.nix { inherit pkgs; };
+  describeControls = pkgs.callPackage ../../packages/click-hints/describe-controls.nix { };
 in
 {
   # Declares the `fleet.*` options read above, so the module works when
@@ -36,12 +37,12 @@ in
         tumbler
 
         # ── Browsers / Apps ────────────────────────────────────────────────────
-        discord
+        (describeControls discord)
         mpv
         imv
         blanket
       ]
-      ++ lib.optional (!skipHeavyPackages) spotify
+      ++ lib.optional (!skipHeavyPackages) (describeControls spotify)
       ++ [
         # ── Visuals / Toys ─────────────────────────────────────────────────────
         cava

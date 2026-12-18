@@ -388,11 +388,11 @@ let
       source=detect
       label_symbols=aoeuidhtns
       label_font_family=JetBrainsMono Nerd Font
-      label_font_size=13 50% 100
+      label_font_size=11 60% 14
       label_color=#${theme.colors.text}ff
       label_select_color=#${theme.colors.accent}ff
       unselectable_bg_color=#${theme.colors.bg}22
-      selectable_bg_color=#${theme.colors.bg}b0
+      selectable_bg_color=#${theme.colors.bg}e6
       selectable_border_color=#${theme.colors.accent}cc
     '';
 

@@ -38,8 +38,9 @@ in
 
     quietShell
 
-    # Click hints for every app (SUPER+G in hyprland.lua); its config follows the
-    # theme, so home/theme/module.nix writes it.
+    # Click hints for every app (SUPER+G in hyprland.lua). wl-kbptr draws them; its
+    # config follows the theme, so home/theme/module.nix writes it.
+    (pkgs.callPackage ../../packages/click-hints { })
     pkgs.wl-kbptr
   ];
 
