@@ -317,6 +317,24 @@ def battery_menu_sets_power_mode():
 
 
 @test
+def battery_menu_toggles_the_charge_limit():
+    types = run / "power/BAT0/charge_types"
+    types.write_text("Standard [Long_Life]\n")
+    move(1732, 0)
+    wait(lambda: ui()["top"], "reveal")
+    click(*BATTERY)
+    wait(lambda: ui()["panel"] == "battery", "battery menu")
+    wait(lambda: ui()["sys"]["chargeLimit"] is True, "limit on")
+    time.sleep(0.3)
+    shot("charge-limit-on")
+    click(1760, 216)
+    wait(lambda: ui()["sys"]["chargeLimit"] is False and "charge-limit" not in ui()["writes"], "limit off")
+    shot("charge-limit-off")
+    click(1760, 216)
+    wait(lambda: ui()["sys"]["chargeLimit"] is True and "charge-limit" not in ui()["writes"], "limit back on")
+
+
+@test
 def system_menu_opens():
     move(27, 0)
     wait(lambda: ui()["top"], "reveal")

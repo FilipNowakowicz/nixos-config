@@ -60,6 +60,7 @@ Singleton {
         : state.brightness === undefined || state.brightness === null ? 0 : state.brightness
     readonly property string profile: state.profile || "balanced"
     readonly property var battery: state.battery || null
+    readonly property bool chargeLimit: !!state.chargeLimit
     // { name, level, charging }, the last reading (see scripts/hidpp.py).
     readonly property var mouse: state.mouse ?? null
     // Spotify over MPRIS: its signals arrive at once, where a poll lagged seconds.
@@ -655,6 +656,11 @@ Singleton {
     }
     function setProfile(name) {
         write("profile", ["powerprofilesctl", "set", name], s => s.profile === name, "Power mode didn't change.");
+    }
+    // The host's command (hosts/main/battery-conservation.nix); off lasts until a restart.
+    function toggleChargeLimit() {
+        const want = !chargeLimit;
+        write("charge-limit", ["battery-conservation", want ? "on" : "off"], s => s.chargeLimit === want, "Charge limit didn't change.");
     }
     // A unit of its own, as Keep Awake is: started as the shell's child, wlsunset
     // lived in the shell's unit and a shell restart turned night mode off.
