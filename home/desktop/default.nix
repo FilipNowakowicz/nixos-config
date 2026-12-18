@@ -37,6 +37,10 @@ in
     })
 
     quietShell
+
+    # Click hints for every app (SUPER+G in hyprland.lua); its config follows the
+    # theme, so home/theme/module.nix writes it.
+    pkgs.wl-kbptr
   ];
 
   xdg.configFile = {

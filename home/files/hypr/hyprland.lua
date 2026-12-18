@@ -384,6 +384,23 @@ local function scratch()
 end
 hl.bind("SUPER + grave", scratch)
 hl.gesture({ fingers = 3, direction = "down", action = scratch })
+-- Click hints over any app, as Tridactyl does in Firefox: type a label to click what is
+-- under it. wl-kbptr finds the targets in an image of the screen, so apps need no support
+-- for it. SUPER+G labels the focused window (the whole screen when there is none),
+-- SUPER+SHIFT+G the whole screen, SUPER+CTRL+G right-clicks. Escape cancels.
+local function hints(whole_screen, button)
+	return function()
+		local cmd = "wl-kbptr -o mode_click.button=" .. button
+		local w = hl.get_active_window()
+		if w and not whole_screen then
+			cmd = cmd .. string.format(" -r %dx%d+%d+%d", w.size.x, w.size.y, w.at.x, w.at.y)
+		end
+		hl.exec_cmd(cmd)
+	end
+end
+hl.bind("SUPER + g", hints(false, "left"))
+hl.bind("SUPER + SHIFT + g", hints(true, "left"))
+hl.bind("SUPER + CTRL + g", hints(false, "right"))
 hl.bind("SUPER + h", hl.dsp.focus({ direction = "left" }))
 hl.bind("SUPER + j", hl.dsp.focus({ direction = "down" }))
 hl.bind("SUPER + k", hl.dsp.focus({ direction = "up" }))

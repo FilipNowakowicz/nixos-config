@@ -73,6 +73,8 @@ in
     # VA-API setup are unchanged.
     package = pkgs.firefox-bin;
     configPath = "${config.xdg.configHome}/mozilla/firefox";
+    # Lets Tridactyl read its config file (below) and open $EDITOR on text boxes.
+    nativeMessagingHosts = [ pkgs.tridactyl-native ];
     profiles."default" = {
       id = 0;
       isDefault = true;
@@ -101,6 +103,13 @@ in
       };
     };
   };
+
+  # Tridactyl keeps its own default keys; only what differs is here. The hint
+  # labels are Dvorak's home row, the same ones SUPER+G uses in other apps.
+  xdg.configFile."tridactyl/tridactylrc".text = ''
+    set hintchars aoeuidhtns
+    set editorcmd kitty nvim
+  '';
 
   # GTK theming. Dark or light follows the running theme live: the theme
   # module writes the gtk-theme and color-scheme dconf keys on every switch and
