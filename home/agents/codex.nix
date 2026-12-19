@@ -81,7 +81,10 @@ in
   systemd.user.services.codex-app-server = {
     Unit.Description = "Start Codex's app-server daemon";
     Service = {
-      Type = "oneshot";
+      # Not oneshot: the wrapper asks npm first, and a Home Manager switch waits
+      # for a oneshot to finish. On a network the same switch was restarting,
+      # that took over two minutes and failed the switch (2026-12-19).
+      Type = "exec";
       RemainAfterExit = true;
       KillMode = "process";
       ExecStart = "${lib.getExe codex} app-server daemon start";
