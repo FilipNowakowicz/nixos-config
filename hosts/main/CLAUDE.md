@@ -81,7 +81,7 @@ Hardware and desktop state:
 - `/var/lib/usbguard` — rule hashes
 - `/var/lib/systemd/backlight` — screen brightness across reboots
 - `/var/lib/systemd/rfkill` — radio block state across reboots
-- `/var/cache/tuigreet` — `--remember` last-user cache
+- `/var/cache/tuigreet` — `--remember` last-user cache (the text login is the fallback)
 
 Operational state:
 
@@ -310,6 +310,19 @@ holds a lid/idle inhibitor (`tablet-stream-inhibit.service`).
 ## Battery Conservation
 
 `hosts/main/battery-conservation.nix`: conservation mode (firmware stops charging at ~60-80%) is on after every boot through UPower; `battery-conservation off` charges to 100% until the next reboot or `on`, `status` shows it (no password from the active session). Limit Charging in the quiet shell's battery menu runs the same command.
+
+## Boot Splash and Login Screen
+
+- The boot menu is hidden (`loader.timeout = 0`): hold Space while the machine
+  starts to pick a generation. Escape on the splash shows the boot messages.
+- The disk passphrase prompt (when TPM2 does not unlock) reads the console, so it
+  stays on Dvorak; `boot-splash.nix` explains the kernel parameter behind that.
+- The login screen is `packages/quiet-shell/shell/greeter.qml`, started by
+  `modules/nixos/profiles/login-screen`. Its messages are in
+  `journalctl -t login-screen`. If it breaks, the same tty shows `tuigreet`.
+- A finger and a password work at the same time: PAM runs `fingerprint.sh`, which
+  stops waiting for the sensor once a password is submitted.
+- `graphical-boot` (in `validate.sh smoke-quiet-shell`) tests all of this in a VM.
 
 ## Boot Counting
 
