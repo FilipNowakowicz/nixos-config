@@ -125,7 +125,10 @@ reports success as soon as `sshfs` has started.
   everything on each run.
 - **Alerting:** `phone-backup-stale-check` runs daily and publishes to the
   self-hosted ntfy server when no backup has succeeded for 7 days. It also alerts
-  7 days after installation if no backup has ever succeeded.
+  7 days after installation if no backup has ever succeeded. If KDE Connect saw
+  the phone in that time, the alert is high priority ("Phone backup is stale",
+  with Investigate and triage). If not, the phone was away from the laptop, and
+  a low-priority "Phone away" note says the backup is waiting.
 - **Secrets:** `home/users/user/secrets/phone-backup.yaml`, encrypted to the
   personal age key only: repository, restic password, and a B2 application key
   restricted to the `phone/` prefix, so this job can't touch the `main/`

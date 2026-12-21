@@ -253,6 +253,9 @@ in
       fintrack-sync-gate = import ../tests/home/fintrack-sync-gate.nix {
         inherit nixpkgs system;
       };
+      phone-backup-stale-check = import ../tests/home/phone-backup-stale-check.nix {
+        inherit nixpkgs system;
+      };
       user-failure-notify = import ../tests/home/user-failure-notify.nix {
         inherit nixpkgs system;
       };
