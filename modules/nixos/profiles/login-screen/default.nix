@@ -165,6 +165,8 @@ in
           description = "Tell the login screen which theme is in use";
           wantedBy = [ "greetd.service" ];
           before = [ "greetd.service" ];
+          # Started by the path unit below: quick theme switches must not hit the limit.
+          unitConfig.StartLimitIntervalSec = 0;
           serviceConfig = {
             Type = "oneshot";
             User = user;

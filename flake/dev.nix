@@ -250,7 +250,13 @@ in
       phone-mount = import ../tests/home/phone-mount.nix {
         inherit nixpkgs system;
       };
+      fintrack-renewals = import ../tests/home/fintrack-renewals.nix {
+        inherit nixpkgs system;
+      };
       fintrack-sync-gate = import ../tests/home/fintrack-sync-gate.nix {
+        inherit nixpkgs system;
+      };
+      phone-backup-stale-check = import ../tests/home/phone-backup-stale-check.nix {
         inherit nixpkgs system;
       };
       user-failure-notify = import ../tests/home/user-failure-notify.nix {

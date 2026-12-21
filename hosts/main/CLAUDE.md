@@ -324,6 +324,16 @@ holds a lid/idle inhibitor (`tablet-stream-inhibit.service`).
   stops waiting for the sensor once a password is submitted.
 - `graphical-boot` (in `validate.sh smoke-quiet-shell`) tests all of this in a VM.
 
+## Lid on Battery
+
+`hosts/main/power.nix`: on battery with the lid closed, `lid-battery-suspend.service`
+suspends within 2 minutes whatever idle locks are held (Claude Code sessions,
+media), and again 2 minutes after any wake with the lid still shut. A lid
+block of its own (Keep awake, a Sunshine stream) or an external display keeps
+`main` up until 10%, then it suspends anyway. On AC it does nothing. Log:
+`journalctl -u lid-battery-suspend`. UPower's 5% suspend fires only once per
+crossing; on 2026-12-19 it woke within seconds and the battery ran flat.
+
 ## Boot Counting
 
 Lanzaboote gives each new UKI 3 tries (`/boot/EFI/Linux/nixos-generation-N-…+LEFT-DONE.efi`);

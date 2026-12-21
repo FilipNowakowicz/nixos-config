@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # The fingerprint half of a login, run by pam_exec. Success (0) logs the user
 # in, so only an exact match result may reach it.
 #

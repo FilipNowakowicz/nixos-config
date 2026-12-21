@@ -52,9 +52,13 @@ in
     ];
   };
 
-  # Leave the last frame up until the login screen draws over it.
-  systemd.services.plymouth-quit.serviceConfig.ExecStart = [
-    ""
-    "-${lib.getExe' config.boot.plymouth.package "plymouth"} quit --retain-splash"
-  ];
+  systemd.services = {
+    # Leave the last frame up until the login screen draws over it.
+    plymouth-quit.serviceConfig.ExecStart = [
+      ""
+      "-${lib.getExe' config.boot.plymouth.package "plymouth"} quit --retain-splash"
+    ];
+    # Started by a path unit for every password question, however many there are.
+    systemd-ask-password-plymouth.unitConfig.StartLimitIntervalSec = 0;
+  };
 }
