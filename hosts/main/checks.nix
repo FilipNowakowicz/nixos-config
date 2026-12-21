@@ -52,6 +52,21 @@ let
       mkResult (missing == [ ]) "main user packages lack: ${formatList missing}";
   };
 
+  mainAnkiReviewStartsAtBoot = {
+    name = "main phone review starts without a login and recovers from failure";
+    check =
+      cfg:
+      let
+        user = cfg.profiles.primaryUser;
+        unit = cfg.home-manager.users.${user}.systemd.user.services.anki-review or { };
+      in
+      require (
+        cfg.users.users.${user}.linger
+        && builtins.elem "default.target" (unit.Install.WantedBy or [ ])
+        && (unit.Service.Restart or null) == "on-failure"
+      ) "anki-review needs lingering, default.target and restart on failure";
+  };
+
   mainSshIsTailnetOnly = {
     name = "main SSH stays tailnet-only";
     check =
@@ -565,6 +580,7 @@ let
     mainBluetoothDriverHasBootTrigger
     mainInteractiveShellUsesNixIndexAndComma
     mainUserHasDocumentTools
+    mainAnkiReviewStartsAtBoot
     invariants.obsClientUsesCanonicalUsername
   ];
 
