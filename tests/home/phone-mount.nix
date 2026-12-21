@@ -1,5 +1,5 @@
 # The phone backup's mount step waits for a slow sshfs, clears a dead mount
-# first, and leaves a working one alone.
+# first, leaves a working one alone, and rejects storage it cannot list.
 {
   nixpkgs,
   system,
@@ -23,9 +23,9 @@ let
       getMountError) echo 's "sshfs finished with exit code 1"' ;;
     esac
   '';
-  # A dead mount fails stat until it has been detached.
-  stat = pkgs.writeShellScriptBin "stat" ''
-    [[ ! -e $STATE/dead ]]
+  # A dead mount cannot be listed until it has been detached.
+  ls = pkgs.writeShellScriptBin "ls" ''
+    [[ ! -e $STATE/dead ]] && exec ${pkgs.coreutils}/bin/ls "$@"
   '';
   fusermount = pkgs.writeShellScript "fusermount3" ''
     echo "fusermount $1" >>"$STATE/calls"
@@ -34,10 +34,10 @@ let
 
   phoneMount = pkgs.writeShellApplication {
     name = "phone-mount";
-    # The stubs come first, so `stat` is not coreutils'.
+    # The stubs come first, so `ls` is not coreutils'.
     runtimeInputs = [
       busctl
-      stat
+      ls
       pkgs.coreutils
       pkgs.gnugrep
     ];
@@ -77,6 +77,7 @@ pkgs.runCommand "phone-mount-tests" { } ''
   # A working mount is left alone.
   setup healthy
   registered
+  mkdir -p "$STORAGE/DCIM"
   run
   expect_calls "mountAndWait "
 
@@ -84,6 +85,13 @@ pkgs.runCommand "phone-mount-tests" { } ''
   setup never
   ! APPEARS_AFTER=never PHONE_MOUNT_TRIES=2 run
   grep -q 'no shared storage.*sshfs finished with exit code 1' "$STATE/err"
+
+  # So does storage that answers stat but cannot be listed.
+  setup unlistable
+  mkdir -p "$STORAGE/DCIM"
+  touch "$STATE/dead"
+  ! PHONE_MOUNT_TRIES=2 run
+  grep -q 'no shared storage' "$STATE/err"
 
   # So does a mount KDE Connect reports as failed.
   setup refused

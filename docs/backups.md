@@ -111,8 +111,9 @@ phone through KDE Connect's sftp plugin and only reads from it.
 
 The [mount step](../home/files/scripts/phone-mount.sh) first clears a mount
 that is still registered but no longer answers after a dropped connection.
-After mounting it waits about 30 seconds for the storage, because KDE Connect
-reports success as soon as `sshfs` has started.
+After mounting it waits about 30 seconds until the storage can be listed,
+because KDE Connect reports success as soon as `sshfs` has started. Storage
+that cannot be listed fails the run before restic can save an empty snapshot.
 
 - **Scope:** all of shared storage, excluding `.thumbnails`, Android
   `.trashed-*` files, `Android/data` and `Android/obb`. Since Android 11

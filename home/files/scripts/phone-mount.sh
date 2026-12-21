@@ -12,11 +12,18 @@ fusermount=${FUSERMOUNT:-/run/wrappers/bin/fusermount3}
 sftp=(busctl --user --timeout=90 call org.kde.kdeconnect
   "/modules/kdeconnect/devices/$device/sftp" org.kde.kdeconnect.device.sftp)
 
+# List the storage rather than stat it: a dropping connection can still answer
+# stat and then fail the listing, and restic would save an empty snapshot.
+readable() {
+  timeout --signal=KILL 10 ls -A "$root" >/dev/null 2>&1 &&
+    timeout --signal=KILL 10 test -d "$root/DCIM"
+}
+
 # A dropped connection can leave the mount registered with nothing answering
 # behind it, and sshfs cannot mount over that. The mount table is read directly,
 # because touching a hung mount can block.
 if grep -qF " $mount " "${MOUNTS:-/proc/self/mounts}" &&
-  ! timeout --signal=KILL 10 stat "$mount" >/dev/null 2>&1; then
+  ! readable; then
   echo "phone-backup: clearing a dead mount at $mount" >&2
   # Make KDE Connect forget the mount, then detach it in case it could not.
   "${sftp[@]}" unmount >/dev/null || true
@@ -31,7 +38,7 @@ fi
 # mountAndWait returns as soon as sshfs has started, which can be before the
 # filesystem is there.
 for ((try = 0; try < ${PHONE_MOUNT_TRIES:-30}; try++)); do
-  if timeout --signal=KILL 10 test -d "$root/DCIM"; then
+  if readable; then
     exit 0
   fi
   sleep 1
