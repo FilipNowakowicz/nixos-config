@@ -68,6 +68,15 @@ runs:
           keep-outputs = true
           ${{ inputs.extra-nix-config }}
 
+    # Ubuntu's AppArmor stops unconfined programs from using user namespaces, which
+    # builds that call `unshare` need (systemd-repart in the lanzaboote test image).
+    - name: Allow user namespaces in builds
+      shell: bash
+      run: |
+        if [[ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]]; then
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+        fi
+
     - name: Restore Nix store cache
       id: store-cache
       if: inputs.enable-store-cache == 'true'
