@@ -11,6 +11,13 @@
 # user-failure-notify.nix. It also logs "consent ends in N days" to the
 # journal: journalctl --user -u fintrack-sync
 #
+# fintrack uploads the overview itself but only prints a failed upload and exits
+# 0, so it is silent. fintrack-publish.service repeats the upload after each
+# successful sync (`fintrack publish` exits non-zero) and alerts when it still
+# fails after four tries over 30 minutes. The retries matter after a boot: the
+# catch-up sync runs before the passphrase-protected SSH key is in the agent.
+# They spend no bank calls.
+#
 # `sync --html` also refreshes the ECB rates and rebuilds
 # ~/.local/share/fintrack/overview.html after a good sync; a failed sync or
 # rebuild exits non-zero and takes the same alert.
@@ -47,38 +54,70 @@ in
     Environment="NOTIFY_DETAIL=A bank session is expired or ends within 14 days. Re-link with `fintrack eb`."
   '';
 
-  systemd.user = {
-    services.fintrack-sync = {
-      Unit = {
-        Description = "fintrack: import recent bank transactions";
-        OnFailure = config.fleet.failureNotify.onFailure;
-      };
-      Service = {
-        Type = "oneshot";
-        WorkingDirectory = "%h/finance-tracking";
-        Environment = [ "MIN_GAP_HOURS=6" ];
-        # A catch-up run just before a scheduled slot would spend the bank's
-        # daily calls twice; the gate skips it (exit 1 skips, never fails).
-        ExecCondition = "${lib.getExe gate} check";
-        ExecStartPost = "${lib.getExe gate} done";
-        # --frozen: a sync never rewrites the project's lockfile.
-        ExecStart = "${lib.getExe pkgs.uv} run --frozen fintrack sync --html";
-        TimeoutStartSec = "10min";
-        Nice = 10;
-      };
-    };
+  xdg.configFile."systemd/user/notify-failure@fintrack-publish.service.d/message.conf".text = ''
+    [Service]
+    Environment="NOTIFY_TITLE=fintrack: overview upload failed"
+    Environment="NOTIFY_DETAIL=homeserver-gcp has an old overview. If the SSH key is locked, run `ssh-add`, then `fintrack publish`."
+  '';
 
-    services.fintrack-consent = {
-      Unit = {
-        Description = "fintrack: check bank consents are valid for 14 more days";
-        OnFailure = config.fleet.failureNotify.onFailure;
+  systemd.user = {
+    services = {
+      fintrack-publish = {
+        Unit = {
+          Description = "fintrack: upload the overview page";
+          OnFailure = config.fleet.failureNotify.onFailure;
+          StartLimitIntervalSec = "1h";
+          StartLimitBurst = 4;
+        };
+        Service = {
+          Type = "oneshot";
+          WorkingDirectory = "%h/finance-tracking";
+          ExecStart = "${lib.getExe pkgs.uv} run --frozen fintrack publish";
+          TimeoutStartSec = "5min";
+          Restart = "on-failure";
+          RestartSec = "10min";
+          # Stay out of `failed` between tries, so OnFailure= fires once, at the end.
+          RestartMode = "direct";
+          Nice = 10;
+        };
       };
-      Service = {
-        Type = "oneshot";
-        WorkingDirectory = "%h/finance-tracking";
-        ExecStart = "${lib.getExe pkgs.uv} run --frozen fintrack eb sessions --warn-days 14";
-        TimeoutStartSec = "2min";
-        Nice = 10;
+
+      fintrack-sync = {
+        Unit = {
+          Description = "fintrack: import recent bank transactions";
+          OnFailure = config.fleet.failureNotify.onFailure;
+        };
+        Service = {
+          Type = "oneshot";
+          WorkingDirectory = "%h/finance-tracking";
+          Environment = [ "MIN_GAP_HOURS=6" ];
+          # A catch-up run just before a scheduled slot would spend the bank's
+          # daily calls twice; the gate skips it (exit 1 skips, never fails).
+          ExecCondition = "${lib.getExe gate} check";
+          ExecStartPost = [
+            "${lib.getExe gate} done"
+            # Only after a sync that ran, not after one the gate skipped.
+            "${pkgs.systemd}/bin/systemctl --user start --no-block fintrack-publish.service"
+          ];
+          # --frozen: a sync never rewrites the project's lockfile.
+          ExecStart = "${lib.getExe pkgs.uv} run --frozen fintrack sync --html";
+          TimeoutStartSec = "10min";
+          Nice = 10;
+        };
+      };
+
+      fintrack-consent = {
+        Unit = {
+          Description = "fintrack: check bank consents are valid for 14 more days";
+          OnFailure = config.fleet.failureNotify.onFailure;
+        };
+        Service = {
+          Type = "oneshot";
+          WorkingDirectory = "%h/finance-tracking";
+          ExecStart = "${lib.getExe pkgs.uv} run --frozen fintrack eb sessions --warn-days 14";
+          TimeoutStartSec = "2min";
+          Nice = 10;
+        };
       };
     };
 
