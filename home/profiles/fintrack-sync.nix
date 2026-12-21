@@ -6,8 +6,9 @@
 # 07:00 and 19:00 keep to mBank's ~4 unattended calls a day at 2 per sync, so
 # there is no jitter and no retry: a catch-up after the laptop was off runs
 # once, when the user manager starts (`Persistent`), and the gate skips it when
-# a sync succeeded in the last 6 hours (a 06:30 catch-up before the 07:00 slot). fintrack exits non-zero
-# when a session expired or a fetch failed, and that alerts through
+# a sync succeeded in the last 6 hours (a 06:30 catch-up before the 07:00 slot). fintrack exits 1
+# when a session expired, a fetch failed or a bank was unreachable twice in a row
+# (once is 75, which counts as success), and that alerts through
 # user-failure-notify.nix. It also logs "consent ends in N days" to the
 # journal: journalctl --user -u fintrack-sync
 #
@@ -101,6 +102,9 @@ in
           ];
           # --frozen: a sync never rewrites the project's lockfile.
           ExecStart = "${lib.getExe pkgs.uv} run --frozen fintrack sync --html";
+          # 75: a bank was unreachable once. The other banks imported and the next
+          # run catches up; fintrack exits 1 if the same bank fails again.
+          SuccessExitStatus = 75;
           TimeoutStartSec = "10min";
           Nice = 10;
         };
