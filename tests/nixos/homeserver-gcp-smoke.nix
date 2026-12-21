@@ -527,6 +527,7 @@ in
           pkgs.prometheus.cli
           pkgs.attic-client
           pkgs.attic-server
+          pkgs.sqlite
         ];
       };
 
@@ -680,6 +681,15 @@ in
         server.succeed("systemctl start atticd-init.service")
         server.succeed("systemctl start atticd-init.service")
         server.succeed("journalctl -u atticd-init.service | grep -q 'configured; public key ${smokeCachePublicKey}'")
+
+        # A write lock on attic's database that outlasts atticd-init's old
+        # retry budget (about 80 s), as after a switch on 2026-12-18: the
+        # cache-config PATCH gets 500s until it lifts, and the unit still
+        # succeeds.
+        server.succeed("(echo 'BEGIN IMMEDIATE;'; sleep 100; echo 'COMMIT;') | sqlite3 /var/lib/atticd/server.db >/dev/null 2>&1 &")
+        server.wait_until_fails("sqlite3 /var/lib/atticd/server.db 'BEGIN IMMEDIATE; COMMIT;'")
+        server.succeed("systemctl start atticd-init.service")
+        server.succeed("journalctl -u atticd -g 'database is locked' -q | grep -q .")
         cache = "https://${testFqdn}:8443/fleet"
         tls = "NIX_SSL_CERT_FILE=/var/lib/nginx-certs/homeserver-gcp.crt"
         nix = "nix --extra-experimental-features nix-command"

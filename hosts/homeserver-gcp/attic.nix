@@ -46,8 +46,10 @@ let
       # Right after atticd starts (boot or switch), its sqlite database can
       # still be write-locked, and a request then fails with a 500 "database
       # is locked" after sqlite's 5 s busy timeout. Retry rather than leave
-      # the unit failed until the next 12-hourly run.
-      retry=(--retry 5 --retry-delay 10 --retry-all-errors)
+      # the unit failed until the next 12-hourly run. The lock has outlasted
+      # 70 s after a switch, so the retries are bounded by time (4 minutes,
+      # inside TimeoutStartSec), not by a count that ran out after about 80 s.
+      retry=(--retry 100 --retry-delay 10 --retry-max-time 240 --retry-all-errors)
 
       for _ in $(seq 60); do
         if curl -sS -o /dev/null -H 'Host: ${cfg.fqdn}' '${local}/'; then

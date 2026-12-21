@@ -6,7 +6,9 @@
 # quietly unless the phone is reachable and charging, or a backup has already
 # succeeded in the last 20 hours. A separate daily check posts to the
 # self-hosted ntfy server when nothing has succeeded for 7 days, so the job
-# can't go silent.
+# can't go silent: at high priority when KDE Connect saw the phone in that
+# time, at low priority ("Phone away") when it did not, since a phone away
+# from the laptop is expected and backs up once it is back.
 #
 # Scope is a mirror, not an archive: the shared `standard` retention applies, so
 # a photo deleted from the phone ages out with its last snapshot. Android hides
@@ -73,6 +75,8 @@ let
         echo "phone-backup: phone not reachable; skipping"
         exit 0
       fi
+      # The stale check tells an absent phone from a broken backup by this.
+      date +%s >${stateDir}/last-seen
       if [[ $(prop ${devicePath}/battery org.kde.kdeconnect.device.battery isCharging) != true ]]; then
         echo "phone-backup: phone not charging; skipping"
         exit 0
@@ -113,26 +117,7 @@ let
       coreutils
       curl
     ];
-    text = ''
-      mkdir -p ${stateDir}
-      # A first-seen stamp makes "never succeeded" alert too, a week after the
-      # job was installed, instead of staying silent forever.
-      [[ -s ${stateDir}/first-seen ]] || date +%s >${stateDir}/first-seen
-
-      ref=${stateDir}/last-success
-      [[ -s $ref ]] || ref=${stateDir}/first-seen
-      age_days=$((($(date +%s) - $(<"$ref")) / 86400))
-
-      if ((age_days >= 7)); then
-        curl -fsS --retry 3 \
-          --config <(printf 'header = "Authorization: Bearer %s"\n' "$(<${secrets.ntfy-token.path})") \
-          -H "Title: Phone backup is stale" \
-          -H "Priority: high" \
-          -H "Tags: ${ntfy.tags "phone-backup"}" \
-          -d "No successful phone backup for $age_days days. Leave the phone charging on the tailnet, or check: journalctl --user -u phone-backup" \
-          ${lib.escapeShellArg ntfy.topicUrl} >/dev/null
-      fi
-    '';
+    text = builtins.readFile ../files/scripts/phone-backup-stale-check.sh;
   };
 
   inherit (cfg) sopsFile;
@@ -211,6 +196,12 @@ in
           Service = {
             Type = "oneshot";
             ExecStart = "${staleCheck}/bin/phone-backup-stale-check";
+            Environment = [
+              "STATE_DIR=${stateDir}"
+              "NTFY_TOKEN_FILE=${secrets.ntfy-token.path}"
+              "NTFY_TOPIC_URL=${ntfy.topicUrl}"
+              "NTFY_TAGS=${ntfy.tags "phone-backup"}"
+            ];
           };
         };
       };

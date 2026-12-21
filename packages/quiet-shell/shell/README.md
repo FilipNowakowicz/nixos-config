@@ -14,6 +14,9 @@ Icons: Lucide 0.469 (ISC).
 itself and Focus silences it. The 15% and 5% banners show even in Focus and stay
 until dismissed or the laptop starts charging. Only the latest warning is kept.
 
+The battery menu's Limit Charging row runs the host's `battery-conservation` command.
+It shows only where the kernel lists a `Long_Life` charge type for the battery.
+
 ## Notifications and Spotlight
 
 The notification panel (SUPER+N) lists a card for every app and scrolls them under
