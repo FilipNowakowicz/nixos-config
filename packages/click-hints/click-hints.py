@@ -1,11 +1,16 @@
-"""Label the focused window's controls with wl-kbptr, one label for each.
+"""Label the controls on the screen with wl-kbptr, one label for each.
 
 Apps describe their controls to screen readers over AT-SPI: what each one is, where
 it is, and whether it can be used now. This reads that list for the focused window
-and hands the clickable ones to wl-kbptr. An app that describes nothing (a terminal,
-a video) gets wl-kbptr's own guesses from an image of the window instead.
+and hands the clickable ones to wl-kbptr. On an empty desktop it reads the shell's
+bar and panels instead. With --all it reads every window in view and the shell.
 
-Usage: click-hints [left|right|middle] [--print]
+In an app that describes nothing (a video, a game) the window is halved with a few
+keys until the pointer is in place. wl-kbptr could guess at buttons in an image of it,
+but a page of text or a wallpaper looks like hundreds of them. A terminal has its own
+hints for links.
+
+Usage: click-hints [left|right|middle] [--all] [--print]
 """
 
 import fcntl
@@ -61,10 +66,13 @@ ITEMS = {
 }
 WINDOWS = {"frame", "window", "dialog", "alert", "file chooser"}
 
-# Past this the app is too slow to wait for, so the image is used.
-DEADLINE = 0.8
+# Past this the labels found so far are shown.
+DEADLINE = 2
 MOST_NODES = 20000
 SMALLEST = 5
+# Terminals that label the links in their own text, and the keys that make them.
+LINKS = {"kitty": ("CTRL SHIFT", "e")}
+SHELL = "quiet-shell"
 # The label's size. The click lands in its middle.
 TAG = (26, 20)
 
@@ -211,41 +219,56 @@ class Apps:
         # One that differs in size and name is another window, such as a tooltip.
         return best[1] if best and (best[0][0] or best[0][1]) else None
 
-    def describe(self, nodes):
+    def describe(self, nodes, web=None):
+        """Each node's role, state and rectangle. Inside a web page (web is true for
+        the node) only controls get a rectangle: nothing else there needs one, and a
+        long page has many more nodes."""
         calls = []
         for n in nodes:
             calls += [
                 (n, ACCESSIBLE, "GetRoleName", None, ()),
                 (n, ACCESSIBLE, "GetState", None, ()),
-                # 1: relative to the window. Wayland apps do not know where it is.
-                (n, COMPONENT, "GetExtents", "u", (1,)),
             ]
         replies = self.ask(calls)
-        for i in range(0, len(replies), 3):
-            role, state, rect = replies[i : i + 3]
+        found = []
+        for role, state in zip(replies[::2], replies[1::2]):
             low, high = state[0] if state else (0, 0)
-            yield {
-                "role": role[0] if role else "",
-                "state": low | high << 32,
-                "rect": rect[0] if rect else (0, 0, 0, 0),
-            }
+            found.append(
+                {
+                    "role": role[0] if role else "",
+                    "state": low | high << 32,
+                    "rect": (0, 0, 0, 0),
+                }
+            )
+        placed = [i for i, d in enumerate(found) if not web or not web[i] or clickable(d)]
+        # 1: relative to the window. Wayland apps do not know where it is.
+        calls = [(nodes[i], COMPONENT, "GetExtents", "u", (1,)) for i in placed]
+        for i, rect in zip(placed, self.ask(calls)):
+            if rect:
+                found[i]["rect"] = rect[0]
+        return found
 
     def tree(self, window):
-        nodes = []
+        """The nodes in view, parents first; those reached before the deadline."""
+        nodes, web = [], []
         level = [(window, None)]
-        while level:
-            first = len(nodes)
-            for node, (_, parent) in zip(self.describe([n for n, _ in level]), level):
-                nodes.append({**node, "parent": parent})
-            if len(nodes) > MOST_NODES:
-                raise TimeoutError
-            shown = [
-                (first + i, level[i][0])
-                for i, node in enumerate(nodes[first:])
-                if node["state"] >> SHOWING & 1
-            ]
-            below = self.children([ref for _, ref in shown])
-            level = [(c, at) for (at, _), group in zip(shown, below) for c in group]
+        try:
+            while level and len(nodes) < MOST_NODES:
+                first = len(nodes)
+                inside = [parent is not None and web[parent] for _, parent in level]
+                described = self.describe([n for n, _ in level], inside)
+                for node, (_, parent), within in zip(described, level, inside):
+                    nodes.append({**node, "parent": parent})
+                    web.append(within or node["role"].startswith("document"))
+                shown = [
+                    (first + i, level[i][0])
+                    for i, node in enumerate(nodes[first:])
+                    if node["state"] >> SHOWING & 1
+                ]
+                below = self.children([ref for _, ref in shown])
+                level = [(c, at) for (at, _), group in zip(shown, below) for c in group]
+        except TimeoutError:
+            pass
         return nodes
 
 
@@ -256,9 +279,74 @@ def hyprland(what):
     return json.loads(reply.stdout)
 
 
+def screen_of(monitor):
+    wide, high = monitor["width"], monitor["height"]
+    if monitor["transform"] % 2:
+        wide, high = high, wide
+    scale = monitor["scale"]
+    return monitor["x"], monitor["y"], int(wide / scale), int(high / scale)
+
+
+def surfaces(monitor, clients, layers):
+    """The shell and the windows in view on this screen, topmost first."""
+    shell = [
+        {
+            "at": (layer["x"], layer["y"]),
+            "size": (layer["w"], layer["h"]),
+            "pid": layer["pid"],
+            "title": "",
+            "class": SHELL,
+        }
+        for level in layers.get(monitor["name"], {}).get("levels", {}).values()
+        for layer in level
+        if layer["namespace"] == SHELL
+    ]
+    special = monitor["specialWorkspace"].get("id")
+    spaces = {monitor["activeWorkspace"]["id"], special}
+    seen = [
+        c
+        for c in clients
+        if c["mapped"] and not c["hidden"] and c["workspace"]["id"] in spaces
+    ]
+    # A special workspace is over the others, and floating windows over tiled ones.
+    seen.sort(
+        key=lambda c: (
+            c["workspace"]["id"] != special,
+            not c["fullscreen"],
+            not c["floating"],
+            c["focusHistoryID"],
+        )
+    )
+    return shell + seen
+
+
+def uncovered(area, above):
+    """Whether the middle of the label, where the click lands, is under no window."""
+    x, y, w, h = tag(area)
+    x, y = x + w // 2, y + h // 2
+    return not any(a <= x < a + c and b <= y < b + d for a, b, c, d in above)
+
+
+def described(apps, surface, screen):
+    """The areas to label in a window or the shell, on the desktop's coordinates."""
+    (x, y), size = surface["at"], surface["size"]
+    # A floating window can hang off the edge; this is its part on the screen.
+    seen = overlap((x, y, *size), screen)
+    found = seen and apps.window(surface["pid"], surface["title"], size)
+    if not found:
+        return []
+    part = (seen[0] - x, seen[1] - y, seen[2], seen[3])
+    return [(x + a, y + b, w, h) for a, b, w, h in targets(apps.tree(found), part)]
+
+
+def tell(text):
+    subprocess.run(["hyprctl", "notify", "-1", "1500", "0", text], capture_output=True)
+
+
 def main():
     button = next((a for a in sys.argv[1:] if not a.startswith("-")), "left")
-    if "--print" not in sys.argv:
+    everything, printing = "--all" in sys.argv, "--print" in sys.argv
+    if not printing:
         # Held until wl-kbptr exits, so pressing the keys again cannot start a second.
         lock = os.open(f"{os.environ['XDG_RUNTIME_DIR']}/click-hints", os.O_CREAT | os.O_RDWR, 0o600)
         try:
@@ -266,39 +354,54 @@ def main():
         except BlockingIOError:
             return
         os.set_inheritable(lock, True)
-    window = hyprland("activewindow")
-    command = ["wl-kbptr", "-o", f"mode_click.button={button}"]
-    areas = []
-    if window.get("address"):
-        (x, y), size = window["at"], window["size"]
-        screen = next(m for m in hyprland("monitors") if m["id"] == window["monitor"])
-        wide, high = screen["width"], screen["height"]
-        if screen["transform"] % 2:
-            wide, high = high, wide
-        wide, high = int(wide / screen["scale"]), int(high / screen["scale"])
-        # A floating window can hang off the edge; this is its part on the screen.
-        seen = overlap((x, y, *size), (screen["x"], screen["y"], wide, high))
-        if seen:
-            command += ["-r", "{2}x{3}+{0}+{1}".format(*seen)]
-            seen = (seen[0] - x, seen[1] - y, seen[2], seen[3])
-            try:
-                apps = Apps()
-                found = apps.window(window["pid"], window["title"], size)
-                areas = targets(apps.tree(found), seen) if found else []
-            except (OSError, LookupError, TimeoutError) as error:
-                print(f"click-hints: {error!r}; using the image", file=sys.stderr)
-    if "--print" in sys.argv:
+    focused = hyprland("activewindow")
+    monitors = hyprland("monitors")
+    monitor = next((m for m in monitors if m["focused"]), monitors[0])
+    clients = hyprland("clients") if everything else [focused] if focused else []
+    wanted = surfaces(monitor, clients, hyprland("layers"))
+    screen = screen_of(monitor)
+    areas, above = [], []
+    try:
+        apps = Apps()
+        for surface in wanted:
+            box = (*surface["at"], *surface["size"])
+            if areas and not everything:
+                break  # the shell has a panel open over the window
+            found = described(apps, surface, screen)
+            whole = overlap(box, screen)
+            if not found and everything and surface["class"] != SHELL and whole:
+                found = [whole]  # it describes nothing: one label, to focus it
+            areas += [a for a in found if uncovered(a, above)]
+            if surface["class"] == SHELL:
+                above += found  # the rest of its surface is see-through
+            else:
+                above.append(box)
+    except (OSError, LookupError, TimeoutError) as error:
+        print(f"click-hints: {error!r}", file=sys.stderr)
+    if printing:
         print("\n".join("{2}x{3}+{0}+{1}".format(*a) for a in areas))
         return
+    command = ["wl-kbptr", "-O", monitor["name"], "-o", f"mode_click.button={button}"]
     if areas:
         # wl-kbptr takes these relative to the screen, not to the desktop.
-        x, y = x - screen["x"], y - screen["y"]
         listed = tempfile.TemporaryFile()
         for left, top, w, h in map(tag, areas):
-            listed.write(f"{w}x{h}+{x + left}+{y + top}\n".encode())
+            listed.write(f"{w}x{h}+{left - screen[0]}+{top - screen[1]}\n".encode())
         listed.seek(0)
         os.dup2(listed.fileno(), 0)
         command += ["-o", "mode_floating.source=stdin"]
+    elif everything or not focused:
+        return tell("Nothing here to click")
+    elif focused["class"] in LINKS:
+        keys = "hl.dsp.send_shortcut({{ mods = \"{}\", key = \"{}\" }})".format(*LINKS[focused["class"]])
+        subprocess.run(["hyprctl", "dispatch", keys], capture_output=True)
+        return
+    else:
+        seen = overlap((*focused["at"], *focused["size"]), screen)
+        if not seen:
+            return
+        x, y = seen[0] - screen[0], seen[1] - screen[1]
+        command += ["-r", f"{seen[2]}x{seen[3]}+{x}+{y}", "-o", "general.modes=bisect,click"]
     os.execvp(command[0], command)
 
 

@@ -61,4 +61,27 @@ check("a pane with files", labels(pane, ("table cell", (210, 60, 300, 25), 1)), 
 check("a tag on a line", hints.tag((100, 100, 300, 30)), (100, 105, 26, 20))
 check("a tag on a tile", hints.tag((100, 100, 120, 200)), (147, 190, 26, 20))
 check("a tag on an icon", hints.tag((100, 100, 16, 16)), (100, 100, 16, 16))
+
+# Which surfaces are read, topmost first.
+monitor = {"name": "A", "activeWorkspace": {"id": 1}, "specialWorkspace": {}}
+layers = {"A": {"levels": {"0": [{"namespace": "wallpaper", "x": 0, "y": 0, "w": 800, "h": 600, "pid": 1}], "3": [{"namespace": "quiet-shell", "x": 0, "y": 0, "w": 800, "h": 600, "pid": 2}]}}}
+
+
+def client(name, space=1, floating=False, focus=0, **more):
+    return {"class": name, "workspace": {"id": space}, "floating": floating, "focusHistoryID": focus, "mapped": True, "hidden": False, "fullscreen": 0, **more}
+
+
+def order(*clients, **changes):
+    return [s["class"] for s in hints.surfaces({**monitor, **changes}, clients, layers)]
+
+
+check("an empty desktop has the shell and no wallpaper", order(), ["quiet-shell"])
+check("another workspace", order(client("far", 2)), ["quiet-shell"])
+check("floating over tiled", order(client("tiled"), client("float", floating=True, focus=1)), ["quiet-shell", "float", "tiled"])
+check("the last used first", order(client("old", focus=1), client("new")), ["quiet-shell", "new", "old"])
+special = {"specialWorkspace": {"id": -98}}
+check("the scratchpad over a floating window", order(client("float", floating=True), client("scratch", -98, focus=1), **special), ["quiet-shell", "scratch", "float"])
+
+check("a control under a window", hints.uncovered(BUTTON, [(0, 0, 60, 60)]), False)
+check("a control beside a window", hints.uncovered(BUTTON, [(60, 0, 60, 60)]), True)
 print("ok")

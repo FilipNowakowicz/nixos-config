@@ -385,7 +385,6 @@ let
       modes=floating,click
 
       [mode_floating]
-      source=detect
       label_symbols=aoeuidhtns
       label_font_family=JetBrainsMono Nerd Font
       label_font_size=11 60% 14

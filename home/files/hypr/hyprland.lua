@@ -386,9 +386,10 @@ hl.bind("SUPER + grave", scratch)
 hl.gesture({ fingers = 3, direction = "down", action = scratch })
 -- Click hints over any app, as Tridactyl does in Firefox: type a label to click what is
 -- under it. SUPER+G labels the controls the focused window describes to screen readers
--- (packages/click-hints), SUPER+CTRL+G right-clicks them. SUPER+SHIFT+G labels the whole
--- screen, bar included, by guessing at buttons in an image of it. So do the first two in
--- an app that describes nothing. Escape or the same keys again cancel.
+-- (packages/click-hints), SUPER+CTRL+G right-clicks them. SUPER+SHIFT+G does that for
+-- every window in view and the bar. In an app that describes nothing, keys halve the
+-- window until the pointer is in place; kitty labels its own links. Escape or the same
+-- keys again cancel.
 --
 -- The labels are a still picture over every desktop, so they are only right while the
 -- windows stay as they were: anything that moves, resizes, opens, closes or switches
@@ -473,7 +474,7 @@ local function hints(cmd)
 	end
 end
 hl.bind("SUPER + g", hints("click-hints left"))
-hl.bind("SUPER + SHIFT + g", hints("wl-kbptr"))
+hl.bind("SUPER + SHIFT + g", hints("click-hints left --all"))
 hl.bind("SUPER + CTRL + g", hints("click-hints right"))
 -- Hyprland keeps the focus on the click hints while they are up, and they take a moment
 -- to close, so a focus key pressed over them waits for that.
