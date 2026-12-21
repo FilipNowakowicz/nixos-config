@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-18-verify-fleet-command-availability
+date: 2026-12-18
+expires: 2027-03-18
+status: rejected
+agent: miner-codex
+scope: "repo"
+type: "repo-fix"
+route: "implement-fix"
+best_form: "invariant"
+dedupe_key: "fleet:rebuild-alias-target-missing-from-profile"
+cost: "At least two diagnostic calls after discovering that the configured rebuild entry point was unusable in the active environment."
+observation: "The interactive rebuild alias resolved to `fleet rebuild`, but the fleet executable was unavailable in both checked user profile locations. Shell configuration and command installation can drift independently during modularization."
+proposed_upgrade: "Tie the rebuild alias and fleet package installation to the same enablement condition. Add an evaluated configuration invariant for profiles exposing the alias and a profile smoke check that resolves the executable and invokes its help command without activating a system."
+evidence: ["1363758f51d6: `zsh -ic 'which fleet; alias rebuild; whence -w rebuild'` returned \"fleet not found\" and \"rebuild='fleet rebuild'\".","1363758f51d6: `ls -la /etc/profiles/per-user/user/bin/fleet ~/.nix-profile/bin/fleet` reported \"No such file or directory\" for both paths."]
+targets: ["home/","lib/invariants/","lib/tests/"]
+resolved: 2026-12-21
+resolution: "Does not reproduce, and the proposed drift is not structural. pkgs.fleet and the `rebuild = \"fleet rebuild\"` alias sit unconditionally in the same module (home/users/user/desktop.nix), so they cannot drift apart. Today `fleet` resolves to /etc/profiles/per-user/user/bin/fleet in an interactive zsh. The observation was a session whose shell config came from a newer generation than its PATH, or one taken before the #756 switch, not a configuration bug."

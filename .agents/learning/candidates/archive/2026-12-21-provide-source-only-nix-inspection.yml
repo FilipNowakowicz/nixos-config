@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-21-provide-source-only-nix-inspection
+date: 2026-12-21
+expires: 2027-03-21
+status: promoted
+agent: miner-codex
+scope: "repo"
+type: "tooling-wish"
+route: "implement-fix"
+best_form: "hook"
+dedupe_key: "builder:source-only-inspection-triggers-heavy-build-guard"
+cost: "Two blocked source-inspection calls across two sessions, including redundant source resolution in one session."
+observation: "Two independent investigations encountered the heavy-build guard while trying to inspect upstream package sources. Fetching source for inspection needs a distinct workflow from compiling packages."
+proposed_upgrade: "Provide a source-inspection helper that resolves the pinned package source, reuses an existing store path when available, and otherwise realizes it through the approved builder workflow. Teach the guard to suggest this helper for source-only requests. Test both source requests and ordinary builds to ensure the heavy-build restriction remains effective."
+evidence: ["13c65c028474: `nix build --no-link --print-out-paths --inputs-from /home/user/nix nixpkgs#greetd.src` returned `PreToolUse:Bash hook error: Nothing in this command ran` despite an earlier call already returning a source store path.","aeb38ec6844e: `nix build --no-link .#nixosConfigurations.main.pkgs.libinput.src` returned `PreToolUse:Bash hook error: Nothing in this command ran`."]
+targets: ["scripts/","scripts/on-builder.sh","PreToolUse heavy Nix build guard"]
+resolved: 2026-12-21
+resolution: "Reproduced from the two source sessions. Both denied commands were compound commands with quotes somewhere else, such as grep patterns. guard-bash.sh sized a build only when the whole command had no quotes at all, so these never reached the size check and were denied without one. Run alone, both builds size as 'small: nothing to build'. The fix: quoted spans now become a marker rather than nothing, so only a quote inside the build's own statement skips sizing. The '(re-add any quoted arguments)' hint now follows the same per-statement rule. Two self-test cases cover it: quotes in another statement still let a small build run, and a big build is still denied. check-agent-sync (which runs the self-test) and validate light pass. A separate source-fetch helper is not needed: with sizing working, a source-only build is a small build and runs here."

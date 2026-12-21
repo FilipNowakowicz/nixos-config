@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-19-preflight-private-desktop-renderer
+date: 2026-12-19
+expires: 2027-03-19
+status: rejected
+agent: miner-codex
+scope: "global"
+type: "tooling-wish"
+route: "promote-skill"
+best_form: "skill"
+dedupe_key: "agent-desktop:gpu-session-startup-without-runtime-mesa"
+cost: "Two failed session startups in two sessions, plus repeated renderer setup investigation before functional testing."
+observation: "Two independent desktop-testing sessions attempted GPU-backed private sessions that failed at startup because the server lacked the runtime's Mesa. One then spent additional calls investigating renderer documentation and store paths."
+proposed_upgrade: "Create a personal private-desktop testing skill that chooses software rendering for ordinary functional tests, checks runtime Mesa availability before requesting GPU rendering, and distinguishes a software-rendered functional pass from GPU-specific validation. Include the documented startup-error recovery path and private-session verification."
+evidence: ["d331cc596046: desktop_create failed with \"The GPU renderer could not start: the server needs the runtime's Mesa (USAGE.md, GPU rendering).\"","dd8dc80ea91e: desktop_create failed with the same \"The GPU renderer could not start\" error.","d331cc596046: follow-up investigation ran \"grep -n -A30 \\\"GPU rendering\\\" docs/USAGE.md\"."]
+targets: ["agents/skills/private-desktop-testing/SKILL.md"]
+resolved: 2026-12-21
+resolution: "This lesson is about the agent-desktop repo, not a global one. agent-desktop already defaults to software rendering (pixman). Its desktop_create description and its create-failure hint already say a GPU renderer needs the runtime's Mesa and to retry without a renderer, and USAGE.md documents it. A personal skill would repeat that. The real gap is that the MCP server is registered with an empty env, so gles2/vulkan can never start. That belongs in agent-desktop (see other_repos)."
