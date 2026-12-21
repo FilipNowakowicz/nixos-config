@@ -48,6 +48,9 @@ if [ "${1:-}" = --self-test ]; then
   expect deny 'nix flake check .#small'
   # A quoted argument is dropped before scanning, so its size can't be checked.
   expect deny "nix build '.#small'"
+  # Quotes in another statement leave this build's arguments intact.
+  expect allow "S=\$(nix eval --raw .#small); nix build --no-link .#small 2>&1 | tail -3; grep -n 'a\\|b' x"
+  expect deny "nix build --no-link .#big; grep -n 'small' x"
   expect allow 'LOCAL_BUILD=1 nix build .#foo'
   expect allow 'bash scripts/on-builder.sh nix build .#foo'
   expect allow 'nix eval .#foo'
@@ -89,15 +92,17 @@ emit() { # $1=permissionDecision  $2=reason
 
 matches() { printf '%s' "$1" | grep -Eq "$2"; }
 
-# Drop heredoc bodies and quoted spans (including multi-line ones, hence
-# sed -z) so words inside commit messages and strings can't be mistaken for a
-# command. Handles simple, non-escaped quoting — enough for this purpose.
+# Drop heredoc bodies and replace quoted spans (including multi-line ones,
+# hence sed -z) with a marker, so words inside commit messages and strings
+# can't be mistaken for a command, and a statement can tell whether it lost a
+# quoted argument. Handles simple, non-escaped quoting — enough for this purpose.
+mark=__guard_quoted__
 dequoted=$(printf '%s\n' "$cmd" | awk '
   delim != "" { line = $0; sub(/^\t+/, "", line); if (line == delim) delim = ""; next }
   { print }
   match($0, /<<-?[[:space:]]*["\047]?[A-Za-z_][A-Za-z0-9_]*/) && substr($0, RSTART, 3) != "<<<" {
     delim = substr($0, RSTART, RLENGTH); sub(/^<<-?[[:space:]]*["\047]?/, "", delim)
-  }' | sed -Ez "s/\"[^\"]*\"//g; s/'[^']*'//g")
+  }' | sed -Ez "s/\"[^\"]*\"/$mark/g; s/'[^']*'/$mark/g")
 
 # A redirect into a raw disk device, anywhere in the (de-quoted) command.
 if matches "$dequoted" '>[[:space:]]*/dev/(sd|nvme|vd|mmcblk|disk)'; then
@@ -109,6 +114,9 @@ statements=$(printf '%s' "$dequoted" | sed -E 's/(\|\||&&|[;|&\n])/\n/g')
 # Where a build runs: the last `cd` before it in the same command.
 dir=$PWD
 while IFS= read -r stmt; do
+  # Quotes elsewhere in the command don't stop this statement's build being sized.
+  quoted=""
+  [[ $stmt == *"$mark"* ]] && quoted=1 stmt=${stmt//"$mark"/}
   read -ra words <<<"$stmt"
   i=0 name=""
   while [ "$i" -lt "${#words[@]}" ]; do
@@ -143,7 +151,7 @@ while IFS= read -r stmt; do
     [ -e "$builder_key" ]; then
     size=""
     # Only a plain build with every argument intact can be sized.
-    if [ "${words[i + 1]:-}" = build ] && [ "$dequoted" = "$cmd" ]; then
+    if [ "${words[i + 1]:-}" = build ] && [ -z "$quoted" ]; then
       args=()
       for word in "${words[@]:i+2}"; do
         case "$word" in
@@ -155,7 +163,7 @@ while IFS= read -r stmt; do
         continue
       fi
     fi
-    emit deny "Nothing in this command ran, including any edits before the build: rerun those in their own call first. Run heavy Nix work on gcp-builder: use scripts/validate.sh, or run: bash scripts/on-builder.sh ${words[*]:i}$([ "$dequoted" = "$cmd" ] || echo ' (re-add any quoted arguments)').${size:+ Size check: $size.} Small builds (scripts/nix-build-size.sh) run here by themselves. nix eval, path-info and --dry-run are not blocked. Prefix with LOCAL_BUILD=1 only if the builder is unavailable (for example no CPU quota free)."
+    emit deny "Nothing in this command ran, including any edits before the build: rerun those in their own call first. Run heavy Nix work on gcp-builder: use scripts/validate.sh, or run: bash scripts/on-builder.sh ${words[*]:i}${quoted:+ (re-add any quoted arguments)}.${size:+ Size check: $size.} Small builds (scripts/nix-build-size.sh) run here by themselves. nix eval, path-info and --dry-run are not blocked. Prefix with LOCAL_BUILD=1 only if the builder is unavailable (for example no CPU quota free)."
   fi
 
   case "$base" in
