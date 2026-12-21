@@ -791,6 +791,73 @@ let
       touch $out
     '';
 
+  # The lid-on-battery watchdog against stubbed logind and sysfs: it suspends
+  # on battery with the lid shut despite idle and agent lid locks, honours an
+  # explicit lid block, a dock and a sleep block until the floor, and keeps
+  # suspending a machine that wakes with the lid still shut.
+  lidBatterySuspendBehaviour =
+    let
+      inherit (nixosConfigurations) main;
+      deployed = main.config.systemd.services.lid-battery-suspend;
+      busctl = pkgs.writeShellScriptBin "busctl" ''
+        case $* in
+          *ListInhibitors*) printf '{"type":"a(ssssuu)","data":[[%s]]}\n' "$(cat "$STATE/inhibitors")" ;;
+          *LidClosed*) printf '{"type":"b","data":%s}\n' "$(cat "$STATE/lid")" ;;
+          *Docked*) printf '{"type":"b","data":%s}\n' "$(cat "$STATE/docked")" ;;
+          *) exit 1 ;;
+        esac
+      '';
+      systemctl = pkgs.writeShellScriptBin "systemctl" ''
+        echo "$*" >>"$STATE/calls"
+      '';
+      watchdog = import ./lid-battery-suspend.nix {
+        inherit pkgs;
+        tools = [
+          busctl
+          systemctl
+        ];
+      };
+    in
+    assert lib.assertMsg (
+      deployed.serviceConfig.ExecStart
+      == lib.getExe (import ./lid-battery-suspend.nix { inherit (main) pkgs; })
+    ) "lid-battery-suspend.service does not run the tested watchdog";
+    assert lib.assertMsg (lib.elem "multi-user.target" deployed.wantedBy)
+      "lid-battery-suspend.service must start at boot";
+    pkgs.runCommand "lid-battery-suspend-behaviour" { } ''
+      export STATE=$PWD LID_BATTERY_SUPPLIES=$PWD/ps LID_BATTERY_INTERVAL=0 LID_BATTERY_FLOOR=10
+      mkdir -p ps/AC ps/BAT0
+      echo Mains > ps/AC/type
+      echo Battery > ps/BAT0/type
+      idle='["idle","Claude Code","Session is working","block",1000,1]'
+      agentLid='["handle-lid-switch","Claude Code (on AC)","A session is working","block",1000,2]'
+      keepAwake='["handle-lid-switch:idle","quiet-shell","Keep awake","block",1000,3]'
+      switching='["sleep:shutdown","nixos-auto-update","switching","block",0,4]'
+      upower='["sleep","UPower","Pause device polling","delay",0,5]'
+      # name, AC online, battery %, lid closed, docked, inhibitors, grace, checks, expected suspends
+      run() {
+        echo "$2" > ps/AC/online; echo "$3" > ps/BAT0/capacity
+        echo "$4" > lid; echo "$5" > docked; echo "$6" > inhibitors; : > calls
+        LID_BATTERY_GRACE=$7 LID_BATTERY_TICKS=$8 ${lib.getExe watchdog} > out
+        got=$(grep -c '^suspend$' calls || true)
+        [ "$got" = "$9" ] || { echo "FAIL $1: $got suspends, want $9" >&2; cat out >&2; exit 1; }
+      }
+      run "on AC, lid shut, Keep awake: untouched" 1 50 true false "$keepAwake,$idle,$agentLid" 0 1 0
+      run "on AC at the floor: untouched" 1 5 true false "$idle" 0 1 0
+      run "battery, lid open, idle lock: logind's job" 0 50 false false "$idle" 0 1 0
+      run "battery, lid shut: idle and agent locks do not stop it" 0 50 true false "$idle,$agentLid,$upower" 0 1 1
+      run "battery, lid shut: waits out the grace" 0 50 true false "$idle" 120 2 0
+      run "battery, Keep awake: held above the floor" 0 50 true false "$keepAwake,$idle" 0 2 0
+      run "battery, Keep awake: suspends at the floor" 0 10 true false "$keepAwake,$idle" 0 1 1
+      run "battery, docked: held above the floor" 0 50 true true "$idle" 0 2 0
+      run "battery, docked: suspends at the floor" 0 8 true true "" 0 1 1
+      run "battery, switch in progress: waits" 0 50 true false "$switching" 0 2 0
+      run "battery, switch in progress: suspends at the floor" 0 9 true false "$switching" 0 1 1
+      run "woken with the lid still shut: suspends again" 0 4 true false "$keepAwake" 0 3 3
+      grep -q "^suspending: battery at 4% (floor 10%)" out || { echo "FAIL: no reason logged" >&2; cat out >&2; exit 1; }
+      touch $out
+    '';
+
   restoreCanaryBehaviour =
     let
       canary = import ./restic-restore-canary.nix { inherit pkgs; };
@@ -937,6 +1004,7 @@ in
     main-backup-persistence-cases = mainBackupPersistenceCases;
     restic-restore-canary-behaviour = restoreCanaryBehaviour;
     restic-wait-repo-behaviour = resticWaitRepoBehaviour;
+    lid-battery-suspend-behaviour = lidBatterySuspendBehaviour;
     nixos-switch-main-arguments = switchMainRefusesBadArguments;
   };
 }

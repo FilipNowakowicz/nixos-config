@@ -1,6 +1,33 @@
 # Thermal and power-profile daemons, lid, idle and critical-battery suspend,
 # and battery metrics.
-_: {
+{ lib, pkgs, ... }:
+let
+  lidBatterySuspend = import ./lid-battery-suspend.nix { inherit pkgs; };
+in
+{
+  # On battery with the lid closed, suspend within a bounded time even when an
+  # idle lock (a working Claude Code session, media) or a lost lid edge keeps
+  # logind from it, and again if the machine wakes with the lid still shut.
+  # An explicit lid block (Keep awake, a Sunshine stream) or an external
+  # display keeps it up until the floor. On AC nothing changes. See
+  # lid-battery-suspend.sh; journalctl -u lid-battery-suspend.
+  systemd.services.lid-battery-suspend = {
+    description = "Suspend main on battery with the lid closed";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "systemd-logind.service" ];
+    environment = {
+      LID_BATTERY_GRACE = "120";
+      # UPower's critical level: above its 5% action, so a suspend that wakes
+      # again still leaves hours of sleep.
+      LID_BATTERY_FLOOR = "10";
+    };
+    serviceConfig = {
+      ExecStart = lib.getExe lidBatterySuspend;
+      Restart = "always";
+      RestartSec = 5;
+    };
+  };
+
   services = {
     # The battery, on top of the collectors every host gets; servers have none.
     prometheus.exporters.node.enabledCollectors = [ "powersupplyclass" ];
@@ -9,8 +36,9 @@ _: {
     power-profiles-daemon.enable = true;
 
     # The lid is blocked while a Claude Code session works on AC
-    # (home/agents/lid-guard.nix); logind rechecks a closed lid when
-    # that lock goes, so it then suspends.
+    # (home/agents/lid-guard.nix). When that lock goes on battery with the lid
+    # already shut, lid-battery-suspend suspends it, as it does when an idle
+    # lock keeps IdleAction from firing.
     logind.settings.Login = {
       HandleLidSwitch = "suspend";
       IdleAction = "suspend";
@@ -24,7 +52,10 @@ _: {
     # was considered and dropped (#646): no disk swap, the initrd root
     # rollback would need ordering against resume, and frequent rebuilds
     # change the kernel under a saved image.
-    # Keep awake only inhibits idle and the lid switch, so this still fires.
+    # Keep awake only inhibits idle and the lid switch, so this still fires,
+    # but only once per crossing: on 2026-12-19 its suspend woke again within
+    # seconds and the battery ran flat with the lid shut. lid-battery-suspend
+    # suspends again in that case.
     # The levels must descend (low > critical > action) or UPower falls back
     # to its defaults; quiet-shell's own banners (30/15/5%) are separate.
     upower = {
@@ -37,6 +68,10 @@ _: {
     };
 
     hardened = {
+      # Root only to call logind's Suspend without polkit; it reads sysfs and
+      # talks D-Bus.
+      lid-battery-suspend.extraConfig.RestrictAddressFamilies = [ "AF_UNIX" ];
+
       # thermald: Intel thermal daemon running in --adaptive mode.
       # Needs /sys writes for thermal zones and perf_event_open for RAPL energy
       # readings; upstream NixOS unit ships with no SystemCallFilter so relaxing
