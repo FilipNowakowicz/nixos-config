@@ -676,6 +676,9 @@ let
           ) == null
         ) "service must run exactly `uv run --frozen fintrack sync --html`")
         (lib.optionalString (
+          toString (service.Service.SuccessExitStatus or "") != "75"
+        ) "service must accept exit 75 (a bank unreachable once), or one timeout alerts")
+        (lib.optionalString (
           !(service.Service ? ExecCondition && service.Service ? ExecStartPost)
         ) "service must keep the sync gate: a catch-up run could spend the bank's daily calls twice")
         (lib.optionalString (
