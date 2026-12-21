@@ -152,6 +152,8 @@
   users.groups.telemetry-ingest = { };
 
   users.users.${config.profiles.primaryUser} = {
+    # Start user services (including phone review) before the first login.
+    linger = true;
     extraGroups = [
       "kvm"
       "libvirtd"

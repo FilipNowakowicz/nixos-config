@@ -8,6 +8,7 @@
   imports = [
     ../../agents
     ../../profiles/activity-log.nix
+    ../../profiles/anki-review.nix
     ../../profiles/calendar.nix
     ../../profiles/fintrack-sync.nix
     ../../profiles/on-worker.nix
