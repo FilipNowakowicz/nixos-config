@@ -920,6 +920,77 @@ let
         touch "$out"
       '';
 
+  # Run the lid-open touchpad fix against a stub logind. One FIFO stands in for
+  # the EC switch and the driver's unbind and bind, so the log keeps their order.
+  touchpadLidReviveBehaviour =
+    let
+      inherit (nixosConfigurations) main;
+      deployed = main.config.systemd.services.touchpad-lid-revive;
+      gdbus = pkgs.writeShellScriptBin "gdbus" ''
+        case $1 in
+          call)
+            printf '(<%s>,)\n' "$(cat "$STATE/lid-$(cat "$STATE/calls")")"
+            echo later >"$STATE/calls"
+            ;;
+          monitor)
+            while read -r v; do
+              echo "/org/freedesktop/login1: org.freedesktop.DBus.Properties.PropertiesChanged ('org.freedesktop.login1.Manager', {'LidClosed': <$v>}, @as [])"
+            done <"$STATE/signals"
+            ;;
+        esac
+      '';
+      revive = import ./touchpad-lid-revive.nix {
+        inherit pkgs;
+        tools = [ gdbus ];
+      };
+    in
+    assert lib.assertMsg (
+      deployed.serviceConfig.ExecStart
+      == lib.getExe (import ./touchpad-lid-revive.nix { inherit (main) pkgs; })
+    ) "touchpad-lid-revive.service does not run the tested script";
+    pkgs.runCommand "touchpad-lid-revive-behaviour" { } ''
+      export STATE=$PWD TOUCHPAD_SETTLE=0 TOUCHPAD_PAUSE=0 TOUCHPAD_WATCH=0
+      export TOUCHPAD_EC_SWITCH=$PWD/ec TOUCHPAD_DRIVER=$PWD/driver TOUCHPAD_INTERRUPTS=$PWD/interrupts
+      dev=i2c-MSFT0001:00
+      mkdir driver
+      mkfifo ec
+      ln -s ../ec driver/bind
+      ln -s ../ec driver/unbind
+      echo ' 46: 1 2 IR-IO-APIC 46-fasteoi MSFT0001:00' >interrupts
+
+      # expect NAME WRITES LID_AT_START LID_LATER SIGNAL...
+      expect() {
+        local name=$1 want=$2 got v
+        echo "$3" >lid-first
+        echo "$4" >lid-later
+        echo first >calls
+        shift 4
+        printf '%s\n' "$@" >signals
+        # Held open so that each write returns; read back once the run is over.
+        exec 3<>ec
+        ${lib.getExe revive} >log 2>&1
+        echo end >&3
+        got=
+        while read -r v <&3 && [ "$v" != end ]; do got="$got$v "; done
+        exec 3>&-
+        [ "$got" = "$want" ] || { echo "$name: wrote '$got', want '$want'" >&2; cat log >&2; exit 1; }
+      }
+
+      touch "driver/$dev"
+      full="0 1 $dev $dev "
+      expect "close and open without a suspend" "$full" false false true false
+      expect "a repeat without a close (earbuds connect)" "" false false false false
+      expect "a repeat after an open" "$full" false false true false false
+      expect "every close and open" "$full$full" false false true false true false
+      expect "started with the lid closed" "$full" true false false
+      expect "shut again at once" "" false true true false true
+
+      rm "driver/$dev"
+      expect "a driver that does not bind is retried" "0 1 $dev $dev $dev $dev $dev " false false true false
+      grep -q 'did not bind again' log
+      touch "$out"
+    '';
+
   # Back up a marker tree with main's effective paths and excludes, restore it,
   # and require each marker to be present or absent. This catches an exclude
   # that swallows a listed path, which a paths-only invariant cannot see.
@@ -1021,6 +1092,7 @@ in
     restic-restore-canary-behaviour = restoreCanaryBehaviour;
     restic-wait-repo-behaviour = resticWaitRepoBehaviour;
     lid-battery-suspend-behaviour = lidBatterySuspendBehaviour;
+    touchpad-lid-revive-behaviour = touchpadLidReviveBehaviour;
     nixos-switch-main-arguments = switchMainRefusesBadArguments;
   };
 }
