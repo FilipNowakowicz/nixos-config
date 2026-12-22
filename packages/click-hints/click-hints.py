@@ -5,9 +5,10 @@ it is, and whether it can be used now. This reads that list for the focused wind
 and hands the clickable ones to wl-kbptr. On an empty desktop it reads the shell's
 bar and panels instead. With --all it reads every window in view and the shell.
 
-In an app that describes nothing, such as a terminal, wl-kbptr looks for things to
-click in an image of the window instead. That also labels plain text, so it is only
-the fallback, and never used on a wallpaper.
+In an app that describes nothing, wl-kbptr looks for things to click in an image of
+the window instead. That also labels plain text, so it is only the fallback, and never
+used on a wallpaper. In a terminal it finds next to nothing, since lines of text run
+together, so kitty labels its own links.
 
 Usage: click-hints [left|right|middle] [--all] [--print]
 """
@@ -15,6 +16,7 @@ Usage: click-hints [left|right|middle] [--all] [--print]
 import fcntl
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -69,6 +71,10 @@ WINDOWS = {"frame", "window", "dialog", "alert", "file chooser"}
 DEADLINE = 2
 MOST_NODES = 20000
 SMALLEST = 5
+# What kitty's own link hints look for, near enough.
+LINK = re.compile(
+    r"(?:ftps?|gemini|file|git|gopher|https?|ircs?|sftp|ssh|kitty|mailto|news)://\S{3}"
+)
 SHELL = "quiet-shell"
 # The label's size. The click lands in its middle.
 TAG = (26, 20)
@@ -336,6 +342,21 @@ def described(apps, surface, screen):
     return [(x + a, y + b, w, h) for a, b, w, h in targets(apps.tree(found), part)]
 
 
+def kitty_links(pid):
+    """Label the links in the focused kitty; it shows an error page if it has none."""
+    kitty = ["kitten", "@", "--to", f"unix:{os.environ['XDG_RUNTIME_DIR']}/kitty-{pid}"]
+    try:
+        reply = subprocess.run(
+            [*kitty, "get-text"], capture_output=True, text=True, check=True, timeout=3
+        )
+        if not LINK.search(reply.stdout):
+            return tell("No links here")
+    except (OSError, subprocess.SubprocessError) as error:
+        print(f"click-hints: {error!r}", file=sys.stderr)
+    keys = 'hl.dsp.send_shortcut({ mods = "CTRL SHIFT", key = "e" })'
+    subprocess.run(["hyprctl", "dispatch", keys], capture_output=True)
+
+
 def tell(text):
     subprocess.run(["hyprctl", "notify", "-1", "1500", "0", text], capture_output=True)
 
@@ -389,6 +410,8 @@ def main():
         command += ["-o", "mode_floating.source=stdin"]
     elif everything or not focused:
         return tell("Nothing here to click")
+    elif focused["class"] == "kitty":
+        return kitty_links(focused["pid"])
     else:
         seen = overlap((*focused["at"], *focused["size"]), screen)
         if not seen:

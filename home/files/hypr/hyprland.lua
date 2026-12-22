@@ -387,9 +387,9 @@ hl.gesture({ fingers = 3, direction = "down", action = scratch })
 -- Click hints over any app, as Tridactyl does in Firefox: type a label to click what is
 -- under it. SUPER+G labels the controls the focused window describes to screen readers
 -- (packages/click-hints), SUPER+CTRL+G right-clicks them. SUPER+SHIFT+G does that for
--- every window in view and the bar. An app that describes nothing, such as kitty, gets
--- labels on whatever looks clickable in an image of it. Escape or the same keys again
--- cancel.
+-- every window in view and the bar. An app that describes nothing gets labels on
+-- whatever looks clickable in an image of it, and kitty labels its own links. Escape or
+-- the same keys again cancel.
 --
 -- The labels are a still picture over every desktop, so they are only right while the
 -- windows stay as they were: anything that moves, resizes, opens, closes or switches
