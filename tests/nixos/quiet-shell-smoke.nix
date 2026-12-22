@@ -170,7 +170,7 @@ in
           # Qt hides a window whose frame callback takes over 100 ms, then redraws it
           # when the callback arrives. Software compositing on a slow VM takes longer
           # than that every frame, so each redraw would cause the next one forever.
-          machine.succeed("su user -c '${inSession} env QT_WAYLAND_FRAME_CALLBACK_TIMEOUT=5000 QUIET_AGENTS=\"python3 ${./quiet-shell-agents/fake.py}\" setsid quiet-shell > /tmp/shell.log 2>&1 &'")
+          machine.succeed("su user -c '${inSession} env QT_WAYLAND_FRAME_CALLBACK_TIMEOUT=5000 QUIET_TOUCHPAD_EC=/tmp/ec QUIET_AGENTS=\"python3 ${./quiet-shell-agents/fake.py}\" setsid quiet-shell > /tmp/shell.log 2>&1 &'")
           machine.wait_until_succeeds("su user -c '${inSession} quiet-shell-ipc state' | grep -q panel", timeout=timedelta(seconds=90))
 
       with subtest("the shell starts and answers IPC"):
@@ -191,6 +191,15 @@ in
               session(f"quiet-shell-ipc {call}")
               wait_for(check, call)
               session("quiet-shell-ipc close")
+
+      with subtest("the touchpad key reports the EC's switch, not a count of presses"):
+          def touchpad_lines():
+              return machine.succeed("grep -o 'touchpad key: touchpad o[nf]*' /tmp/shell.log || true").split("\n")[:-1]
+          for i, (ec, want) in enumerate([("0", "off"), ("0", "off"), ("1", "on")]):
+              machine.succeed(f"echo {ec} > /tmp/ec && chmod a+r /tmp/ec")
+              session("quiet-shell-ipc touchpad")
+              retry(lambda _: len(touchpad_lines()) == i + 1, timeout=timedelta(seconds=20))
+              assert touchpad_lines()[-1] == f"touchpad key: touchpad {want}", touchpad_lines()
 
       with subtest("the agents panel and card show made-up sessions, and hooks notify"):
           machine.succeed("cp ${./quiet-shell-agents/sessions.json} /tmp/agents.json && chmod a+r /tmp/agents.json")

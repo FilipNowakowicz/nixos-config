@@ -923,8 +923,9 @@ let
         touch "$out"
       '';
 
-  # Run the lid-open touchpad fix against a stub logind. One FIFO stands in for
-  # the EC switch and the driver's unbind and bind, so the log keeps their order.
+  # Run the lid-open touchpad fix against a stub logind and EC switch. A FIFO
+  # keeps what is written to the switch, in order; a stub `cat` answers reads of
+  # it from the lines of ec-reads, repeating the last.
   touchpadLidReviveBehaviour =
     let
       inherit (nixosConfigurations) main;
@@ -932,7 +933,7 @@ let
       gdbus = pkgs.writeShellScriptBin "gdbus" ''
         case $1 in
           call)
-            printf '(<%s>,)\n' "$(cat "$STATE/lid-$(cat "$STATE/calls")")"
+            printf '(<%s>,)\n' "$(<"$STATE/lid-$(<"$STATE/calls")")"
             echo later >"$STATE/calls"
             ;;
           monitor)
@@ -942,9 +943,19 @@ let
             ;;
         esac
       '';
+      cat = pkgs.writeShellScriptBin "cat" ''
+        [ "$1" = "$TOUCHPAD_EC_SWITCH" ] || exec ${pkgs.coreutils}/bin/cat "$@"
+        echo read >>"$STATE/reads"
+        mapfile -t lines <"$STATE/ec-reads"
+        echo "''${lines[0]}"
+        [ "''${#lines[@]}" = 1 ] || printf '%s\n' "''${lines[@]:1}" >"$STATE/ec-reads"
+      '';
       revive = import ./touchpad-lid-revive.nix {
         inherit pkgs;
-        tools = [ gdbus ];
+        tools = [
+          gdbus
+          cat
+        ];
       };
     in
     assert lib.assertMsg (
@@ -952,13 +963,10 @@ let
       == lib.getExe (import ./touchpad-lid-revive.nix { inherit (main) pkgs; })
     ) "touchpad-lid-revive.service does not run the tested script";
     pkgs.runCommand "touchpad-lid-revive-behaviour" { } ''
-      export STATE=$PWD TOUCHPAD_SETTLE=0 TOUCHPAD_PAUSE=0 TOUCHPAD_WATCH=0
-      export TOUCHPAD_EC_SWITCH=$PWD/ec TOUCHPAD_DRIVER=$PWD/driver TOUCHPAD_INTERRUPTS=$PWD/interrupts
-      dev=i2c-MSFT0001:00
-      mkdir driver
+      export STATE=$PWD TOUCHPAD_STEP=0 TOUCHPAD_PAUSE=0 TOUCHPAD_WATCH=0
+      export TOUCHPAD_EC_SWITCH=$PWD/ec TOUCHPAD_INTERRUPTS=$PWD/interrupts
       mkfifo ec
-      ln -s ../ec driver/bind
-      ln -s ../ec driver/unbind
+      echo 1 >ec-reads
       echo ' 46: 1 2 IR-IO-APIC 46-fasteoi MSFT0001:00' >interrupts
 
       # expect NAME WRITES LID_AT_START LID_LATER SIGNAL...
@@ -979,18 +987,30 @@ let
         [ "$got" = "$want" ] || { echo "$name: wrote '$got', want '$want'" >&2; cat log >&2; exit 1; }
       }
 
-      touch "driver/$dev"
-      full="0 1 $dev $dev "
+      full="0 1 "
       expect "close and open without a suspend" "$full" false false true false
+      grep -q 'EC switch on after' log
       expect "a repeat without a close (earbuds connect)" "" false false false false
       expect "a repeat after an open" "$full" false false true false false
       expect "every close and open" "$full$full" false false true false true false
       expect "started with the lid closed" "$full" true false false
       expect "shut again at once" "" false true true false true
 
-      rm "driver/$dev"
-      expect "a driver that does not bind is retried" "0 1 $dev $dev $dev $dev $dev " false false true false
-      grep -q 'did not bind again' log
+      printf '%s\n' 0 0 0 1 >ec-reads
+      : >reads
+      expect "waits for the EC's own on, and no longer" "$full" false false true false
+      [ "$(wc -l <reads)" = 4 ] || { echo "read the switch $(wc -l <reads) times" >&2; exit 1; }
+      echo 0 >ec-reads
+      expect "an EC that never switches on is cycled anyway" "$full" false false true false
+      grep -q 'EC switch still off after' log
+
+      echo 1 >ec-reads
+      export TOUCHPAD_WATCH=5 TOUCHPAD_STEP=0.1
+      { sleep 1.5; echo ' 46: 9 2 IR-IO-APIC 46-fasteoi MSFT0001:00' >interrupts.new; mv interrupts.new interrupts; } &
+      expect "the first interrupt is timed" "$full" false false true false
+      # The watcher outlives the signals here; its line comes after them.
+      for _ in $(seq 50); do grep -q 'first interrupt' log && break; sleep 0.1; done
+      grep -Eq 'first interrupt [0-9]+\.[0-9]s after the cycle' log || { cat log >&2; exit 1; }
       touch "$out"
     '';
 

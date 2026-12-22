@@ -1,16 +1,14 @@
 # shellcheck shell=bash
-# On each real lid open: cycle the EC's touchpad switch, then rebind the
-# touchpad's driver so the kernel sets the touchpad up again. Why both, and why
-# only on a real open: see touchpad.nix.
+# On each real lid open: once the EC has switched the touchpad on by itself,
+# cycle its switch once more, and log the times. Why, and why only on a real
+# open: see touchpad.nix.
 set -euo pipefail
 
 attr=${TOUCHPAD_EC_SWITCH:-/sys/bus/platform/devices/VPC2004:00/touchpad}
-driver=${TOUCHPAD_DRIVER:-/sys/bus/i2c/drivers/i2c_hid_acpi}
 interrupts=${TOUCHPAD_INTERRUPTS:-/proc/interrupts}
-device=i2c-MSFT0001:00
 irq=MSFT0001:00
 # Tests set these to 0.
-settle=${TOUCHPAD_SETTLE:-2}
+step=${TOUCHPAD_STEP:-0.1}
 pause=${TOUCHPAD_PAUSE:-0.5}
 watch=${TOUCHPAD_WATCH:-600}
 
@@ -26,51 +24,53 @@ irqs() {
   awk -v name="$1" '$NF == name { for (i = 2; i <= NF; i++) if ($i ~ /^[0-9]+$/) s += $i } END { print s + 0 }' "$interrupts"
 }
 
-# Log how long the touchpad takes to raise its first interrupt.
+# Tenths of a second, for the times in the log.
+now() {
+  local t=${EPOCHREALTIME/[.,]/}
+  echo $((t / 100000))
+}
+
+# "1.4s" since the time $1.
+since() {
+  local d=$(($(now) - $1))
+  echo "$((d / 10)).$((d % 10))s"
+}
+
+# Log how long the touchpad takes to raise its first interrupt: to 0.1 s for
+# about 10 s, then to the second.
 watch_recovery() {
-  local start=$SECONDS pad kbd now
+  local start pad kbd new polls=0
+  start=$(now)
   pad=$(irqs "$irq")
   kbd=$(irqs i8042)
-  while ((SECONDS - start < watch)); do
-    sleep 1
-    now=$(irqs "$irq")
-    if [[ $now != "$pad" ]]; then
-      echo "touchpad: first interrupt $((SECONDS - start))s after the cycle ($((now - pad)) in that second; keyboard interrupts meanwhile: $(($(irqs i8042) - kbd)))"
+  while (($(now) - start < watch * 10)); do
+    if ((polls++ < 100)); then sleep "$step"; else sleep 1; fi
+    new=$(irqs "$irq")
+    if [[ $new != "$pad" ]]; then
+      echo "touchpad: first interrupt $(since "$start") after the cycle (keyboard interrupts meanwhile: $(($(irqs i8042) - kbd)))"
       return
     fi
   done
   echo "touchpad: no interrupt for $((watch / 60)) min after the cycle (keyboard interrupts meanwhile: $(($(irqs i8042) - kbd)))"
 }
 
-rebind() {
-  local _
-  if [[ -e $driver/$device ]]; then
-    echo "$device" >"$driver/unbind" || true
-  fi
-  # A failed bind would leave no touchpad at all, so try a few times.
-  for _ in 1 2 3 4 5; do
-    if echo "$device" >"$driver/bind" && [[ -e $driver/$device ]]; then
-      return 0
-    fi
-    sleep "$pause"
+# Wait up to about 2 s for the EC's own "on". It can switch the touchpad off
+# just after the open, so the first reads do not count.
+await_ec_on() {
+  local i
+  for ((i = 0; i < 20; i++)); do
+    sleep "$step"
+    if ((i >= 2)) && [[ $(cat "$attr") == 1 ]]; then return 0; fi
   done
   return 1
 }
 
+# Cycle the switch after the lid opened at $1, with the switch as described by $2.
 revive() {
-  if [[ ! -w $attr ]]; then
-    echo "lid opened: $attr missing, is touchpad_ctrl_via_ec set?" >&2
-    return
-  fi
   echo 0 >"$attr"
   sleep "$pause"
   echo 1 >"$attr"
-  sleep "$pause"
-  if rebind; then
-    echo "lid opened: cycled the touchpad and rebound its driver"
-  else
-    echo "lid opened: cycled the touchpad, but its driver did not bind again" >&2
-  fi
+  echo "lid opened: EC switch $2, cycled the touchpad by $(since "$1")"
 }
 
 watcher=
@@ -93,12 +93,18 @@ gdbus monitor "${login1[@]}" |
     *"'LidClosed': <false>"*)
       # logind also sends this when any input device with buttons appears.
       [[ -n $closed ]] || continue
-      # Let the EC's own "on" land first.
-      sleep "$settle"
+      opened=$(now)
+      if [[ ! -w $attr ]]; then
+        echo "lid opened: $attr missing, is touchpad_ctrl_via_ec set?" >&2
+        closed=
+        continue
+      fi
+      if await_ec_on; then ec=on; else ec="still off"; fi
+      ec="$ec after $(since "$opened")"
       # Shut again meanwhile: its own signal is next, and the next open acts.
       if lid_closed; then continue; fi
       closed=
-      revive
+      revive "$opened" "$ec"
       stop_watch
       watch_recovery &
       watcher=$!
