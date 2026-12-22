@@ -109,4 +109,30 @@ awk '
   /local nix invoked/ { if (!warned) exit 1; invoked = 1 }
   END { if (!warned || !invoked) exit 1 }
 ' "$test_dir/fallback.log"
+
+# A build stopped for silence is tried once more; any other failure is not.
+cat >"$test_dir/bin/nix" <<'STUB'
+#!/usr/bin/env bash
+[[ " $* " == *" --max-silent-time 7 "* ]] || exit 9
+printf 'build\n' >>"$TEST_EVENTS"
+if (($(wc -l <"$TEST_EVENTS") <= TEST_NIX_FAILURES)); then
+  printf '%s\n' "$TEST_NIX_ERROR" >&2
+  exit 1
+fi
+echo /nix/store/built
+STUB
+sed -i "1c#!$(command -v bash)" "$test_dir/bin/nix"
+expect_builds() {
+  local want_rc=$1 want_builds=$2 failures=$3 error=$4 rc=0
+  : >"$TEST_EVENTS"
+  ON_BUILDER=1 PRINT_PATHS=1 NIX_MAX_SILENT=7 TEST_NIX_FAILURES=$failures TEST_NIX_ERROR=$error \
+    bash scripts/validate.sh host main-ci >"$test_dir/build.out" 2>"$test_dir/build.err" || rc=$?
+  [[ $rc == "$want_rc" && $(wc -l <"$TEST_EVENTS") == "$want_builds" ]]
+  [[ $rc != 0 || $(cat "$test_dir/build.out") == /nix/store/built ]]
+  ((failures == 0)) || grep -Fq "$error" "$test_dir/build.err"
+}
+expect_builds 0 1 0 ''
+expect_builds 0 2 1 'error: timed out after 7 seconds'
+expect_builds 1 2 2 'error: timed out after 7 seconds'
+expect_builds 1 1 1 'error: builder failed with exit code 1'
 echo 'on-builder contract tests passed'
