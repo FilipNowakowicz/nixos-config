@@ -5,10 +5,9 @@ it is, and whether it can be used now. This reads that list for the focused wind
 and hands the clickable ones to wl-kbptr. On an empty desktop it reads the shell's
 bar and panels instead. With --all it reads every window in view and the shell.
 
-In an app that describes nothing (a video, a game) the window is halved with a few
-keys until the pointer is in place. wl-kbptr could guess at buttons in an image of it,
-but a page of text or a wallpaper looks like hundreds of them. A terminal has its own
-hints for links.
+In an app that describes nothing, such as a terminal, wl-kbptr looks for things to
+click in an image of the window instead. That also labels plain text, so it is only
+the fallback, and never used on a wallpaper.
 
 Usage: click-hints [left|right|middle] [--all] [--print]
 """
@@ -70,8 +69,6 @@ WINDOWS = {"frame", "window", "dialog", "alert", "file chooser"}
 DEADLINE = 2
 MOST_NODES = 20000
 SMALLEST = 5
-# Terminals that label the links in their own text, and the keys that make them.
-LINKS = {"kitty": ("CTRL SHIFT", "e")}
 SHELL = "quiet-shell"
 # The label's size. The click lands in its middle.
 TAG = (26, 20)
@@ -392,16 +389,12 @@ def main():
         command += ["-o", "mode_floating.source=stdin"]
     elif everything or not focused:
         return tell("Nothing here to click")
-    elif focused["class"] in LINKS:
-        keys = "hl.dsp.send_shortcut({{ mods = \"{}\", key = \"{}\" }})".format(*LINKS[focused["class"]])
-        subprocess.run(["hyprctl", "dispatch", keys], capture_output=True)
-        return
     else:
         seen = overlap((*focused["at"], *focused["size"]), screen)
         if not seen:
             return
         x, y = seen[0] - screen[0], seen[1] - screen[1]
-        command += ["-r", f"{seen[2]}x{seen[3]}+{x}+{y}", "-o", "general.modes=bisect,click"]
+        command += ["-r", f"{seen[2]}x{seen[3]}+{x}+{y}", "-o", "mode_floating.source=detect"]
     os.execvp(command[0], command)
 
 
