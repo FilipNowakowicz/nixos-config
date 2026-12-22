@@ -3,8 +3,11 @@
 The trees are cut down from what the toolkits really describe.
 """
 
+import fcntl
 import importlib.util
+import os
 import sys
+import tempfile
 
 spec = importlib.util.spec_from_file_location("click_hints", sys.argv[1])
 hints = importlib.util.module_from_spec(spec)
@@ -84,4 +87,44 @@ check("the scratchpad over a floating window", order(client("float", floating=Tr
 
 check("a control under a window", hints.uncovered(BUTTON, [(0, 0, 60, 60)]), False)
 check("a control beside a window", hints.uncovered(BUTTON, [(60, 0, 60, 60)]), True)
+
+# The cursor stays hidden after a click until the mouse moves, and always comes back.
+os.environ["XDG_RUNTIME_DIR"] = tempfile.mkdtemp()
+hints.CURSOR_TIMEOUT = 0.3
+shown, positions = [], []
+hints.show_cursor = shown.append
+hints.hyprland = lambda what: positions.pop(0) if len(positions) > 1 else positions[0]
+sys.argv = ["click-hints"]
+
+
+def run(places, command="true"):
+    shown.clear()
+    positions[:] = places
+
+    hints.hint = lambda button, everything, lock: hints.click([command], lock)
+    hints.main()
+    return list(shown)
+
+
+check("the mouse moves", run([1, 1, 1, 2]), [False, True])
+check("the mouse moving is noticed", positions, [2])
+check("the mouse stays", run([1]), [False, True])
+check("Escape", run([1], "false"), [False, True])
+
+other = os.open(f"{os.environ['XDG_RUNTIME_DIR']}/click-hints", os.O_RDWR)
+real_sleep = hints.time.sleep
+
+
+def next_hints(seconds):
+    fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    hints.time.sleep = real_sleep
+
+
+hints.time.sleep = next_hints
+check("the next hints are up", run([1]), [False])
+fcntl.flock(other, fcntl.LOCK_UN)
+shown.clear()
+hints.hint = lambda *_: None
+hints.main()
+check("nothing to click after that", shown, [True])
 print("ok")
