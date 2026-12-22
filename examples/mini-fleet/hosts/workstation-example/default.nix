@@ -25,6 +25,8 @@
     isNormalUser = true;
     extraGroups = [ "wheel" ];
   };
+  # Who the desktop profile's login screen logs in.
+  profiles.primaryUser = "demo";
 
   # ── Layering note ───────────────────────────────────────────────────────
   # `profiles.desktop` and `profiles.security` are imported as public

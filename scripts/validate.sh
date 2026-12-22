@@ -95,7 +95,7 @@ Commands:
                      Build one profile test (ciTests.profile-*, e.g. profile-hardening)
   smoke-homeserver-gcp
                      Build the homeserver-gcp endpoint smoke test
-  smoke-quiet-shell  Build the quiet-shell smoke test and the desktop session test
+  smoke-quiet-shell  Build the quiet-shell smoke, desktop session and graphical boot tests
   profile-tests      Build all profile NixOS tests
   heavy              Build every CI test (all of ciTests)
   cve-reports        Run vulnix CVE scan for each host (requires vulnix in PATH)
@@ -258,7 +258,8 @@ smoke-quiet-shell)
   fi
   build_attrs \
     ".#legacyPackages.${system}.ciTests.quiet-shell-smoke" \
-    ".#legacyPackages.${system}.ciTests.desktop-session"
+    ".#legacyPackages.${system}.ciTests.desktop-session" \
+    ".#legacyPackages.${system}.ciTests.graphical-boot"
   ;;
 
 profile-test)

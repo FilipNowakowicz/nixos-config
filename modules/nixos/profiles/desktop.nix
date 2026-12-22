@@ -1,5 +1,8 @@
 { pkgs, ... }:
 {
+  # ── Display Manager ──────────────────────────────────────────────────────
+  imports = [ ./login-screen ];
+
   config = {
     # ── Compositor & Wayland ───────────────────────────────────────────────
     programs = {
@@ -31,17 +34,6 @@
       };
       pulseaudio.enable = false;
 
-      # ── Display Manager ────────────────────────────────────────────────────
-      greetd = {
-        enable = true;
-        settings = {
-          default_session = {
-            command = "${pkgs.tuigreet}/bin/tuigreet --time --remember --cmd ${pkgs.hyprland}/bin/start-hyprland";
-            user = "greeter";
-          };
-        };
-      };
-
       # Provide a native Secret Service for applications such as Python
       # keyring.  The service module installs the capability wrapper and
       # D-Bus activation files; greetd's PAM hook initializes and unlocks the
@@ -51,8 +43,6 @@
       # SSH_AUTH_SOCK at the Home Manager ssh-agent, so the second one sat idle.
       gnome.gcr-ssh-agent.enable = false;
     };
-
-    security.pam.services.greetd.enableGnomeKeyring = true;
 
     # Kill memory-pressure offenders in userspace before the interactive machine
     # reaches a kernel OOM or becomes too wedged to recover.
