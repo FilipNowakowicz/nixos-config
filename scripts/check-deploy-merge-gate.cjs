@@ -12,7 +12,10 @@
 // A newer commit only starts a deploy if it touches the workflow's `paths`
 // filter. When nothing between this commit and main does, no newer run is
 // coming, so this one carries on and deploys: the homeserver closure is the
-// same at both commits.
+// same at both commits. Nor is one coming when GITHUB_TOKEN merged the newer
+// commit (Dependabot auto-merge), because its pushes start no workflows. So a
+// newer commit only counts once it has a deploy run. Without that check, #775
+// skipped in favour of #764 and neither deployed (2026-12-21).
 const PENDING = new Set([
   "queued",
   "in_progress",
@@ -43,9 +46,13 @@ const matchesDeployPath = (file) =>
       : file === pattern,
   );
 
-// Whether a push run will deploy the newer main: true if any commit after
-// ours touches the deploy paths, or if the comparison cannot tell.
-async function newerRunDeploys(github, owner, repo, base, head) {
+// A push's run can take a moment to appear, so look this many times.
+const RUN_LOOKUPS = 4;
+
+// Whether a push run will deploy the newer main: a commit after ours touches
+// the deploy paths and one of those commits has a deploy run. True as well if
+// the comparison cannot tell.
+async function newerRunDeploys(github, owner, repo, base, head, wait) {
   const compare = await github.rest.repos.compareCommitsWithBasehead({
     owner,
     repo,
@@ -55,11 +62,28 @@ async function newerRunDeploys(github, owner, repo, base, head) {
   const files = compare.data.files || [];
   // The API lists at most 300 files; beyond that, assume a deploy follows.
   if (compare.data.status !== "ahead" || files.length >= 300) return true;
-  return files.some(
+  const touched = files.some(
     (f) =>
       matchesDeployPath(f.filename) ||
       (f.previous_filename && matchesDeployPath(f.previous_filename)),
   );
+  if (!touched) return false;
+  const newer = compare.data.commits.map((c) => c.sha).reverse();
+  for (let lookup = 1; ; lookup++) {
+    for (const head_sha of newer) {
+      const runs = await github.paginate(github.rest.actions.listWorkflowRuns, {
+        owner,
+        repo,
+        workflow_id: "deploy-homeserver.yml",
+        head_sha,
+        event: "push",
+        per_page: 100,
+      });
+      if (runs.length > 0) return true;
+    }
+    if (lookup === RUN_LOOKUPS) return false;
+    await wait();
+  }
 }
 
 const checkDeployMergeGate = async ({
@@ -88,6 +112,7 @@ const checkDeployMergeGate = async ({
         repo,
         commit_sha,
         latest.data.commit.sha,
+        () => sleep(pollMs),
       ))
     ) {
       core.notice(
