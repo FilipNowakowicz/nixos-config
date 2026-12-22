@@ -32,8 +32,11 @@ async function run(overrides = {}, options = {}) {
       status: "ahead",
       files: [{ filename: "hosts/homeserver-gcp/x.nix" }],
     },
+    // Deploy runs by commit.
+    deployRuns: { newer: [{ id: 3 }] },
     ...overrides,
   };
+  const compare = { commits: [{ sha: "newer" }], ...data.compare };
   const github = {
     rest: {
       repos: {
@@ -46,7 +49,7 @@ async function run(overrides = {}, options = {}) {
           },
         }),
         listPullRequestsAssociatedWithCommit: "pulls",
-        compareCommitsWithBasehead: async () => ({ data: data.compare }),
+        compareCommitsWithBasehead: async () => ({ data: compare }),
       },
       actions: {
         listWorkflowRuns: "runs",
@@ -54,6 +57,15 @@ async function run(overrides = {}, options = {}) {
       },
     },
     paginate: async (kind, args) => {
+      if (args.workflow_id === "deploy-homeserver.yml") {
+        assert.equal(args.event, "push");
+        const { deployRuns } = data;
+        return (
+          (typeof deployRuns === "function" ? deployRuns() : deployRuns)[
+            args.head_sha
+          ] || []
+        );
+      }
       if (kind === "runs") assert.equal(args.workflow_id, "nix.yml");
       if (kind === "jobs") assert.equal(args.attempt_number, 1);
       const value = data[kind];
@@ -163,6 +175,42 @@ async function run(overrides = {}, options = {}) {
     }),
     false,
   );
+
+  // A newer commit merged with GITHUB_TOKEN touches the deploy paths but starts
+  // no run, so this run deploys, after giving a run time to appear.
+  sleeps = 0;
+  assert.equal(
+    await run(
+      { latest: "newer", deployRuns: {} },
+      { sleep: async () => sleeps++ },
+    ),
+    true,
+  );
+  assert.equal(outputs.current, "true");
+  assert.equal(sleeps, 3);
+  // A run that is only slow to appear still supersedes this one.
+  let lookups = 0;
+  assert.equal(
+    await run({
+      latest: "newer",
+      deployRuns: () => (lookups++ < 1 ? {} : { newer: [{ id: 3 }] }),
+    }),
+    false,
+  );
+  // So does the run of a commit between this one and a run-less newest.
+  assert.equal(
+    await run({
+      latest: "newer",
+      compare: {
+        status: "ahead",
+        commits: [{ sha: "between" }, { sha: "newer" }],
+        files: [{ filename: "lib/x.nix" }],
+      },
+      deployRuns: { between: [{ id: 3 }] },
+    }),
+    false,
+  );
+  assert.equal(outputs.current, "false");
 
   // The script's path list matches the workflow's push filter.
   const yml = require("node:fs").readFileSync(

@@ -283,5 +283,8 @@ in
       quiet-shell-search = import ../tests/packages/quiet-shell-search.nix {
         inherit nixpkgs system;
       };
+      quiet-shell-touchpad = import ../tests/packages/quiet-shell-touchpad.nix {
+        inherit nixpkgs system;
+      };
     };
 }

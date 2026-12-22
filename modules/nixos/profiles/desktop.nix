@@ -1,5 +1,8 @@
 { pkgs, ... }:
 {
+  # ── Display Manager ──────────────────────────────────────────────────────
+  imports = [ ./login-screen ];
+
   config = {
     # ── Compositor & Wayland ───────────────────────────────────────────────
     programs = {
@@ -31,17 +34,6 @@
       };
       pulseaudio.enable = false;
 
-      # ── Display Manager ────────────────────────────────────────────────────
-      greetd = {
-        enable = true;
-        settings = {
-          default_session = {
-            command = "${pkgs.tuigreet}/bin/tuigreet --time --remember --cmd ${pkgs.hyprland}/bin/start-hyprland";
-            user = "greeter";
-          };
-        };
-      };
-
       gnome = {
         # Provide a native Secret Service for applications such as Python
         # keyring.  The service module installs the capability wrapper and
@@ -58,8 +50,6 @@
         at-spi2-core.enable = true;
       };
     };
-
-    security.pam.services.greetd.enableGnomeKeyring = true;
 
     # Firefox and Qt apps use that bus only while it says a reader is there. Its
     # daemon forgets this on every start and no longer reads the GNOME setting.

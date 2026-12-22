@@ -38,6 +38,7 @@
     self.nixosModules.observability-client
     self.nixosModules.profiles-security
     ../../modules/nixos/profiles/boot-assessment.nix
+    ../../modules/nixos/profiles/boot-splash.nix
     ../../modules/nixos/profiles/fleet-cache.nix
     ../../modules/nixos/profiles/freeze-sampler.nix
     ../../modules/nixos/profiles/sops-base.nix
@@ -126,11 +127,12 @@
     ExecReload = lib.mkForce "${pkgs.coreutils}/bin/kill -HUP $MAINPID";
   };
 
+  loginScreen.fingerprint = !config.profiles.ci;
+
   security.pam.services = lib.mkIf (!config.profiles.ci) {
     # hyprlock reads the fingerprint itself, so a password works at the same time.
     # Through PAM it would have to wait for the fingerprint attempt to end.
     hyprlock.fprintAuth = false;
-    greetd.fprintAuth = true;
   };
 
   sops = {

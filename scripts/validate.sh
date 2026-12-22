@@ -26,12 +26,24 @@ offload_to_builder() {
   BUILDER_READY=1 exec bash "$repo_root/scripts/on-builder.sh" bash scripts/validate.sh "$@"
 }
 
+# A VM or disk-image build can hang without output: one held two PRs' CI for
+# 1 h 45 min (run 50867641338). Stop a build that prints nothing for this many seconds, and
+# try once more. Nix exits 1 for this as for any failure; only its message tells
+# them apart.
+max_silent=${NIX_MAX_SILENT:-900}
+
 build_attrs() {
-  if [[ ${PRINT_PATHS:-} == "1" ]]; then
-    nix build "$@" --no-link --print-out-paths --show-trace
-  else
-    nix build "$@" --no-link --show-trace
+  local args=("$@" --no-link --show-trace --max-silent-time "$max_silent") log rc=0
+  [[ ${PRINT_PATHS:-} != "1" ]] || args+=(--print-out-paths)
+  log="$(mktemp)"
+  { nix build "${args[@]}" 2>&1 >&3 | tee "$log" >&2; } 3>&1 || rc=$?
+  if ((rc != 0)) && grep -q "^error: timed out after $max_silent seconds" "$log"; then
+    echo "validate.sh: a build printed nothing for $max_silent s and was stopped; trying once more" >&2
+    rc=0
+    nix build "${args[@]}" || rc=$?
   fi
+  rm -f "$log"
+  return "$rc"
 }
 
 # Names of a flake attrset's members, one per line. The check and test lists
@@ -83,7 +95,7 @@ Commands:
                      Build one profile test (ciTests.profile-*, e.g. profile-hardening)
   smoke-homeserver-gcp
                      Build the homeserver-gcp endpoint smoke test
-  smoke-quiet-shell  Build the quiet-shell smoke test and the desktop session test
+  smoke-quiet-shell  Build the quiet-shell smoke, desktop session and graphical boot tests
   profile-tests      Build all profile NixOS tests
   heavy              Build every CI test (all of ciTests)
   cve-reports        Run vulnix CVE scan for each host (requires vulnix in PATH)
@@ -246,7 +258,8 @@ smoke-quiet-shell)
   fi
   build_attrs \
     ".#legacyPackages.${system}.ciTests.quiet-shell-smoke" \
-    ".#legacyPackages.${system}.ciTests.desktop-session"
+    ".#legacyPackages.${system}.ciTests.desktop-session" \
+    ".#legacyPackages.${system}.ciTests.graphical-boot"
   ;;
 
 profile-test)

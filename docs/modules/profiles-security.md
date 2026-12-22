@@ -35,13 +35,15 @@ with `lib.mkForce` where you need to.
   Tailscale host leaves TCP 22 or 443 open on every interface.
 - **Kernel sysctls:** restricted BPF, kernel pointers, dmesg and ptrace;
   kexec disabled; ICMP broadcast echo, redirects and source routing ignored.
-- **Coredumps:** kept in the journal, compressed, capped at 512 MiB per process
-  and 1 GiB in total.
+- **Coredumps:** kept in the journal up to 256 MiB each; a larger crash is logged
+  without its core. Stack traces are made for cores up to 512 MiB. The journal's
+  own size limit bounds the total.
 
 ## Tests
 
 - `profile-security` (VM test, `scripts/validate.sh profile-tests`) boots a host
-  with the module and checks the sysctls, the effective `sshd` settings, and
-  that repeated failed SSH logins get the attacker banned.
+  with the module and checks the sysctls, the effective `sshd` settings, that a
+  small crash keeps its core and a large one is still logged, and that repeated
+  failed SSH logins get the attacker banned.
 - `public-modules-standalone` evaluates the export on its own with no other
   module from this repository.

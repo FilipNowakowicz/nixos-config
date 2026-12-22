@@ -38,6 +38,11 @@ in
         imports = [ ../../modules/nixos/profiles/security.nix ];
 
         services.openssh.enable = true;
+
+        environment.systemPackages = [ pkgs.python3Minimal ];
+        # Room for the large crash below and systemd-coredump's copy of it.
+        virtualisation.memorySize = 3072;
+        virtualisation.diskSize = 4096;
       };
 
       attacker = _: {
@@ -73,6 +78,25 @@ in
       assert "permitrootlogin no\n" in sshd_config
       assert "passwordauthentication no\n" in sshd_config
       assert "kbdinteractiveauthentication no\n" in sshd_config
+
+      # A small crash keeps its core. One too large for the journal is logged
+      # without it, instead of not at all.
+      def crash(mib):
+          pid = hardened.succeed(
+              "python3 -c 'import os; print(os.getpid(), flush=True);"
+              f" data = [os.urandom(1 << 20) for _ in range({mib})]; os.abort()'"
+              " 2>/dev/null || true"
+          ).strip()
+          hardened.wait_until_succeeds(
+              f"journalctl -t systemd-coredump COREDUMP_PID={pid} | grep 'dumped core'",
+              timeout=120,
+          )
+          return pid
+
+      small = crash(20)
+      hardened.succeed(f"test $(coredumpctl dump {small} | wc -c) -gt {20 << 20}")
+      large = crash(800)
+      hardened.fail(f"coredumpctl dump {large} -o /dev/null")
 
       # Before any ban the target's SSH port is reachable from the attacker.
       attacker.succeed("timeout 5 bash -c '</dev/tcp/target/22'")

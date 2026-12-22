@@ -1,0 +1,193 @@
+# The login screen: the lock screen's look (clock over the current theme's
+# blurred wallpaper), drawn by Quickshell in a bare Hyprland and logging in
+# through greetd. If it fails to come up, the same tty falls back to tuigreet.
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
+let
+  cfg = config.loginScreen;
+  user = config.profiles.primaryUser;
+  themeState = "${config.users.users.${user}.home or "/home/${user}"}/.local/state/theme/active";
+  quietShell = pkgs.callPackage ../../../../packages/quiet-shell { };
+
+  stateDir = "/run/login-screen";
+  passwordFlag = "${stateDir}/password";
+  launchedFlag = "${stateDir}/launched";
+  themeFile = "/run/login-theme/name";
+  startSession = "${pkgs.hyprland}/bin/start-hyprland";
+
+  # Every theme's colours and wallpaper. The greeter cannot read the user's
+  # home, so it gets them from the store and only learns the theme's name.
+  themeSources = ../../../../home/theme/themes;
+  themes = pkgs.runCommandLocal "login-themes" { nativeBuildInputs = [ pkgs.imagemagick ]; } (
+    lib.concatMapStrings (
+      file:
+      let
+        name = lib.removeSuffix ".nix" file;
+        theme = import (themeSources + "/${file}");
+        colors = pkgs.writeText "${name}-colors.json" (
+          builtins.toJSON {
+            inherit name;
+            inherit (theme.colors) bg accent text;
+            appearance = theme.appearance or "dark";
+          }
+        );
+      in
+      ''
+        mkdir -p $out/${name}
+        ln -s ${colors} $out/${name}/colors.json
+        # Blurred and dimmed once here, like hyprlock.conf does live.
+        magick ${theme.wallpaper} -strip -alpha off -resize '1920x1080^' \
+          -gravity center -extent 1920x1080 -blur 0x24 \
+          -evaluate multiply 0.55 -quality 95 $out/${name}/background.jpg
+      ''
+    ) (lib.filter (lib.hasSuffix ".nix") (builtins.attrNames (builtins.readDir themeSources)))
+  );
+  defaultTheme = (import ../../../../home/theme/active.nix).name;
+
+  loginUi = pkgs.writeShellScript "login-ui" ''
+    ${pkgs.quickshell}/bin/qs -p ${quietShell}/share/quiet-shell/greeter.qml
+    exec ${pkgs.hyprland}/bin/hyprctl dispatch 'hl.dsp.exit()'
+  '';
+
+  greeter = pkgs.writeShellApplication {
+    name = "login-screen";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.hyprland
+      pkgs.tuigreet
+      config.systemd.package
+    ];
+    text = ''
+      rm -f ${passwordFlag} ${launchedFlag}
+      theme=
+      # Missing until a theme has been picked; the error would show on the tty.
+      read -r theme 2>/dev/null <${themeFile} || true
+      [[ $theme =~ ^[a-z0-9-]+$ && -d ${themes}/$theme ]] || theme=${defaultTheme}
+
+      # The greeter account has no home to write to.
+      export HOME=$XDG_RUNTIME_DIR
+      # The desktop's pointer (home/profiles/desktop.nix), not Hyprland's own.
+      export XCURSOR_THEME=Bibata-Modern-Classic XCURSOR_SIZE=24
+      export XCURSOR_PATH=${pkgs.bibata-cursors}/share/icons
+      export QUIET_COLORS=${themes}/$theme/colors.json
+      export LOGIN_BACKGROUND=${themes}/$theme/background.jpg
+      export LOGIN_UI=${loginUi}
+      export LOGIN_USER=${user}
+      export LOGIN_SESSION=${startSession}
+      export LOGIN_PASSWORD_FLAG=${passwordFlag}
+      export LOGIN_LAUNCHED_FLAG=${launchedFlag}
+      export LOGIN_FINGERPRINT=${if cfg.fingerprint then "1" else "0"}
+      systemd-cat -t login-screen start-hyprland -- -c ${./greeter.lua} || true
+
+      # Leaving without a login means the screen broke. greetd would give up for
+      # good then, so ask for the password in text instead.
+      [[ ! -e ${launchedFlag} ]] || exit 0
+      touch ${passwordFlag}
+      exec tuigreet --time --remember --cmd ${startSession}
+    '';
+  };
+
+  fingerprint = pkgs.writeShellApplication {
+    name = "login-fingerprint";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.gnugrep
+      cfg.fprintd
+    ];
+    text = ''
+      PASSWORD_FLAG=${passwordFlag}
+    ''
+    + builtins.readFile ./fingerprint.sh;
+  };
+in
+{
+  imports = [ ../meta.nix ];
+
+  options.loginScreen = {
+    fingerprint = lib.mkEnableOption "logging in with a finger, at any moment a password could be typed";
+    fprintd = lib.mkOption {
+      type = lib.types.package;
+      default = config.services.fprintd.package;
+      defaultText = lib.literalExpression "config.services.fprintd.package";
+      description = "Provides `fprintd-verify`.";
+    };
+  };
+
+  config = {
+    assertions = [
+      {
+        # A configuration with no accounts yet has nobody to lock out.
+        assertion =
+          config.users.users ? ${user} || !lib.any (u: u.isNormalUser) (lib.attrValues config.users.users);
+        message = "The login screen logs in profiles.primaryUser, but there is no account named ${user}.";
+      }
+    ];
+
+    services.greetd = {
+      enable = true;
+      settings.default_session = {
+        command = lib.getExe greeter;
+        user = "greeter";
+      };
+    };
+
+    security.pam.services = {
+      # The password half, on its own so that the console login keeps its rules.
+      greetd-password = {
+        fprintAuth = false;
+        enableGnomeKeyring = true;
+      };
+      greetd.rules.auth = {
+        fingerprint = lib.mkIf cfg.fingerprint {
+          order = config.security.pam.services.greetd.rules.auth.login.order - 10;
+          control = "sufficient";
+          modulePath = "${config.security.pam.package}/lib/security/pam_exec.so";
+          args = [
+            "quiet"
+            "stdout"
+            (lib.getExe fingerprint)
+          ];
+        };
+        login.modulePath = lib.mkForce "greetd-password";
+      };
+    };
+
+    systemd = {
+      tmpfiles.rules = [ "d ${stateDir} 0755 greeter greeter -" ];
+
+      services = {
+        # "idle" holds the login back for up to five seconds so that boot
+        # messages cannot print over a text greeter.
+        greetd.serviceConfig.Type = lib.mkForce "simple";
+
+        # Runs as the user: nothing privileged reads a file they control.
+        login-theme = {
+          description = "Tell the login screen which theme is in use";
+          wantedBy = [ "greetd.service" ];
+          before = [ "greetd.service" ];
+          # Started by the path unit below: quick theme switches must not hit the limit.
+          unitConfig.StartLimitIntervalSec = 0;
+          serviceConfig = {
+            Type = "oneshot";
+            User = user;
+            RuntimeDirectory = "login-theme";
+            RuntimeDirectoryPreserve = true;
+          };
+          script = ''
+            state=${lib.escapeShellArg themeState}
+            [ ! -r "$state" ] || install -m 0644 "$state" ${themeFile}
+          '';
+        };
+      };
+      paths.login-theme = {
+        description = "Follow theme switches for the login screen";
+        wantedBy = [ "multi-user.target" ];
+        pathConfig.PathChanged = themeState;
+      };
+    };
+  };
+}

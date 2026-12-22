@@ -19,9 +19,13 @@ in
   # ── Coredumps ──────────────────────────────────────────────────────────
   systemd.coredump.settings.Coredump = {
     Storage = "journal";
-    Compress = true;
+    # No stack trace for a larger process: it needs the whole core in memory.
     ProcessSizeMax = "512M";
-    MaxUse = "1G";
+    # A larger core is dropped but its crash is still logged. A journal file
+    # holds at most 128 MiB (cores are compressed), and journald rejects the
+    # whole entry when it does not fit: at the default of 767M a Spotify crash
+    # left no record at all.
+    JournalSizeMax = "256M";
   };
 
   # ── Firewall ───────────────────────────────────────────────────────────

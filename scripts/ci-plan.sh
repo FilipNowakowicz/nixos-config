@@ -24,7 +24,7 @@ homeserver_change='^hosts/homeserver-gcp/'
 builder_change='^(hosts/gcp-builder/|scripts/builder-prebuild\.sh)'
 installer_change='^hosts/installer/'
 module_all_hosts='^modules/nixos/(default\.nix|services/|profiles/(base|backup|boot-assessment|security|sops-base|user)\.nix|profiles/observability/)'
-module_desktop_hosts='^modules/nixos/(profiles/(desktop|freeze-sampler|observability-client)\.nix|profiles/auto-update/|hardware/nvidia-prime\.nix)'
+module_desktop_hosts='^modules/nixos/(profiles/(desktop|boot-splash|freeze-sampler|observability-client)\.nix|profiles/auto-update/|profiles/login-screen/|hardware/nvidia-prime\.nix)'
 module_machine_hosts='^modules/nixos/profiles/impermanence-base\.nix'
 home_all_hosts='^home/(profiles/base\.nix|users/user/common\.nix)'
 home_desktop_hosts='^home/(desktop/|profiles/desktop\.nix|profiles/workflow-packs/|users/user/desktop\.nix|theme/|files/(firefox|hypr|kitty|scripts/theme-switch\.sh))'
@@ -36,7 +36,7 @@ home_main_hosts='^(agents/|home/agents/|home/profiles/python-development\.nix$)'
 home_neovim_hosts='^home/(neovim/|files/nvim/)'
 # Everything the booted desktop tests load: the shell, the Lua config, the
 # generated theme files they both read, and the module that wires them up.
-quiet_shell_change='^(packages/quiet-shell/|tests/quiet-shell/|home/desktop/|home/files/hypr/|home/theme/)'
+quiet_shell_change='^(packages/quiet-shell/|tests/quiet-shell/|home/desktop/|home/files/hypr/|home/theme/|modules/nixos/profiles/(login-screen/|boot-splash\.nix$))'
 
 docs_only=false
 run_eval=false

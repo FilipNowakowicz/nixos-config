@@ -1,5 +1,12 @@
-{ config, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 let
+  # systemd's name for /dev/dri/intel-igpu, the symlink made below.
+  intelGpuDevice = "dev-dri-intel\\x2digpu.device";
   mesaEglVendor = "${pkgs.mesa}/share/glvnd/egl_vendor.d/50_mesa.json";
   intelVulkanIcds = "${pkgs.mesa}/share/vulkan/icd.d/intel_icd.x86_64.json:${pkgs.mesa}/share/vulkan/icd.d/intel_hasvk_icd.x86_64.json";
 in
@@ -60,8 +67,15 @@ in
   # can't be used directly. This udev rule creates a stable, colon-free symlink
   # for the Intel iGPU (PCI 0000:00:02.0) that survives kernel updates.
   services.udev.extraRules = ''
-    SUBSYSTEM=="drm", KERNEL=="card*", KERNELS=="0000:00:02.0", SYMLINK+="dri/intel-igpu"
+    SUBSYSTEM=="drm", KERNEL=="card*", KERNELS=="0000:00:02.0", SYMLINK+="dri/intel-igpu", TAG+="systemd"
   '';
+
+  # The login screen draws on it, and starts early enough to beat the driver.
+  # The splash waits too, so that it covers the driver's mode switch.
+  systemd.services = lib.genAttrs [ "greetd" "plymouth-quit" ] (_: {
+    wants = [ intelGpuDevice ];
+    after = [ intelGpuDevice ];
+  });
 
   environment.systemPackages = [
     (pkgs.writeShellScriptBin "nvidia-offload" ''

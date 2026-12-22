@@ -307,9 +307,11 @@ enabled since 2026-11-09. Relevant pushes to `main` and `workflow_dispatch`
    whose head passed the `nix.yml` PR workflow and its `merge-gate` job.
    Missing API evidence or a direct push fails the run. A superseded commit
    (main moved on) skips the rest with a notice and ends green, since the newer
-   push deploys it too. The build rechecks after building, and the deploy job
-   again before activation. Because the gate is its own job, a commit that will
-   never deploy cannot cancel another commit's build.
+   push deploys it too. A newer commit without a deploy run of its own (a
+   `GITHUB_TOKEN` merge starts none) does not supersede it. The build rechecks
+   after building, and the deploy job again before activation. Because the gate
+   is its own job, a commit that will never deploy cannot cancel another
+   commit's build.
 2. Join the builder tailnet as `tag:ci-builder` using existing builder secrets:
    `BUILDER_CI_GCP_KEY`, `BUILDER_CI_SSH_KEY`, `TS_OAUTH_CLIENT_ID` and
    `TS_OAUTH_SECRET`. Run evaluation, light checks, the homeserver smoke test

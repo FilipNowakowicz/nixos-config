@@ -468,13 +468,21 @@ Singleton {
     function toggleMic() {
         nudge("mic", ["sh", "-c", "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle && wpctl get-volume @DEFAULT_AUDIO_SOURCE@"]);
     }
-    // Hyprland forgets this on a config reload, which turns the touchpad back on.
+    // Only a guess where no EC switch says better (scripts/touchpad.sh), because
+    // Hyprland forgets it on a config reload, which turns the touchpad back on.
     property bool touchpadOn: true
-    function toggleTouchpad() {
-        const want = !touchpadOn;
-        touchpadOn = want;
-        Ui.showToggle("touchpad", want);
-        Quickshell.execDetached(["sh", touchpadScript, String(want)]);
+    function toggleTouchpad() { touchpadKey.running = true; }
+    Process {
+        id: touchpadKey
+        command: ["sh", root.touchpadScript, String(!root.touchpadOn)]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                root.touchpadOn = text.trim() !== "false";
+                Ui.showToggle("touchpad", root.touchpadOn);
+                // Dates each press, to compare with the lid and touchpad-lid-revive.
+                console.info("touchpad key: touchpad", root.touchpadOn ? "on" : "off");
+            }
+        }
     }
     readonly property string touchpadScript: Qt.resolvedUrl("scripts/touchpad.sh").toString().replace("file://", "")
     property var agenda: []

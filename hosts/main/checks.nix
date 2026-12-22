@@ -676,6 +676,9 @@ let
           ) == null
         ) "service must run exactly `uv run --frozen fintrack sync --html`")
         (lib.optionalString (
+          toString (service.Service.SuccessExitStatus or "") != "75"
+        ) "service must accept exit 75 (a bank unreachable once), or one timeout alerts")
+        (lib.optionalString (
           !(service.Service ? ExecCondition && service.Service ? ExecStartPost)
         ) "service must keep the sync gate: a catch-up run could spend the bank's daily calls twice")
         (lib.optionalString (
@@ -920,6 +923,97 @@ let
         touch "$out"
       '';
 
+  # Run the lid-open touchpad fix against a stub logind and EC switch. A FIFO
+  # keeps what is written to the switch, in order; a stub `cat` answers reads of
+  # it from the lines of ec-reads, repeating the last.
+  touchpadLidReviveBehaviour =
+    let
+      inherit (nixosConfigurations) main;
+      deployed = main.config.systemd.services.touchpad-lid-revive;
+      gdbus = pkgs.writeShellScriptBin "gdbus" ''
+        case $1 in
+          call)
+            printf '(<%s>,)\n' "$(<"$STATE/lid-$(<"$STATE/calls")")"
+            echo later >"$STATE/calls"
+            ;;
+          monitor)
+            while read -r v; do
+              echo "/org/freedesktop/login1: org.freedesktop.DBus.Properties.PropertiesChanged ('org.freedesktop.login1.Manager', {'LidClosed': <$v>}, @as [])"
+            done <"$STATE/signals"
+            ;;
+        esac
+      '';
+      cat = pkgs.writeShellScriptBin "cat" ''
+        [ "$1" = "$TOUCHPAD_EC_SWITCH" ] || exec ${pkgs.coreutils}/bin/cat "$@"
+        echo read >>"$STATE/reads"
+        mapfile -t lines <"$STATE/ec-reads"
+        echo "''${lines[0]}"
+        [ "''${#lines[@]}" = 1 ] || printf '%s\n' "''${lines[@]:1}" >"$STATE/ec-reads"
+      '';
+      revive = import ./touchpad-lid-revive.nix {
+        inherit pkgs;
+        tools = [
+          gdbus
+          cat
+        ];
+      };
+    in
+    assert lib.assertMsg (
+      deployed.serviceConfig.ExecStart
+      == lib.getExe (import ./touchpad-lid-revive.nix { inherit (main) pkgs; })
+    ) "touchpad-lid-revive.service does not run the tested script";
+    pkgs.runCommand "touchpad-lid-revive-behaviour" { } ''
+      export STATE=$PWD TOUCHPAD_STEP=0 TOUCHPAD_PAUSE=0 TOUCHPAD_WATCH=0
+      export TOUCHPAD_EC_SWITCH=$PWD/ec TOUCHPAD_INTERRUPTS=$PWD/interrupts
+      mkfifo ec
+      echo 1 >ec-reads
+      echo ' 46: 1 2 IR-IO-APIC 46-fasteoi MSFT0001:00' >interrupts
+
+      # expect NAME WRITES LID_AT_START LID_LATER SIGNAL...
+      expect() {
+        local name=$1 want=$2 got v
+        echo "$3" >lid-first
+        echo "$4" >lid-later
+        echo first >calls
+        shift 4
+        printf '%s\n' "$@" >signals
+        # Held open so that each write returns; read back once the run is over.
+        exec 3<>ec
+        ${lib.getExe revive} >log 2>&1
+        echo end >&3
+        got=
+        while read -r v <&3 && [ "$v" != end ]; do got="$got$v "; done
+        exec 3>&-
+        [ "$got" = "$want" ] || { echo "$name: wrote '$got', want '$want'" >&2; cat log >&2; exit 1; }
+      }
+
+      full="0 1 "
+      expect "close and open without a suspend" "$full" false false true false
+      grep -q 'EC switch on after' log
+      expect "a repeat without a close (earbuds connect)" "" false false false false
+      expect "a repeat after an open" "$full" false false true false false
+      expect "every close and open" "$full$full" false false true false true false
+      expect "started with the lid closed" "$full" true false false
+      expect "shut again at once" "" false true true false true
+
+      printf '%s\n' 0 0 0 1 >ec-reads
+      : >reads
+      expect "waits for the EC's own on, and no longer" "$full" false false true false
+      [ "$(wc -l <reads)" = 4 ] || { echo "read the switch $(wc -l <reads) times" >&2; exit 1; }
+      echo 0 >ec-reads
+      expect "an EC that never switches on is cycled anyway" "$full" false false true false
+      grep -q 'EC switch still off after' log
+
+      echo 1 >ec-reads
+      export TOUCHPAD_WATCH=5 TOUCHPAD_STEP=0.1
+      { sleep 1.5; echo ' 46: 9 2 IR-IO-APIC 46-fasteoi MSFT0001:00' >interrupts.new; mv interrupts.new interrupts; } &
+      expect "the first interrupt is timed" "$full" false false true false
+      # The watcher outlives the signals here; its line comes after them.
+      for _ in $(seq 50); do grep -q 'first interrupt' log && break; sleep 0.1; done
+      grep -Eq 'first interrupt [0-9]+\.[0-9]s after the cycle' log || { cat log >&2; exit 1; }
+      touch "$out"
+    '';
+
   # Back up a marker tree with main's effective paths and excludes, restore it,
   # and require each marker to be present or absent. This catches an exclude
   # that swallows a listed path, which a paths-only invariant cannot see.
@@ -1021,6 +1115,7 @@ in
     restic-restore-canary-behaviour = restoreCanaryBehaviour;
     restic-wait-repo-behaviour = resticWaitRepoBehaviour;
     lid-battery-suspend-behaviour = lidBatterySuspendBehaviour;
+    touchpad-lid-revive-behaviour = touchpadLidReviveBehaviour;
     nixos-switch-main-arguments = switchMainRefusesBadArguments;
   };
 }
