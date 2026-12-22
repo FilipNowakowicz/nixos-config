@@ -76,6 +76,9 @@ LINK = re.compile(
     r"(?:ftps?|gemini|file|git|gopher|https?|ircs?|sftp|ssh|kitty|mailto|news)://\S{3}"
 )
 SHELL = "quiet-shell"
+# A little over cursor:inactive_timeout in home/files/hypr/hyprland.lua, in seconds.
+CURSOR_TIMEOUT = 3.2
+
 # The label's size. The click lands in its middle.
 TAG = (26, 20)
 
@@ -361,17 +364,54 @@ def tell(text):
     subprocess.run(["hyprctl", "notify", "-1", "1500", "0", text], capture_output=True)
 
 
+def show_cursor(shown):
+    config = f"hl.config({{ cursor = {{ invisible = {str(not shown).lower()} }} }})"
+    subprocess.run(["hyprctl", "eval", config], capture_output=True)
+
+
+def click(command, lock):
+    """Run wl-kbptr without the cursor appearing on what it clicks.
+
+    It clicks by moving the real cursor there, which Hyprland then shows until
+    cursor:inactive_timeout. So keep it hidden for that long, or until the mouse moves.
+    Returns whether to show it again: not if the next hints are up, which will."""
+    show_cursor(False)
+    if subprocess.run(command).returncode:
+        return True  # nothing was chosen
+    at, end = hyprland("cursorpos"), time.monotonic() + CURSOR_TIMEOUT
+    fcntl.flock(lock, fcntl.LOCK_UN)  # the next hints need not wait
+    while time.monotonic() < end and hyprland("cursorpos") == at:
+        time.sleep(0.03)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return False
+    return True
+
+
 def main():
     button = next((a for a in sys.argv[1:] if not a.startswith("-")), "left")
-    everything, printing = "--all" in sys.argv, "--print" in sys.argv
-    if not printing:
-        # Held until wl-kbptr exits, so pressing the keys again cannot start a second.
-        lock = os.open(f"{os.environ['XDG_RUNTIME_DIR']}/click-hints", os.O_CREAT | os.O_RDWR, 0o600)
+    everything = "--all" in sys.argv
+    if "--print" in sys.argv:
+        hint(button, everything, None)
+        return
+    # Held while the hints are up, so pressing the keys again cannot start a second.
+    with open(f"{os.environ['XDG_RUNTIME_DIR']}/click-hints", "w") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return
-        os.set_inheritable(lock, True)
+        show = True
+        try:
+            # None if there was nothing to click: the hints before may have left it hidden.
+            show = hint(button, everything, lock) is not False
+        finally:
+            if show:
+                show_cursor(True)
+
+
+def hint(button, everything, lock):
+    """Label what is on the screen and click one, or list the places without a lock."""
     focused = hyprland("activewindow")
     monitors = hyprland("monitors")
     monitor = next((m for m in monitors if m["focused"]), monitors[0])
@@ -396,7 +436,7 @@ def main():
                 above.append(box)
     except (OSError, LookupError, TimeoutError) as error:
         print(f"click-hints: {error!r}", file=sys.stderr)
-    if printing:
+    if lock is None:
         print("\n".join("{2}x{3}+{0}+{1}".format(*a) for a in areas))
         return
     command = ["wl-kbptr", "-O", monitor["name"], "-o", f"mode_click.button={button}"]
@@ -418,7 +458,7 @@ def main():
             return
         x, y = seen[0] - screen[0], seen[1] - screen[1]
         command += ["-r", f"{seen[2]}x{seen[3]}+{x}+{y}", "-o", "mode_floating.source=detect"]
-    os.execvp(command[0], command)
+    return click(command, lock)
 
 
 if __name__ == "__main__":
