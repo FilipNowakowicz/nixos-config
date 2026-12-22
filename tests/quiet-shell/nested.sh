@@ -82,7 +82,9 @@ export WAYLAND_DISPLAY
 WAYLAND_DISPLAY=$(find "$rt" -maxdepth 1 -type s -name 'wayland-*' | head -1 | xargs basename)
 export PATH="$run/bin:$PATH"
 echo "$HYPRLAND_INSTANCE_SIGNATURE" >"$run/signature"
-env | grep -E '^(HYPRLAND_INSTANCE_SIGNATURE|WAYLAND_DISPLAY|XDG_RUNTIME_DIR|QUIET_|PATH|DBUS)' >"$run/env"
+# q.sh passes the session token on, so Agent Desktop stops what q.sh started when
+# it destroys the session, even an app that outlives the compositor.
+env | grep -E '^(AGENT_DESKTOP_SESSION_TOKEN|HYPRLAND_INSTANCE_SIGNATURE|WAYLAND_DISPLAY|XDG_RUNTIME_DIR|QUIET_|PATH|DBUS)' >"$run/env"
 [[ -n ${QUIET_WALLPAPER:-} ]] && swaybg -m fill -i "$QUIET_WALLPAPER" &
 # Keep retrying so a QML error can be fixed without restarting the compositor.
 while true; do

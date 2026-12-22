@@ -3,8 +3,11 @@
 import ast
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
+import tempfile
+import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -102,6 +105,49 @@ class RestartTests(unittest.TestCase):
         scope["restart_shell"]()
         self.assertEqual(private.wait(timeout=5), -15)
         self.assertIsNone(live.poll())
+
+
+FAKE_HYPRLAND = """#!{python}
+import os, socket, time
+run = os.environ["XDG_RUNTIME_DIR"]
+os.makedirs(run + "/hypr/sig")
+sockets = [socket.socket(socket.AF_UNIX) for _ in range(2)]
+sockets[0].bind(run + "/wayland-1")
+sockets[1].bind(run + "/hypr/sig/.socket.sock")
+time.sleep(60)
+"""
+
+
+@unittest.skipUnless(Path(f"/run/user/{os.getuid()}").is_dir(), "nested.sh needs a user runtime directory")
+class LauncherTests(unittest.TestCase):
+    def test_commands_carry_the_session_token(self):
+        # Agent Desktop finds a session's processes by this token.
+        here = Path(__file__).resolve().parent
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        fake = root / "tools" / "Hyprland"
+        fake.parent.mkdir()
+        fake.write_text(FAKE_HYPRLAND.replace("{python}", sys.executable))
+        fake.chmod(0o755)
+        env = dict(
+            os.environ,
+            PATH=f"{fake.parent}:{os.environ['PATH']}",
+            WAYLAND_DISPLAY="/nonexistent",
+            QUIET_COMMAND="true",
+            AGENT_DESKTOP_SESSION_TOKEN="test-token",
+        )
+        run = root / "run"
+        nested = subprocess.Popen(["bash", here / "nested.sh", run], env=env)
+        self.addCleanup(nested.wait, 10)
+        self.addCleanup(nested.terminate)
+        deadline = time.monotonic() + 15
+        while not (run / "env").exists() or "WAYLAND_DISPLAY" not in (run / "env").read_text():
+            self.assertLess(time.monotonic(), deadline, "nested.sh did not start")
+            time.sleep(0.1)
+        time.sleep(0.2)
+        del env["AGENT_DESKTOP_SESSION_TOKEN"]
+        shown = subprocess.check_output(["bash", here / "q.sh", run, "printenv", "AGENT_DESKTOP_SESSION_TOKEN"], env=env, text=True)
+        self.assertEqual(shown.strip(), "test-token")
 
 
 if __name__ == "__main__":

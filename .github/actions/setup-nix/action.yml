@@ -55,7 +55,7 @@ runs:
   using: composite
   steps:
     - name: Install Nix
-      uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
       with:
         nix_path: nixpkgs=channel:nixos-unstable
         extra_nix_config: |
@@ -67,6 +67,15 @@ runs:
           keep-env-derivations = true
           keep-outputs = true
           ${{ inputs.extra-nix-config }}
+
+    # Ubuntu's AppArmor stops unconfined programs from using user namespaces, which
+    # builds that call `unshare` need (systemd-repart in the lanzaboote test image).
+    - name: Allow user namespaces in builds
+      shell: bash
+      run: |
+        if [[ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]]; then
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+        fi
 
     - name: Restore Nix store cache
       id: store-cache

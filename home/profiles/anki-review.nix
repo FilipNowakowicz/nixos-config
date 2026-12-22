@@ -31,6 +31,8 @@ in
       ExecStart = lib.getExe review;
       Restart = "on-failure";
       RestartSec = 30;
+      # uv exits 143 when systemd stops the server, which is not a failure.
+      SuccessExitStatus = 143;
     };
     Install.WantedBy = [ "default.target" ];
   };
