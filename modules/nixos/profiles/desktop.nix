@@ -51,6 +51,10 @@
       enableSystemSlice = true;
       enableUserSlices = true;
     };
+    # Pressure alone can stay under those slices' limit while the machine is already
+    # unusable: on 2026-12-22 a runaway test filled swap and kept it full for three
+    # minutes at about 40%. Past 90% of both memory and swap, end what uses most swap.
+    systemd.slices."-".sliceConfig.ManagedOOMSwap = "kill";
 
     # ── XDG Portals ────────────────────────────────────────────────────────
     xdg.portal = {
