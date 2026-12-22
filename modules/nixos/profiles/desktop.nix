@@ -51,22 +51,24 @@
       };
     };
 
-    # Firefox and Qt apps use that bus only while it says a reader is there. Its
-    # daemon forgets this on every start and no longer reads the GNOME setting.
-    systemd.user.services.at-spi-dbus-bus.serviceConfig.ExecStartPost =
-      "${pkgs.systemd}/bin/busctl --user set-property org.a11y.Bus /org/a11y/bus org.a11y.Status IsEnabled b true";
+    systemd = {
+      # Firefox and Qt apps use that bus only while it says a reader is there. Its
+      # daemon forgets this on every start and no longer reads the GNOME setting.
+      user.services.at-spi-dbus-bus.serviceConfig.ExecStartPost =
+        "${pkgs.systemd}/bin/busctl --user set-property org.a11y.Bus /org/a11y/bus org.a11y.Status IsEnabled b true";
 
-    # Kill memory-pressure offenders in userspace before the interactive machine
-    # reaches a kernel OOM or becomes too wedged to recover.
-    systemd.oomd = {
-      enable = true;
-      enableSystemSlice = true;
-      enableUserSlices = true;
+      # Kill memory-pressure offenders in userspace before the interactive machine
+      # reaches a kernel OOM or becomes too wedged to recover.
+      oomd = {
+        enable = true;
+        enableSystemSlice = true;
+        enableUserSlices = true;
+      };
+      # Pressure alone can stay under those slices' limit while the machine is already
+      # unusable: on 2026-12-22 a runaway test filled swap and kept it full for three
+      # minutes at about 40%. Past 90% of both memory and swap, end what uses most swap.
+      slices."-".sliceConfig.ManagedOOMSwap = "kill";
     };
-    # Pressure alone can stay under those slices' limit while the machine is already
-    # unusable: on 2026-12-22 a runaway test filled swap and kept it full for three
-    # minutes at about 40%. Past 90% of both memory and swap, end what uses most swap.
-    systemd.slices."-".sliceConfig.ManagedOOMSwap = "kill";
 
     # ── XDG Portals ────────────────────────────────────────────────────────
     xdg.portal = {
