@@ -70,6 +70,9 @@ let
 
       # The greeter account has no home to write to.
       export HOME=$XDG_RUNTIME_DIR
+      # The desktop's pointer (home/profiles/desktop.nix), not Hyprland's own.
+      export XCURSOR_THEME=Bibata-Modern-Classic XCURSOR_SIZE=24
+      export XCURSOR_PATH=${pkgs.bibata-cursors}/share/icons
       export QUIET_COLORS=${themes}/$theme/colors.json
       export LOGIN_BACKGROUND=${themes}/$theme/background.jpg
       export LOGIN_UI=${loginUi}
