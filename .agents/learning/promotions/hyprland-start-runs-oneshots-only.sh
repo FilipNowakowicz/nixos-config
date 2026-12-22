@@ -17,6 +17,7 @@ oneshots = {
     "hypr-display-mode",                   # applies a monitor layout, exits
     "hypr-spotify-autostart",              # starts Spotify hidden, exits
     "notify-send",                         # posts one notification
+    "pkill",                               # closes the click hints, exits
     "quiet-shell-ipc",                     # one call into the running shell
     "wallpaper-show",                      # asks the wallpaper daemon to redraw
 }

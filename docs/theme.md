@@ -37,7 +37,7 @@ Each theme is a small Nix attrset:
 for each, generates under `~/.config/themes/<name>/`:
 
 - `kitty-theme.conf`, `hypr-colors.lua`, `hyprlock-colors.conf`,
-  `zathura-colors`, a `wallpaper` symlink,
+  `zathura-colors`, `wl-kbptr.conf` (the SUPER+G click hints), a `wallpaper` symlink,
 - `quiet-colors.json` — the shell's colours plus every theme's title, palette
   and a wallpaper thumbnail for its picker,
 - `nvim-palette.lua` — a base16 scheme derived from `colors` and `ansiColors`,

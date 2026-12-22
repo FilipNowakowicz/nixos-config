@@ -75,7 +75,7 @@
     # Large GUI apps; CI's lean profile skips them.
     ++ lib.optionals (!config.fleet.skipHeavyPackages) [
       anki
-      chromium
+      (callPackage ../../../packages/click-hints/describe-controls.nix { } chromium)
     ];
 
   services.easyeffects = {
