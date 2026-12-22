@@ -64,7 +64,8 @@ let
     text = ''
       rm -f ${passwordFlag} ${launchedFlag}
       theme=
-      read -r theme <${themeFile} || true
+      # Missing until a theme has been picked; the error would show on the tty.
+      read -r theme 2>/dev/null <${themeFile} || true
       [[ $theme =~ ^[a-z0-9-]+$ && -d ${themes}/$theme ]] || theme=${defaultTheme}
 
       # The greeter account has no home to write to.
