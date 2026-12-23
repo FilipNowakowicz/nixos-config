@@ -23,5 +23,6 @@ pkgs.runCommand "on-builder-contract"
     bash "$src/scripts/test-builder-move.sh"
     bash "$src/scripts/test-builder-spec.sh"
     bash "$src/scripts/test-on-worker.sh"
+    bash "$src/scripts/test-worker-job.sh"
     touch "$out"
   ''

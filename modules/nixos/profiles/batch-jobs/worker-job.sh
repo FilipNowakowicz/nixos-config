@@ -6,11 +6,17 @@
 name=$1
 command=$2
 dir="$HOME/jobs/$name"
-mkdir -p "$dir"
-rm -f "$dir/exit"
-printf '%s\n' "$command" >"$dir/command"
-printf '%s\n' "$PWD" >"$dir/workdir"
-date +%s >"$dir/started"
+started=$(date +%s)
+# With a full disk none of these can be written. That must not end the script:
+# the finish message below is then the only sign of what happened.
+saved=1
+save() { # $1=file name $2=content
+  { printf '%s\n' "$2" >"$dir/$1"; } 2>/dev/null || saved=0
+}
+{ mkdir -p "$dir" && rm -f "$dir/exit"; } || saved=0
+save command "$command"
+save workdir "$PWD"
+save started "$started"
 
 # NOTIFY_URL and NOTIFY_TAGS come from the worker-job wrapper (default.nix);
 # on-worker seeds the builder's publish-only token on every run.
@@ -29,12 +35,14 @@ trap ':' TERM
 
 rc=0
 bash -lc "$command" >>"$dir/log" 2>&1 || rc=$?
-printf '%s\n' "$rc" >"$dir/exit"
+save exit "$rc"
 
-minutes=$((($(date +%s) - $(<"$dir/started")) / 60))
+minutes=$((($(date +%s) - started) / 60))
+note=
+((saved)) || note="; its record in ~/jobs/$name is incomplete (is the worker's disk full?)"
 if [[ $rc == 0 ]]; then
-  notify "finished in ${minutes}m" default
+  notify "finished in ${minutes}m$note" default
 else
-  notify "failed with exit $rc after ${minutes}m" high
+  notify "failed with exit $rc after ${minutes}m$note" high
 fi
 exit "$rc"
