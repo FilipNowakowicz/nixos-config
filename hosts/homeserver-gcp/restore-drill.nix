@@ -33,6 +33,7 @@ let
 
   scratchRoot = "/var/lib/restore-drill";
 
+  checkGrafanaSnapshot = import ./grafana-snapshot-check.nix { inherit pkgs; };
   grafanaPkg = config.services.grafana.package;
   adguardPkg = config.services.adguardhome.package;
 
@@ -97,8 +98,10 @@ let
 
     # ── Grafana ────────────────────────────────────────────────────────────
     # Restored snapshot ships grafana.db.backup (consistent); promote it into
-    # grafana.db inside scratch so Grafana opens the recovered database.
+    # grafana.db inside scratch so Grafana opens the recovered database. Check
+    # it first: Grafana fills an empty one and then reports itself healthy.
     gf_data="$target/var/lib/grafana"
+    ${checkGrafanaSnapshot} "$gf_data/grafana.db.backup"
     ${pkgs.coreutils}/bin/cp "$gf_data/grafana.db.backup" "$gf_data/grafana.db"
 
     echo "restore-drill: starting Grafana against restored data"

@@ -372,7 +372,8 @@ with Tailscale down the host looks unreachable. The remaining channels are:
 - **Restore canary** — `restic-restore-canary-b2.service` restores the latest
   `/var/lib/restic-backup-canary/homeserver-gcp.txt` from B2 (writes
   `restic_last_restore_test_timestamp_seconds`) **and** restores the Grafana
-  `grafana.db.backup`, running `PRAGMA integrity_check` on it. A corrupt
+  `grafana.db.backup`, running `PRAGMA integrity_check` on it and
+  requiring data in it (`grafana-snapshot-check.nix`). A corrupt or empty
   backup fails the daily canary instead of surfacing during a real restore.
 - **Full-service restore drill** — `restore-drill-b2.service` (quarterly timer,
   also runnable on demand via `systemctl start restore-drill-b2.service`)
