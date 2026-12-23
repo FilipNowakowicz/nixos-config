@@ -162,9 +162,11 @@ mkdir -p "$CLOUD.home/work/repo-$(printf '%s' "$toplevel" | sha256sum | cut -c1-
 # One quoted CMD is shell code, as with plain ssh; several words stay one
 # command, so their metacharacters are data. The same holds for run.
 [[ $(cd "$test_dir/repo" && on-worker ssh 'echo a; echo b | tr b c') == $'a\nc' ]]
+# shellcheck disable=SC2016 # literal on purpose
 [[ $(cd "$test_dir/repo" && on-worker ssh echo 'a; echo b' '$HOME') == 'a; echo b $HOME' ]]
 worker_tool systemctl 'exit 1'
 worker_tool worker-job ''
+# shellcheck disable=SC2016 # expanded by the stub
 worker_tool systemd-run 'printf "%s\n" "${@: -1}" >"$CLOUD.command"'
 run_job() { (cd "$test_dir/repo" && HOME="$CLOUD.home" on-worker run -n t -- "$@") >/dev/null 2>&1; }
 run_job 'echo a; echo b | tr b c'
