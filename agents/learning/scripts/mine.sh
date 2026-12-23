@@ -74,7 +74,15 @@ if [[ ${1:-} == --self-test ]]; then
   expect "out of usage for too long" 1 80 1 "$limit"
   expect "another error" 1 30 1 '{"is_error":true,"api_error_status":401,"result":"Invalid token"}'
   expect "no output" 1 30 1 ''
+  # last-mined is when the pass began, so what a session writes while the miner
+  # runs (here for over a second) is in the next digest.
+  printf '#!%s\ncat >/dev/null; sleep 1.1; date +%%s >"$STUB/written"; cat "$STUB/claude.json"\n' "$BASH" >"$tmp/bin/claude"
   expect "the fallback works" 0 30 0 '{"structured_output":{"candidates":[]},"usage":{}}'
+  (($(<"$tmp/state/agent-learning/last-mined") < $(<"$tmp/written"))) || {
+    echo "mine.sh self-test: a session written while mining is skipped" >&2
+    exit 1
+  }
+  printf '#!%s\ncat >/dev/null; cat "$STUB/claude.json"; exit "$(cat "$STUB/claude.rc")"\n' "$BASH" >"$tmp/bin/claude"
   AGENT_LEARNING_MINER=claude expect "claude only" 75 30 1 "$limit"
   echo "mine.sh self-test: ok"
   exit 0
@@ -130,7 +138,7 @@ else
   sessions=${sessions:-0}
   log "digest: $(sed -n 2p "$run/digest.md")"
   if [[ $sessions -eq 0 ]]; then
-    date +%s >"$state/last-mined"
+    echo "$started" >"$state/last-mined"
     metric kind '"mine"' sessions 0 digest_bytes "$(wc -c <"$run/digest.md")" seconds "$(($(date +%s) - started))" filed 0
     log "no sessions since the last pass; nothing to mine"
     trap - EXIT
@@ -251,7 +259,9 @@ while IFS= read -r c; do
     cp "$run/candidate.yml" "$run/invalid-$id.yml"
   fi
 done < <(jq -c '.candidates[]' "$run/miner.json")
-date +%s >"$state/last-mined"
+# When this pass began, not now: a session last written to while the miner ran
+# is not in the digest, and would be older than the next pass looks.
+echo "$started" >"$state/last-mined"
 
 metric kind '"mine"' agent "\"$agent\"" sessions "$sessions" \
   digest_bytes "$(wc -c <"$run/digest.md")" prompt_bytes "$(wc -c <"$run/miner-prompt.md")" \
