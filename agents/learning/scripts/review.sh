@@ -113,6 +113,7 @@ printf '%s' '{"usage":{"input_tokens":1,"output_tokens":1,"cache_read_input_toke
   "structured_output":{"decisions":[{"id":"c1","decision":"promoted","reason":"good"}],"pr_title":"Add the lesson","pr_summary":"One lesson."}}'
 STUB
   cat >"$tmp/bin/gh" <<'STUB'
+[[ "$1 $2" != "pr create" || ! -e $STUBS/slow ]] || { echo $$ >"$STUBS/hanging"; exec sleep 20; }
 [[ ! -e $STUBS/offline ]] || { echo "error connecting to api.github.com" >&2; exit 1; }
 case "$1 $2" in
 "repo view") echo owner/repo ;;
@@ -202,16 +203,20 @@ STUB
   touch "$tmp/hang"
   # All of it gets the signal, as in a unit: its process group, and the
   # reviewer, which `timeout` puts in another.
-  set -m
-  review &
-  job=$!
-  set +m
-  for _ in $(seq 100); do
-    [[ ! -s $tmp/hanging ]] || break
-    sleep 0.1
-  done
-  kill -TERM -- "-$job" "$(<"$tmp/hanging")"
-  ! wait "$job" || fail "a stopped review succeeded"
+  stop_while_hanging() {
+    rm -f "$tmp/hanging"
+    set -m
+    review &
+    job=$!
+    set +m
+    for _ in $(seq 100); do
+      [[ ! -s $tmp/hanging ]] || break
+      sleep 0.1
+    done
+    kill -TERM -- "-$job" "$(<"$tmp/hanging")"
+    ! wait "$job" || fail "a stopped review succeeded"
+  }
+  stop_while_hanging
   # The batch's own clean-up can end after the script.
   for _ in $(seq 50); do
     [[ -n $(branches "$tmp/home/nix") ]] || break
@@ -219,6 +224,22 @@ STUB
   done
   rm "$tmp/hang"
   parked "stopped"
+
+  # Stopped once the work is committed, but before its PR is open: the branch
+  # stays, and the parked batch names it.
+  reset
+  candidate c1 open scripts
+  touch "$tmp/slow"
+  stop_while_hanging
+  for _ in $(seq 50); do
+    ! grep -q '^status: deferred' "$tmp/inbox/c1.yml" || break
+    sleep 0.1
+  done
+  rm "$tmp/slow"
+  kept=$(branches "$tmp/home/nix")
+  [[ -n $kept ]] || fail "stopped while publishing: the reviewer's work is gone"
+  [[ $(git -C "$tmp/home/nix" show "$kept:docs.md") == lesson ]] || fail "stopped while publishing: the branch lacks the work"
+  grep -q "$kept" "$tmp/inbox/c1.yml" || fail "stopped while publishing: the batch does not name the branch: $(cat "$tmp/inbox/c1.yml")"
 
   echo "review.sh self-test passed"
   exit 0
@@ -381,7 +402,6 @@ publish() { # gh pr create arguments
 # within the hour.
 keep_branch() {
   local note="reviewed, but the PR could not be opened; the work is on the local branch $branch in $rp"
-  touch "$run/keep-branch"
   # shellcheck disable=SC2086 # ids are words
   park "$note" $batch_ids
   log "reviewer $n: $note"
@@ -400,15 +420,16 @@ salvage() {
   jq -r '.result // ""' "$run/reviewer-raw.json" >"$run/reviewer-result.md" 2>/dev/null || true
   git -C "$wt" add -A
   if ! git -C "$wt" diff --cached --quiet; then
+    touch "$run/keep-branch" # until the PR has it: a stop would delete the branch
     git -C "$wt" commit -q --no-verify -m "Learning review batch $n (unfinished): decisions missing" \
       -m "The reviewer's work, kept because its structured output was missing. Review before merging."
     body=$(printf 'The learning reviewer for batch %s finished without its structured decisions, so nothing was archived. Its changes are on this branch; its last message is below. Candidates: %s\n\n---\n\n%s\n\nOpened by the learning review (agent-learning-review), refs #673.\n' \
       "$n" "$batch_ids" "$(cat "$run/reviewer-result.md")")
     if publish --draft --title "Learning review batch $n needs a look: decisions missing" --body "$body"; then
       note="$note; its work is in $url"
+      rm -f "$run/keep-branch"
     else
       url=
-      touch "$run/keep-branch"
       note="$note; the PR could not be opened, its work is on the local branch $branch in $rp"
     fi
   fi
@@ -428,8 +449,10 @@ salvage() {
 # waits: until the day after tomorrow, as "tomorrow" can be minutes away.
 # Uses review_batch's locals.
 park_crashed() { # $1=what happened
+  local note=$1
+  [[ ! -e $run/keep-branch ]] || note="$note; its work is on the local branch $branch in $rp"
   # shellcheck disable=SC2086 # ids are words
-  park_days=2 park "$1; see $run" $batch_ids
+  park_days=2 park "$note; see $run" $batch_ids
 }
 
 # Parks a batch that cannot be reviewed now for $park_days days, with the reason.
@@ -561,12 +584,14 @@ review_batch() { # $1=batch number, $2=space-separated ids, $3=repo name, $4=1 i
 
   # A worktree never entered through `nix develop` has no pre-commit config;
   # merge-gate runs the hooks.
+  touch "$run/keep-branch" # until the PR has it: a stop would delete the branch
   git -C "$wt" commit -q --no-verify -m "$title" -m "Learning review: $summary."
   if ! publish --title "$title" --body-file "$run/pr-body.md"; then
     record null
     keep_branch
     return 1
   fi
+  rm -f "$run/keep-branch"
 
   # Only the primary repo has merge-gate behind its agent surface; every other
   # repo's PR waits for the user.

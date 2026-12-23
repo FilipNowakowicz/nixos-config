@@ -45,9 +45,12 @@ pkgs.writeShellScript "sqlite-snapshots" ''
   mkdir -p ${stateDir}
   new=()
 
-  snapshot() { # $1=name $2=database $3=copy script
-    [ -e "$2" ] || return 0
-    if ${asUser} "$3"; then
+  snapshot() { # $1=name $2=database $3=copy script $4=its copy
+    if [ ! -e "$2" ]; then
+      # Never used here, or gone since it was last copied.
+      [ -e "$4" ] || return 0
+      echo "$1-snapshot: $2 is missing" >&2
+    elif ${asUser} "$3"; then
       rm -f ${stateDir}/"$1".failed
       return 0
     fi
@@ -66,7 +69,7 @@ pkgs.writeShellScript "sqlite-snapshots" ''
   }
 
   ${lib.concatMapStrings (d: ''
-    snapshot ${d.name} ${d.db} ${copy d}
+    snapshot ${d.name} ${d.db} ${copy d} ${d.dir}/${baseNameOf d.db}
   '') databases}
   # Marked only once posted, so one that could not go out is tried tomorrow.
   if [ "''${#new[@]}" -gt 0 ]; then

@@ -1007,6 +1007,16 @@ let
       echo 'not a database, long enough to be read as a page header' > live/one.sqlite
       run
       posts 3 "a new failure after a good copy was not posted"
+
+      cp good live/one.sqlite
+      cp good live/two.sqlite
+      run
+      cp copies/two.sqlite before
+      rm live/two.sqlite
+      run
+      posts 4 "a database that disappeared was not posted"
+      grep -q 'Not copied: two\.' posts
+      cmp before copies/two.sqlite
       touch "$out"
     '';
 
