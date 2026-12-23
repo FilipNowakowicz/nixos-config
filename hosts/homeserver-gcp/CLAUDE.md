@@ -420,21 +420,23 @@ with Tailscale down the host looks unreachable. The remaining channels are:
   online in this host's `tailscale status` for 4 h (`tailnet-presence.timer`
   writes `tailscale_peer_online`); it needs no GCP credentials.
 - **AdGuard DNS failure** — AdGuard is the tailnet-wide DNS resolver (set via the
-  Tailscale admin DNS nameserver override), so its loss takes resolution down for
-  every client. The two failure modes are not equal:
+  Tailscale admin DNS nameserver override), so its loss leaves every client on
+  the unfiltered fallback below. The two failure modes are not equal:
   - **Service crash** — self-heals. The unit carries `Restart=always` /
     `RestartSec=10` (nixpkgs default), so a crashed `adguardhome.service` is back
     within ~10 s with no human action; the gap is seconds. The failed-unit alert
     still fires within 2 min through Prometheus/Alertmanager.
   - **Total VM death** — the only mode needing intervention. The off-box
-    heartbeat pages you; recovery is a ~30 s step: Tailscale admin → DNS, remove
-    the nameserver override so clients fall back to their default resolver.
+    heartbeat pages you. Clients still have the fallback below; if lookups are
+    slow or fail, remove this server's nameserver in Tailscale admin → DNS.
 
-  An automatic fallback (a second global nameserver) was deliberately **not**
-  added — Tailscale load-balances global nameservers rather than treating extras
-  as cold backups, so a public secondary would leak unfiltered (or custom-rule
-  breaking) queries during normal operation. The residual single-point-of-failure
-  is an accepted, recorded decision documented here.
+  The tailnet has a second global nameserver, set in the Tailscale admin
+  console: Cloudflare (`1.1.1.1` and its other addresses). It replaced Quad9 on
+  2026-12-23, because Quad9 refuses all clients in France since 2026-11-24, so
+  lookups failed there whenever this server was slow. Tailscale does not keep
+  the extra nameserver as a cold standby, so some queries can reach Cloudflare
+  unfiltered while AdGuard is up. AdGuard's own upstreams (`adguard.nix`) are
+  separate and still use Quad9 first.
 
 - **AdGuard web UI** — HTTPS on port 3001 (proxied by nginx using the Tailscale cert). AdGuard itself binds to `127.0.0.1:13001`. Login: `admin`; password material is managed through the sops-backed AdGuard configuration.
 - **Memory-heavy maintenance oneshots must be contained** — this is a sub-4GB
