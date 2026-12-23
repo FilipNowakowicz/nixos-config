@@ -22,6 +22,23 @@ sudo virsh shutdown Whonix-Workstation
 sudo virsh shutdown Whonix-Gateway
 ```
 
-Updates inside the VMs: log out of the `user` session, log in as `sysmaint`
-(no password), run `upgrade-nonroot`. The `user-sysmaint-split` feature blocks
-`sudo` from the normal `user` account by design.
+Start the Gateway before the Workstation, which has no Tor route without it.
+
+`virsh shutdown` can be ignored by the guests. Shut down from inside instead:
+`systemctl poweroff` in a terminal, or `Shut Down` in the System Maintenance
+Panel. Before a last-resort `virsh destroy`, take a snapshot with
+`virsh snapshot-create-as <vm> <name>`.
+
+### Updates
+
+The `user-sysmaint-split` feature blocks `sudo` for the normal `user` account
+and rejects a `sysmaint` login in a normal boot, so updates need their own boot
+mode, in both VMs:
+
+1. Reboot the VM and pick `PERSISTENT Mode | SYSMAINT Session` in its boot menu.
+2. In the System Maintenance Panel, click `Install Updates` (it runs
+   `upgrade-nonroot`) and confirm.
+3. Reboot into the default `PERSISTENT Mode | USER Session`.
+
+The Workstation downloads through the Gateway, so keep the Gateway running
+while the Workstation updates.
