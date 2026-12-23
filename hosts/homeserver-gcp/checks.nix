@@ -144,6 +144,7 @@ in
     homeserver-backup-prepare =
       let
         prepare = nixosConfigurations.homeserver-gcp.config.services.restic.backups.b2.backupPrepareCommand;
+        checkSnapshot = import ./grafana-snapshot-check.nix { inherit pkgs; };
       in
       pkgs.runCommand "homeserver-backup-prepare"
         {
@@ -151,14 +152,25 @@ in
           passAsFile = [ "prepare" ];
         }
         ''
-          mkdir -p lib/{restic-backup-canary,restic-staging,grafana,AdGuardHome}
+          mkdir -p lib/{restic-backup-canary,restic-staging,grafana/data,AdGuardHome}
           substitute "$preparePath" prepare --replace-fail /var/lib "$PWD/lib"
           chmod +x prepare
           echo config >lib/AdGuardHome/AdGuardHome.yaml
-          ${lib.getExe pkgs.sqlite} lib/grafana/grafana.db 'CREATE TABLE t (x);'
+          ${lib.getExe pkgs.sqlite} lib/grafana/data/grafana.db 'CREATE TABLE org (id); INSERT INTO org VALUES (1);'
           ./prepare
           cmp lib/AdGuardHome/AdGuardHome.yaml lib/restic-staging/adguardhome/AdGuardHome.yaml
-          test -s lib/grafana/grafana.db.backup
+          ${checkSnapshot} lib/grafana/grafana.db.backup
+
+          # What the restore canary and drill must refuse.
+          touch empty.db
+          ${lib.getExe pkgs.sqlite} no-org.db 'CREATE TABLE org (id);'
+          head -c 5000 /dev/urandom >corrupt.db
+          for db in empty.db no-org.db corrupt.db missing.db; do
+            if ${checkSnapshot} "$db"; then
+              echo "FAIL: the restore check accepted $db" >&2
+              exit 1
+            fi
+          done
 
           mv lib/AdGuardHome lib/gone
           if ./prepare; then
@@ -167,9 +179,15 @@ in
           fi
           mv lib/gone lib/AdGuardHome
 
-          echo 'not a database, long enough to be read as a page header' >lib/grafana/grafana.db
+          echo 'not a database, long enough to be read as a page header' >lib/grafana/data/grafana.db
           if ./prepare; then
             echo "FAIL: Grafana's snapshot failed, but the prepare step succeeded" >&2
+            exit 1
+          fi
+
+          rm lib/grafana/data/grafana.db
+          if ./prepare; then
+            echo "FAIL: Grafana's database is missing, but the prepare step succeeded" >&2
             exit 1
           fi
           touch "$out"

@@ -9,6 +9,9 @@ let
   canaryFile = "${canaryDir}/homeserver-gcp.txt";
   canaryContent = "restic restore canary: homeserver-gcp";
   inherit (config.lib.profiles.observability) mkPromScript nodeExporterTextfileDir;
+  # Not directly under /var/lib/grafana: Grafana keeps it in data/.
+  grafanaDb = config.services.grafana.settings.database.path;
+  checkGrafanaSnapshot = import ./grafana-snapshot-check.nix { inherit pkgs; };
   metric = (import ../../lib/backup-evidence.nix).metrics.restoreTest;
 in
 {
@@ -62,8 +65,7 @@ in
               --no-cache \
               dump --path /var/lib/grafana latest /var/lib/grafana/grafana.db.backup \
               > "$workdir/grafana.db"
-            integrity=$(${pkgs.sqlite}/bin/sqlite3 "$workdir/grafana.db" 'PRAGMA integrity_check;')
-            [ "$integrity" = "ok" ]
+            ${checkGrafanaSnapshot} "$workdir/grafana.db"
 
             ${mkPromScript {
               name = "restic_restore_canary.prom";
@@ -108,7 +110,7 @@ in
       # connect the account again.
       "/var/lib/spotify-poller/raw"
     ];
-    # Grafana keeps live SQLite state (grafana.db + WAL) at /var/lib/grafana.
+    # Grafana keeps live SQLite state (grafana.db + WAL) in /var/lib/grafana/data.
     # Backing up the live file risks capturing a torn mid-write state, so emit a
     # consistent snapshot with sqlite3 .backup and exclude the live db/WAL files.
     #
@@ -127,12 +129,16 @@ in
       ${pkgs.rsync}/bin/rsync -a --delete --no-owner --no-group /var/lib/AdGuardHome/ /var/lib/restic-staging/adguardhome/ || rc=$?
       [ "$rc" -eq 0 ] || [ "$rc" -eq 24 ] || exit "$rc"
 
-      ${pkgs.sqlite}/bin/sqlite3 /var/lib/grafana/grafana.db ".backup '/var/lib/grafana/grafana.db.backup'"
+      # sqlite3 would create a missing database and back up nothing, which is
+      # what happened here until 2026-12 with a wrong path.
+      [ -s ${grafanaDb} ] || { echo "no Grafana database at ${grafanaDb}" >&2; exit 1; }
+      ${pkgs.sqlite}/bin/sqlite3 ${grafanaDb} ".backup '/var/lib/grafana/grafana.db.backup'"
+      ${checkGrafanaSnapshot} /var/lib/grafana/grafana.db.backup
     '';
     exclude = [
-      "/var/lib/grafana/grafana.db"
-      "/var/lib/grafana/grafana.db-wal"
-      "/var/lib/grafana/grafana.db-shm"
+      grafanaDb
+      "${grafanaDb}-wal"
+      "${grafanaDb}-shm"
       # AdGuard's query log (90-day retention, tailnet-wide DNS traffic) is
       # 289M+ and growing — it's the main driver behind the B2 storage-cap
       # exhaustion that stopped backups on 2026-07-11. It's rewritten whole

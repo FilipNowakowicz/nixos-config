@@ -115,13 +115,13 @@ restic restore "$SNAP" --target "$TARGET/data" --include /var/lib/grafana
 db="$TARGET/data/var/lib/grafana/grafana.db.backup"
 test -s "$db"
 test "$(sqlite3 -readonly "$db" 'PRAGMA integrity_check;')" = ok
-sqlite3 -readonly "$db" 'SELECT COUNT(*) FROM dashboard;'
+sqlite3 -readonly "$db" 'SELECT COUNT(*) FROM org;' # at least 1
 ```
 
 For real recovery on the service host, stop Grafana after verifying the staged
 copy. Preserve the existing data directory, including any WAL and SHM files,
 as a rollback copy. Install the restored tree into a clean data directory,
-promote `grafana.db.backup` to `grafana.db` with owner and group `grafana` and
+promote `grafana.db.backup` to `data/grafana.db` with owner and group `grafana` and
 mode 0600, then start Grafana. Check `/api/health` and open a known dashboard.
 
 ## 3. Restore AdGuard Home

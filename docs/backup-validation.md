@@ -84,7 +84,8 @@ currently implemented on `homeserver-gcp` (`hosts/homeserver-gcp/backups.nix`):
 4. **Verify the database.** Before stamping anything, the same service proves a
    real database, not just a marker file: it restores the consistent
    Grafana snapshot (`grafana.db.backup`) from the `latest` snapshot and runs
-   `PRAGMA integrity_check`, asserting the result is `ok`.
+   `PRAGMA integrity_check`, asserting the result is `ok` and that the database
+   has its organisation: an empty file passes the integrity check.
 5. **Stamp.** Only after every check above passes does the service write
    `restic_last_restore_test_timestamp_seconds`.
 

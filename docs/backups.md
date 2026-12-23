@@ -153,7 +153,7 @@ Daily B2 backup with `critical` retention. Paths are `/var/lib/grafana`,
 `/var/lib/spotify-poller/raw` (not the refresh token beside it).
 Before backup, the job writes a known canary, copies `/var/lib/AdGuardHome/` into
 the staging directory with rsync, and creates a consistent Grafana SQLite copy
-at `/var/lib/grafana/grafana.db.backup`. It excludes the live `grafana.db`, its
+at `/var/lib/grafana/grafana.db.backup`. It excludes the live `data/grafana.db`, its
 WAL/SHM files, and staged AdGuard `data/querylog.json`. AdGuard staging avoids
 backing up only its public DynamicUser symlink; no service pause is configured
 for that rsync copy.
