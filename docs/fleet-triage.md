@@ -55,7 +55,8 @@ daily timer -----------(sweep)-------> queue/pending        |
   again: the recurrence is counted and noted on its incident at most once a
   day, with no model run. A failed run goes back to the queue with backoff
   (1 h, 3 h); after 3 failed attempts it is filed as unfinished, and the
-  fingerprint rests for a day.
+  fingerprint rests for a day. A sweep given up posts one notice, and no more
+  until a sweep has worked again.
 - **Caps and budget.** At most 6 runs and $10 per day (`maxRunsPerDay`,
   `maxSpendPerDayUsd`), 45 minutes per run, and no run while Claude's 5-hour
   usage is at 90% or more. Each run reserves its budget before it starts:

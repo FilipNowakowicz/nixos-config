@@ -451,6 +451,30 @@ grep -q 'Open incidents' "$STATE/prompt-$(claude_calls)" || fail "sweep prompt l
 [[ -n $(find "$tstate/lessons" -name '*sweep.yml') ]] || fail "sweep lesson not quarantined"
 [[ -s $(echo "$tstate"/runs/*sweep*/evidence/state.txt) ]] || fail "no evidence exported for the sweep"
 
+# A sweep that never answers is given up with one notice, not one a day.
+sweep_day() { # $1=id
+  jq -n --arg id "$1" --argjson at "$(date +%s)" \
+    '{kind: "sweep", host: "main", id: $id, event_time: $at, queued: $at, attempts: 0}' >"$tstate/queue/pending/$1.json"
+  triage drain
+  due_now
+  triage drain
+  due_now
+  triage drain
+}
+gave_up() { grep -c 'Title: Triage sweep gave up' "$STATE/ntfy.log" || true; }
+good=$(cat "$work/answer.json")
+echo '{"result": "I ran out of turns.", "total_cost_usd": 0.1}' >"$work/answer.json"
+dead=$(count dead)
+sweep_day day1
+[[ $(count dead) == $((dead + 1)) && $(gave_up) == 1 ]] || fail "a sweep was given up without a notice"
+sweep_day day2
+[[ $(count dead) == $((dead + 2)) && $(gave_up) == 1 ]] || fail "the give-up notice repeated"
+printf '%s' "$good" >"$work/answer.json"
+sweep_day day3
+echo '{"result": "I ran out of turns.", "total_cost_usd": 0.1}' >"$work/answer.json"
+sweep_day day4
+[[ $(gave_up) == 2 ]] || fail "no notice after sweeps had worked again"
+
 # ---------------------------------------------------------------- 10. replay
 mkdir -p "$work/fixtures"
 jq -n --arg rev "$(git -C "$HOME/nix" rev-parse HEAD)" '{incident: "t", rev: $rev,
