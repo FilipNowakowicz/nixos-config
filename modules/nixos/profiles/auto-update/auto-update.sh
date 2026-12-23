@@ -18,34 +18,64 @@ hold_file=$STATE_DIR/hold
 built_file=$STATE_DIR/built
 failed_file=$STATE_DIR/failed
 notified_file=$STATE_DIR/notified
+# The newest message ntfy could not take: priority, title, then the text.
+unsent_file=$STATE_DIR/unsent
 # A failed build is retried after this long, or at once for a newer commit.
 retry_failed_after=$((6 * 3600))
 
-log() { printf '%s\n' "$*"; }
+# To stderr: build() runs in a command substitution, which would swallow what
+# it logs on stdout, a failed build included.
+log() { printf '%s\n' "$*" >&2; }
 
 read_file() { [[ -r $1 ]] && printf '%s' "$(<"$1")"; }
+
+# post PRIORITY TITLE MESSAGE: status 1 when ntfy could not take it.
+post() {
+  local token
+  [[ -n $NTFY_URL ]] || return 0
+  if ! token=$(read_file "${CREDENTIALS_DIRECTORY:-/nonexistent}/ntfy_token"); then
+    log "no ntfy token; not posted"
+    return 0
+  fi
+  curl --fail --silent --show-error --max-time 10 --retry 2 --retry-delay 2 \
+    --config <(printf 'header = "Authorization: Bearer %s"\n' "$token") \
+    -H "Title: $2" -H "Priority: $1" -H "Tags: $NTFY_TAGS" \
+    --data-binary "$3" "$NTFY_URL" >/dev/null
+}
 
 # notify KEY PRIORITY TITLE MESSAGE. A non-empty KEY is posted once: the same
 # key again (held for the same reason, the same system staged) stays quiet
 # until another message replaces it. Every message also goes to the journal.
+# One that cannot be posted is kept for the next run (post_unsent): most
+# callers do not come back to the same message.
 notify() {
-  local key=$1 priority=$2 title=$3 message=$4 token
+  local key=$1 priority=$2 title=$3 message=$4
   log "$title: $message"
   if [[ -n $key && $(read_file "$notified_file") == "$key" ]]; then
     return 0
   fi
-  if [[ -n $NTFY_URL ]]; then
-    if ! token=$(read_file "${CREDENTIALS_DIRECTORY:-/nonexistent}/ntfy_token"); then
-      log "no ntfy token; not posted"
-    elif ! curl --fail --silent --show-error --max-time 10 --retry 2 --retry-delay 2 \
-      --config <(printf 'header = "Authorization: Bearer %s"\n' "$token") \
-      -H "Title: $title" -H "Priority: $priority" -H "Tags: $NTFY_TAGS" \
-      --data-binary "$message" "$NTFY_URL" >/dev/null; then
-      log "could not post to ntfy; trying again next run"
-      return 0
-    fi
+  if post "$priority" "$title" "$message"; then
+    rm -f "$unsent_file"
+  else
+    log "could not post to ntfy; trying again next run"
+    printf '%s\n' "$priority" "$title" "$message" >"$unsent_file"
   fi
   printf '%s\n' "$key" >"$notified_file"
+}
+
+post_unsent() {
+  local priority title message
+  [[ -s $unsent_file ]] || return 0
+  {
+    read -r priority
+    read -r title
+    message=$(cat)
+  } <"$unsent_file"
+  if post "$priority" "$title" "$message"; then
+    rm -f "$unsent_file"
+  else
+    log "could not post to ntfy; trying again next run"
+  fi
 }
 
 short() { printf '%s' "${1:0:7}"; }
@@ -322,6 +352,7 @@ run() {
     log "could not fetch $REPOSITORY; trying again next run"
     return 0
   fi
+  post_unsent
   commit=$(git -C "$mirror" rev-parse "refs/heads/$BRANCH")
   current=$(readlink -f /run/current-system)
 

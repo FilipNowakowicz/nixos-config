@@ -40,12 +40,25 @@ in
           buildCommand = fakeBuild;
           powerSupplyDir = "/run/power";
           healthChecks.marker = "test -e /etc/healthy";
+          ntfy = {
+            url = "http://127.0.0.1:2586/fleet";
+            tokenFile = "/etc/ntfy-token";
+          };
+        };
+        services.ntfy-sh = {
+          enable = true;
+          settings = {
+            base-url = "http://127.0.0.1:2586";
+            listen-http = "127.0.0.1:2586";
+            auth-file = ""; # no users, so any token may post
+          };
         };
         # The test decides when it runs.
         systemd.timers.nixos-auto-update.wantedBy = lib.mkForce [ ];
 
         environment.etc = {
           healthy.text = "";
+          ntfy-token.text = "tk_test";
           version.text = lib.mkDefault "1";
         };
         specialisation = {
@@ -136,6 +149,23 @@ in
             assert version() == "2", version()
             assert staged() == spec("v2")
             assert "machine updated" in journal(), journal()
+
+        with subtest("a failed build reaches the journal, and ntfy once it is back"):
+            machine.succeed("systemctl stop ntfy-sh.service")
+            machine.succeed(
+                "cd /root/work && echo /nonexistent/system > system && git add system"
+                " && git commit -qm 'Does not build' && git push -q origin HEAD:main"
+            )
+            run()
+            assert "Update for machine failed to build" in journal(), journal()
+            machine.succeed("systemctl start ntfy-sh.service")
+            machine.wait_for_open_port(2586)
+            run()
+            assert "failed to build recently" in journal(), journal()
+            posted = machine.succeed("curl -fsS 'http://127.0.0.1:2586/fleet/json?poll=1'")
+            assert posted.count("failed to build") == 1, posted
+            run()
+            assert posted == machine.succeed("curl -fsS 'http://127.0.0.1:2586/fleet/json?poll=1'")
 
         with subtest("someone at the keys gets it staged for boot instead"):
             machine.wait_until_tty_matches("1", "login: ")
