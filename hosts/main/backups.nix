@@ -8,6 +8,7 @@
 let
   user = config.profiles.primaryUser;
   inherit (config.users.users.${user}) home;
+  ntfy = import ../../lib/ntfy.nix { };
 
   # See restic-wait-repo.nix for why both units probe B2 before starting.
   waitForRepo =
@@ -17,67 +18,42 @@ let
       repositoryFile = config.sops.secrets.restic_repository.path;
     };
 
-  # Back up a live SQLite database through SQLite's backup API, never by
-  # copying the file. Runs as the user so no root-owned journal appears beside
-  # it, writes mode 0600 into a 0700 directory, and swaps the copy in only once
-  # integrity_check passes. A failure leaves the previous snapshot in place and
-  # warns instead of failing the whole workstation backup.
-  sqliteSnapshot =
-    {
-      name,
-      db,
-      dir,
-    }:
-    pkgs.writeShellScript "${name}-snapshot" ''
-      db=${db}
-      [ -e "$db" ] || exit 0
-      if ! ${pkgs.util-linux}/bin/setpriv --reuid=${user} --regid=users --init-groups -- ${pkgs.writeShellScript "${name}-snapshot-user" ''
-        set -eu
-        umask 077
-        sqlite=${pkgs.sqlite}/bin/sqlite3
-        ${pkgs.coreutils}/bin/install -d -m 0700 ${dir}
-        tmp=${dir}/${baseNameOf db}.tmp
-        ${pkgs.coreutils}/bin/rm -f "$tmp"
-        "$sqlite" -readonly ${db} ".backup '$tmp'"
-        [ "$("$sqlite" -readonly "$tmp" 'PRAGMA integrity_check;')" = ok ]
-        ${pkgs.coreutils}/bin/mv -f "$tmp" ${dir}/${baseNameOf db}
-      ''}; then
-        echo "${name}-snapshot: snapshot failed; backing up the previous one" >&2
-      fi
-    '';
-
   # anki-generator's docs/recovery.md forbids copying its live SQLite file.
   ankiLocal = "${home}/academic/anki-generator/local";
   ankiSnapshotDir = "${ankiLocal}/restic-snapshot";
-  ankiSnapshot = sqliteSnapshot {
-    name = "anki-generator";
-    db = "${ankiLocal}/workspace/state.sqlite3";
-    dir = ankiSnapshotDir;
-  };
 
   # fintrack's ledger is written by a user timer (07:00 and 19:00), so the
   # backup must not read it live either. Its config, rules and bank sessions
   # are small files and are listed directly.
   fintrackData = "${home}/.local/share/fintrack";
   fintrackSnapshotDir = "${fintrackData}/restic-snapshot";
-  fintrackSnapshot = sqliteSnapshot {
-    name = "fintrack";
-    db = "${fintrackData}/ledger.sqlite";
-    dir = fintrackSnapshotDir;
-  };
 
-  # Browsing history that Firefox itself expires; written by the same timer.
-  fintrackArchiveSnapshot = sqliteSnapshot {
-    name = "fintrack-archive";
-    db = "${fintrackData}/archive.sqlite";
-    dir = fintrackSnapshotDir;
+  prepareBackup = import ./sqlite-snapshots.nix {
+    inherit lib pkgs;
+    asUser = "${pkgs.util-linux}/bin/setpriv --reuid=${user} --regid=users --init-groups --";
+    stateDir = "/var/lib/sqlite-snapshots"; # persisted in impermanence.nix
+    ntfyUrl = ntfy.topicUrl;
+    ntfyTags = ntfy.tags "backups";
+    tokenFile = config.sops.secrets.ntfy_token.path;
+    databases = [
+      {
+        name = "anki-generator";
+        db = "${ankiLocal}/workspace/state.sqlite3";
+        dir = ankiSnapshotDir;
+      }
+      {
+        name = "fintrack";
+        db = "${fintrackData}/ledger.sqlite";
+        dir = fintrackSnapshotDir;
+      }
+      # Browsing history that Firefox itself expires; written by the same timer.
+      {
+        name = "fintrack-archive";
+        db = "${fintrackData}/archive.sqlite";
+        dir = fintrackSnapshotDir;
+      }
+    ];
   };
-
-  prepareBackup = pkgs.writeShellScript "restic-backups-local-prepare" ''
-    ${ankiSnapshot}
-    ${fintrackSnapshot}
-    ${fintrackArchiveSnapshot}
-  '';
 
   inherit (config.lib.profiles.observability) mkPromScript;
   inherit (config.profiles.observability.collectors.metrics) durableTextfileDir;
@@ -174,7 +150,7 @@ in
         "${home}/trading/data/s004-effort"
         "${home}/trading/data/astra"
         # anki-generator's card database lives outside Git (its docs/recovery.md).
-        # Its workspace minus the live database, which ankiSnapshot copies safely.
+        # Its workspace minus the live database, which prepareBackup copies safely.
         "${ankiLocal}/workspace"
         "${ankiLocal}/paths.json"
         "${ankiLocal}/anki-courses.json"
@@ -188,7 +164,7 @@ in
         # fintrack (~/finance-tracking): hand-tuned category rules exist
         # nowhere else; the ledger is ~1000 rows. Bank sessions save two
         # sign-ins. The ledger and the browsing archive go in as
-        # verified copies (fintrackSnapshot, fintrackArchiveSnapshot).
+        # verified copies (prepareBackup).
         # Not listed: raw/, rates/ and overview.html (refetchable or
         # regenerated) and enablebanking.pem (the API key; reissue it in the
         # Enable Banking dashboard). Everything is encrypted by restic before
