@@ -159,7 +159,8 @@ same scripts by hand. Interactive Claude sign-ins expire, so the reviewer uses a
    sessions since `last-mined` (when the last pass began) and runs the miner. Neither CLI's agent
    instructions are sent: the miner gets a one-line system prompt, which cuts
    Codex's fixed overhead from ~26k to ~21k tokens and Claude's from ~86k to
-   ~2k. Candidates are validated and filed. When the miners fail and Claude is
+   ~2k. Candidates are validated, then filed in one step, so the inbox watcher
+   does not start the gate for each. When the miners fail and Claude is
    out of usage, the pass is tried again every hour, on the same sessions, and
    only fails with an alert once nothing has been mined for 3 days.
 2. **Gate** (`review.sh`, the `agent-learning-review` unit): after each mining
@@ -177,7 +178,9 @@ same scripts by hand. Interactive Claude sign-ins expire, so the reviewer uses a
    this repo): it verifies each
    candidate in its batch against the source and promotes (implements and
    validates), rejects, supersedes or defers it. It cannot commit, push or open
-   PRs. The batch of a reviewer that crashes or is stopped waits two days.
+   PRs. The batch of a reviewer that crashes or is stopped waits two days. One
+   whose repo has no checkout here is parked for 7 days without a reviewer; that
+   alone does not fail the unit.
 4. **PR per batch.** The script archives the decided candidates, commits,
    opens the PR in the batch's repo, and, for this repo only, enables
    auto-merge when every changed path is on the agent surface (`.agents/`,

@@ -20,7 +20,8 @@
 #    system prompt instead of the agent harness's) turns the digest into
 #    candidates, deduplicated against the inbox and archive. Lessons for one
 #    other repo are kept as notes for the next PR.
-# 3. Each candidate is validated and filed; one line goes to metrics.jsonl.
+# 3. The candidates are validated, then filed together; one line goes to
+#    metrics.jsonl.
 # 4. The review gate (review.sh) decides whether a review is due.
 #
 # Environment: see runtime.sh, plus
@@ -84,6 +85,26 @@ if [[ ${1:-} == --self-test ]]; then
   }
   printf '#!%s\ncat >/dev/null; cat "$STUB/claude.json"; exit "$(cat "$STUB/claude.rc")"\n' "$BASH" >"$tmp/bin/claude"
   AGENT_LEARNING_MINER=claude expect "claude only" 75 30 1 "$limit"
+
+  # Every write to the inbox can start the review gate, so a pass moves its
+  # candidates there in one step, without the invalid ones. `mv` logs its target.
+  printf '#!%s\nprintf "%%s\\n" "${@: -1}" >>"$STUB/moves"; exec %s "$@"\n' "$BASH" "$(command -v mv)" >"$tmp/bin/mv"
+  chmod +x "$tmp/bin/mv"
+  expect "candidates are filed" 0 30 0 "$(jq -cn '{usage: {}, structured_output: {candidates: [
+    ("one", "two", "three", "bad") | {slug: ., scope: "repo", type: "repo-fix", best_form: "test",
+      route: (if . == "bad" then "nowhere" else "implement-fix" end),
+      observation: "x", proposed_upgrade: "x", evidence: ["x"], targets: ["scripts"]}]}}')"
+  inbox=$tmp/state/agent-learning/inbox
+  names=$(find "$inbox" -type f -printf '%f\n' | cut -d- -f4- | sort | tr '\n' ' ')
+  [[ $names == "one.yml three.yml two.yml " ]] || {
+    echo "mine.sh self-test: filed: $names" >&2
+    cat "$tmp/out" >&2
+    exit 1
+  }
+  [[ $(grep -c "^$inbox" "$tmp/moves") == 1 ]] || {
+    echo "mine.sh self-test: the inbox was not filled in one step" >&2
+    exit 1
+  }
   echo "mine.sh self-test: ok"
   exit 0
 fi
@@ -227,6 +248,11 @@ fi
 today=$(date +%F)
 expires=$(date -d '+90 days' +%F)
 filed=0 noted=0
+# Validated here first, then moved to the inbox together: the inbox's path unit
+# starts the review gate, and with it sops-nix.service, for each file that
+# arrives on its own. On 2026-12-23 seven in a row ran sops-nix.service into its
+# start limit and left it failed.
+mkdir "$run/filed"
 while IFS= read -r c; do
   q() { jq -r "$1" <<<"$c"; }
   id="$today-$(q .slug)"
@@ -252,13 +278,14 @@ while IFS= read -r c; do
     printf 'evidence: %s\n' "$(q '.evidence | tojson')"
     printf 'targets: %s\n' "$(q '.targets | tojson')"
   } >"$run/candidate.yml"
-  if bash "$script_dir/file-candidate.sh" "$run/candidate.yml" >/dev/null; then
+  if AGENT_LEARNING_INBOX=$run/filed bash "$script_dir/file-candidate.sh" "$run/candidate.yml" >/dev/null; then
     filed=$((filed + 1))
   else
     log "miner candidate $id failed validation; kept in $run"
     cp "$run/candidate.yml" "$run/invalid-$id.yml"
   fi
 done < <(jq -c '.candidates[]' "$run/miner.json")
+[[ $filed -eq 0 ]] || mv -- "$run"/filed/*.yml "$inbox/"
 # When this pass began, not now: a session last written to while the miner ran
 # is not in the digest, and would be older than the next pass looks.
 echo "$started" >"$state/last-mined"

@@ -162,6 +162,21 @@ STUB
   [[ -n $(branches "$tmp/remotes/owner/repo") ]] || fail "online: nothing was pushed"
   [[ ! -e $tmp/inbox/c1.yml && -z $(branches "$tmp/home/nix") ]] || fail "online: the batch was not retired"
 
+  # A repo without a checkout here: its batch is parked without a reviewer, and
+  # the review succeeds, but not when another batch in it fails.
+  rm -f "$tmp/claude-runs"
+  reset
+  candidate g1 open research "" gone
+  review || fail "no checkout: the review failed: $(cat "$tmp/err")"
+  [[ ! -e $tmp/claude-runs ]] || fail "no checkout: a reviewer ran"
+  grep -q '^deferred_reason: "no checkout of gone' "$tmp/inbox/g1.yml" || fail "no checkout: the batch is not parked"
+  reset
+  candidate g1 open research "" gone
+  candidate c1 open scripts
+  touch "$tmp/crash"
+  ! review || fail "a crashed review succeeded next to a parked batch"
+  rm "$tmp/crash"
+
   # A reviewer that crashes, or is stopped, is not started again by the next
   # hourly gate, however many candidates wait; it is after two days.
   parked() { # $1=what happened
@@ -438,7 +453,8 @@ review_batch() { # $1=batch number, $2=space-separated ids, $3=repo name, $4=1 i
     # shellcheck disable=SC2086 # ids are words
     park "no checkout of $name with a GitHub origin under ~" $batch_ids
     log "reviewer $n: no checkout of $name; batch parked for 7 days"
-    return 1
+    # Handled, and the reason is in the candidates: not a failed review.
+    return 0
   fi
   run=$(new_run "review$n")
   started=$(date +%s)

@@ -187,12 +187,14 @@ in
             };
           };
           agent-learning-review = {
-            # The inbox path unit starts the gate once per candidate filed, and
-            # each start below the threshold or during mining ends in
-            # milliseconds. On 2026-12-05 the miner filed seven at once: the
-            # default limit of five starts in ten seconds left this unit and
-            # its path unit failed, and also refused the miner's own start of
-            # the gate. Concurrent runs are already serialised by review.lock.
+            # The inbox path unit starts the gate for each candidate that
+            # arrives on its own, and each start below the threshold or during
+            # mining ends in milliseconds. On 2026-12-05 the miner filed seven
+            # in a row: the default limit of five starts in ten seconds left
+            # this unit and its path unit failed, and also refused the miner's
+            # own start of the gate. The miner now files them together (that
+            # also spares sops-nix.service, which every start pulls in), but
+            # sessions file too. Concurrent runs are serialised by review.lock.
             Unit = unit "Review learning candidates when enough are waiting" // {
               StartLimitIntervalSec = 0;
             };
