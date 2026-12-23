@@ -156,7 +156,7 @@ same scripts by hand. Interactive Claude sign-ins expire, so the reviewer uses a
 (`claude_token`; set it with `scripts/rotate-secret.sh set`).
 
 1. **Mine, daily** (`agent-learning-mine.timer`, 10:00): `mine.sh` digests the
-   sessions since `last-mined` and runs the miner. Neither CLI's agent
+   sessions since `last-mined` (when the last pass began) and runs the miner. Neither CLI's agent
    instructions are sent: the miner gets a one-line system prompt, which cuts
    Codex's fixed overhead from ~26k to ~21k tokens and Claude's from ~86k to
    ~2k. Candidates are validated and filed. When the miners fail and Claude is
