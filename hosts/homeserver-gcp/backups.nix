@@ -132,7 +132,8 @@ in
       # sqlite3 would create a missing database and back up nothing, which is
       # what happened here until 2026-12 with a wrong path.
       [ -s ${grafanaDb} ] || { echo "no Grafana database at ${grafanaDb}" >&2; exit 1; }
-      ${pkgs.sqlite}/bin/sqlite3 ${grafanaDb} ".backup '/var/lib/grafana/grafana.db.backup'"
+      # Without a timeout a moment in which Grafana writes fails the whole backup.
+      ${pkgs.sqlite}/bin/sqlite3 -cmd '.timeout 30000' ${grafanaDb} ".backup '/var/lib/grafana/grafana.db.backup'"
       ${checkGrafanaSnapshot} /var/lib/grafana/grafana.db.backup
     '';
     exclude = [
