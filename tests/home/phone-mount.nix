@@ -86,12 +86,13 @@ pkgs.runCommand "phone-mount-tests" { } ''
   ! APPEARS_AFTER=never PHONE_MOUNT_TRIES=2 run
   grep -q 'no shared storage.*sshfs finished with exit code 1' "$STATE/err"
 
-  # So does storage that answers stat but cannot be listed.
+  # Storage that answers stat but cannot be listed fails too, and says
+  # to check the app on the phone.
   setup unlistable
   mkdir -p "$STORAGE/DCIM"
   touch "$STATE/dead"
   ! PHONE_MOUNT_TRIES=2 run
-  grep -q 'no shared storage' "$STATE/err"
+  grep -q 'cannot list its folders; check the KDE Connect version' "$STATE/err"
 
   # So does a mount KDE Connect reports as failed.
   setup refused

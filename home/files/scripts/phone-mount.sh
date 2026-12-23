@@ -44,5 +44,13 @@ for ((try = 0; try < ${PHONE_MOUNT_TRIES:-30}; try++)); do
   sleep 1
 done
 
+# Files answer but no folder lists: most likely the phone's app. KDE
+# Connect for Android 1.37.7 did this for every non-empty folder (KDE bug
+# 530752, fixed in 1.37.8), and nothing on this side gets around it.
+if timeout --signal=KILL 10 test -d "$root/DCIM"; then
+  echo "phone-backup: the phone answers but cannot list its folders; check the KDE Connect version on the phone (1.37.7 has this bug, 1.37.8 fixes it)" >&2
+  exit 1
+fi
+
 echo "phone-backup: no shared storage at $root; last mount error: $("${sftp[@]}" getMountError)" >&2
 exit 1
