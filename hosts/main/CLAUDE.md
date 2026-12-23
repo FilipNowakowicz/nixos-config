@@ -229,7 +229,8 @@ otherwise a large build waits and says so), and activates through the same
   running system. A staged update that did not boot holds too.
 - **Messages.** Every action posts once to ntfy as **Updates** (updated, staged
   for boot, held, rolled back, failed to build, needs the builder) and logs to
-  the journal.
+  the journal. So do 24 failed fetches in a row (about six hours switched on),
+  unless ntfy cannot be reached either.
 
 ```bash
 nixos-auto-update status                    # running, origin/main, staged, held

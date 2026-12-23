@@ -167,6 +167,31 @@ in
             run()
             assert posted == machine.succeed("curl -fsS 'http://127.0.0.1:2586/fleet/json?poll=1'")
 
+        with subtest("fetches that keep failing are posted once, not while offline"):
+            def told():
+                posted = machine.succeed("curl -fsS 'http://127.0.0.1:2586/fleet/json?poll=1'")
+                return posted.count("gets no updates")
+
+            def failures():
+                return machine.succeed("cat /var/lib/nixos-auto-update/fetch-failures").strip()
+
+            machine.succeed("mv /var/lib/upstream.git /var/lib/away.git")
+            run()
+            assert failures() == "1" and told() == 0, failures()
+            machine.succeed("echo 23 > /var/lib/nixos-auto-update/fetch-failures")
+            machine.succeed("systemctl stop ntfy-sh.service")
+            run()
+            assert failures() == "24", failures()
+            machine.succeed("systemctl start ntfy-sh.service")
+            machine.wait_for_open_port(2586)
+            run()
+            assert failures() == "told" and told() == 1, failures()
+            run()
+            assert told() == 1
+            machine.succeed("mv /var/lib/away.git /var/lib/upstream.git")
+            run()
+            machine.succeed("test ! -e /var/lib/nixos-auto-update/fetch-failures")
+
         with subtest("someone at the keys gets it staged for boot instead"):
             machine.wait_until_tty_matches("1", "login: ")
             machine.send_chars("alice\n")
