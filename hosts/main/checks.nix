@@ -927,6 +927,72 @@ let
         touch "$out"
       '';
 
+  # A database copy that fails keeps the previous one, never fails the backup,
+  # and is posted once until it works again.
+  sqliteSnapshotsBehaviour =
+    let
+      # Fails while ./offline exists; records each message otherwise.
+      curl = pkgs.writeShellScript "curl" ''
+        [ ! -e offline ] || exit 7
+        while [ "$1" != --data-binary ]; do shift; done
+        echo "$2" >> posts
+      '';
+      snapshots = import ./sqlite-snapshots.nix {
+        inherit lib pkgs;
+        asUser = "";
+        stateDir = "state";
+        ntfyUrl = "https://ntfy.invalid/fleet";
+        ntfyTags = "test";
+        tokenFile = "token";
+        databases =
+          map
+            (name: {
+              inherit name;
+              db = "live/${name}.sqlite";
+              dir = "copies";
+            })
+            [
+              "one"
+              "two"
+              "unused"
+            ];
+        curl = toString curl;
+      };
+    in
+    pkgs.runCommand "sqlite-snapshots-behaviour" { nativeBuildInputs = [ pkgs.sqlite ]; } ''
+      mkdir live
+      echo token > token
+      touch posts
+      run() { ${snapshots} || { echo "FAIL: it would fail the backup" >&2; exit 1; }; }
+      posts() { [ "$(wc -l < posts)" = "$1" ] || { echo "FAIL: $2" >&2; cat posts >&2; exit 1; }; }
+      for db in one two; do sqlite3 "live/$db.sqlite" 'CREATE TABLE t (x);'; done
+      run
+      posts 0 "posted although all copies worked"
+      test -s copies/one.sqlite && test -s copies/two.sqlite
+
+      cp live/one.sqlite good
+      cp copies/one.sqlite before
+      echo 'not a database, long enough to be read as a page header' > live/one.sqlite
+      touch offline
+      run
+      rm offline
+      run
+      posts 1 "a failure that could not be posted was not posted later"
+      grep -q 'Not copied: one\.' posts
+      cmp before copies/one.sqlite
+      run
+      posts 1 "the same failure was posted again"
+      echo 'not a database, long enough to be read as a page header' > live/two.sqlite
+      run
+      posts 2 "another database's failure was not posted"
+      cp good live/one.sqlite
+      run
+      echo 'not a database, long enough to be read as a page header' > live/one.sqlite
+      run
+      posts 3 "a new failure after a good copy was not posted"
+      touch "$out"
+    '';
+
   # Run the lid-open touchpad fix against a stub logind and EC switch. A FIFO
   # keeps what is written to the switch, in order; a stub `cat` answers reads of
   # it from the lines of ec-reads, repeating the last.
@@ -1117,6 +1183,7 @@ in
     main-backup-coverage = mainBackupCoverage;
     main-backup-persistence-cases = mainBackupPersistenceCases;
     restic-restore-canary-behaviour = restoreCanaryBehaviour;
+    sqlite-snapshots-behaviour = sqliteSnapshotsBehaviour;
     restic-wait-repo-behaviour = resticWaitRepoBehaviour;
     lid-battery-suspend-behaviour = lidBatterySuspendBehaviour;
     touchpad-lid-revive-behaviour = touchpadLidReviveBehaviour;

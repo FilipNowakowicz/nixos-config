@@ -47,6 +47,7 @@ in
     "/var/lib/systemd/pstore" # kernel panic dumps systemd-pstore archives from EFI on the next boot
     "/var/lib/runtime-timezone" # timezone chosen at runtime (profiles.runtimeTimezone)
     "/var/lib/libvirt" # libvirt VM images and domain definitions (Whonix KVM)
+    "/var/lib/sqlite-snapshots" # which failed database copies have been posted (sqlite-snapshots.nix)
     durableTextfileDir # last backup/check success stamps, so *Stale alerts survive a reboot
   ];
 
