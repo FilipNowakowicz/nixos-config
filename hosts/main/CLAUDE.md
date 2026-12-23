@@ -409,6 +409,13 @@ switch or daemon restart cannot cut off a connected tunnel. If the network is
 dead after boot with Mullvad stopped, `sudo systemctl start mullvad-daemon`
 or `mullvad reconnect` restores it.
 
+`mullvad-watch` (a user timer, every 10 minutes) warns 7, 3 and 1 days before the
+account expires and reminds once a day while the VPN or kill switch is off. An
+expired account leaves the internet blocked, also after a reboot; the
+notification then has a "Go without VPN" button (`mullvad disconnect`, then
+`mullvad lockdown-mode set off`). Nothing turns the kill switch off without that
+click. After adding time: `mullvad connect && mullvad lockdown-mode set on`.
+
 ## Gotchas
 
 - **disko changes are destructive** unless you are only changing metadata for a future reinstall.

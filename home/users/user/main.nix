@@ -12,6 +12,7 @@
     ../../profiles/calendar.nix
     ../../profiles/fintrack-renewals.nix
     ../../profiles/fintrack-sync.nix
+    ../../profiles/mullvad-watch.nix
     ../../profiles/on-worker.nix
     ../../profiles/ntfy-notifications.nix
     ../../profiles/phone.nix
