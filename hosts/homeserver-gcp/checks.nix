@@ -161,6 +161,14 @@ in
           cmp lib/AdGuardHome/AdGuardHome.yaml lib/restic-staging/adguardhome/AdGuardHome.yaml
           ${checkSnapshot} lib/grafana/grafana.db.backup
 
+          # Grafana may be writing: the copy waits for it.
+          (echo 'BEGIN EXCLUSIVE;'; touch locked; sleep 3; echo 'COMMIT;') |
+            ${lib.getExe pkgs.sqlite} lib/grafana/data/grafana.db &
+          until [ -e locked ]; do sleep 0.1; done
+          sleep 1
+          ./prepare
+          wait
+
           # What the restore canary and drill must refuse.
           touch empty.db
           ${lib.getExe pkgs.sqlite} no-org.db 'CREATE TABLE org (id);'
