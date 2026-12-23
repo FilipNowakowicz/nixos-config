@@ -1,6 +1,7 @@
 # The desktop's ntfy subscription shows each message once: not again when the
 # connection drops and ntfy replays everything since it started, and not again
-# after a restart. Runs against a real ntfy server.
+# after a restart. A message that arrives before the notification daemon is up
+# waits for it. Runs against a real ntfy server.
 {
   nixpkgs,
   system,
@@ -21,6 +22,7 @@ pkgs.runCommand "fleet-subscribe-tests"
   {
     nativeBuildInputs = [
       pkgs.curl
+      pkgs.dbus
       pkgs.ntfy-sh
       subscribe
     ];
@@ -86,6 +88,32 @@ pkgs.runCommand "fleet-subscribe-tests"
     expect four one two three four
 
     stop "$subscriber"
+
+    # At login the subscription can be up before the shell owns the
+    # notification name: nothing is shown until it does.
+    dbus-daemon --config-file=${pkgs.dbus}/share/dbus-1/session.conf \
+      --address="unix:path=$PWD/bus" --nofork --nopidfile >>bus.log 2>&1 &
+    bus=$!
+    export DBUS_SESSION_BUS_ADDRESS=unix:path=$PWD/bus
+    for _ in $(seq 100); do
+      [[ ! -S bus ]] || break
+      sleep 0.1
+    done
+    fleet-subscribe fleet "$url/fleet" >>subscriber.log 2>&1 &
+    subscriber=$!
+    post five
+    sleep 3
+    if grep -qx five "$SHOWN"; then
+      echo "FAIL: shown with no notification daemon" >&2
+      exit 1
+    fi
+    dbus-test-tool echo --session --name=org.freedesktop.Notifications &
+    daemon=$!
+    expect five one two three four five
+
+    stop "$subscriber"
+    stop "$daemon"
+    stop "$bus"
     stop "$server"
     touch $out
   ''
