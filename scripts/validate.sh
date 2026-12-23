@@ -200,6 +200,7 @@ docs)
   }
   bash agents/learning/scripts/validate-candidates.sh --self-test
   bash agents/learning/scripts/review.sh --self-test
+  bash agents/learning/scripts/mine.sh --self-test
   bash agents/learning/scripts/index-candidates.sh --self-test
   bash agents/learning/scripts/scaffold-promotion-check.sh --self-test
   # Promotion checks run from `docs` (static) or `light` (they build). Each one
