@@ -177,7 +177,7 @@ same scripts by hand. Interactive Claude sign-ins expire, so the reviewer uses a
    this repo): it verifies each
    candidate in its batch against the source and promotes (implements and
    validates), rejects, supersedes or defers it. It cannot commit, push or open
-   PRs.
+   PRs. The batch of a reviewer that crashes or is stopped waits two days.
 4. **PR per batch.** The script archives the decided candidates, commits,
    opens the PR in the batch's repo, and, for this repo only, enables
    auto-merge when every changed path is on the agent surface (`.agents/`,

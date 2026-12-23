@@ -105,6 +105,9 @@ if [[ ${1:-} == --self-test ]]; then
   mkdir -p "$tmp/bin" "$tmp/home"
   cat >"$tmp/bin/claude" <<'STUB'
 cat >/dev/null
+echo run >>"$STUBS/claude-runs"
+[[ ! -e $STUBS/crash ]] || exit 1
+[[ ! -e $STUBS/hang ]] || { echo $$ >"$STUBS/hanging"; exec sleep 20; }
 echo lesson >>docs.md
 printf '%s' '{"usage":{"input_tokens":1,"output_tokens":1,"cache_read_input_tokens":0,"cache_creation_input_tokens":0},"total_cost_usd":1,
   "structured_output":{"decisions":[{"id":"c1","decision":"promoted","reason":"good"}],"pr_title":"Add the lesson","pr_summary":"One lesson."}}'
@@ -158,6 +161,49 @@ STUB
   review || fail "online review failed: $(cat "$tmp/err")"
   [[ -n $(branches "$tmp/remotes/owner/repo") ]] || fail "online: nothing was pushed"
   [[ ! -e $tmp/inbox/c1.yml && -z $(branches "$tmp/home/nix") ]] || fail "online: the batch was not retired"
+
+  # A reviewer that crashes, or is stopped, is not started again by the next
+  # hourly gate, however many candidates wait; it is after two days.
+  parked() { # $1=what happened
+    [[ $(wc -l <"$tmp/claude-runs") == 1 ]] || fail "$1: expected one run"
+    grep -q '^status: deferred' "$tmp/inbox/c1.yml" || fail "$1: the batch is not parked: $(cat "$tmp/err")"
+    [[ -z $(plan) ]] || fail "$1: the next gate would pay for it again"
+    grep -q 'no review due' "$tmp/err" || fail "$1: the next gate did not decide: $(cat "$tmp/err")"
+    [[ -z $(branches "$tmp/home/nix") ]] || fail "$1: left a branch"
+    sed -i 's/^deferred_until:.*/deferred_until: 2000-01-01/' "$tmp"/inbox/*.yml
+    [[ -n $(plan) ]] || fail "$1: never reviewed again"
+    rm "$tmp/claude-runs"
+  }
+  rm -f "$tmp/claude-runs"
+  reset
+  for i in 1 2 3 4 5; do candidate "c$i" open scripts; done
+  touch "$tmp/crash"
+  ! review || fail "a crashed review succeeded"
+  rm "$tmp/crash"
+  parked "crash"
+
+  reset
+  for i in 1 2 3 4 5; do candidate "c$i" open scripts; done
+  touch "$tmp/hang"
+  # All of it gets the signal, as in a unit: its process group, and the
+  # reviewer, which `timeout` puts in another.
+  set -m
+  review &
+  job=$!
+  set +m
+  for _ in $(seq 100); do
+    [[ ! -s $tmp/hanging ]] || break
+    sleep 0.1
+  done
+  kill -TERM -- "-$job" "$(<"$tmp/hanging")"
+  ! wait "$job" || fail "a stopped review succeeded"
+  # The batch's own clean-up can end after the script.
+  for _ in $(seq 50); do
+    [[ -n $(branches "$tmp/home/nix") ]] || break
+    sleep 0.1
+  done
+  rm "$tmp/hang"
+  parked "stopped"
 
   echo "review.sh self-test passed"
   exit 0
@@ -362,14 +408,24 @@ salvage() {
   notify "Learning reviewer needs a look" "Batch $n: $note" high
 }
 
-# Parks a batch whose repo cannot be reviewed for 7 days, with the reason.
+# The reviewer crashed or was stopped (a reboot, the time limit). It may have
+# been paid for, and the hourly gate would start it again at once, so the batch
+# waits: until the day after tomorrow, as "tomorrow" can be minutes away.
+# Uses review_batch's locals.
+park_crashed() { # $1=what happened
+  # shellcheck disable=SC2086 # ids are words
+  park_days=2 park "$1; see $run" $batch_ids
+}
+
+# Parks a batch that cannot be reviewed now for $park_days days, with the reason.
+park_days=7
 park() { # $1=reason, then ids
   local note=$1 id
   shift
   for id in "$@"; do
     [[ -f $inbox/$id.yml ]] || continue
     sed -i '/^deferred_until:/d; /^deferred_reason:/d; s/^status:.*/status: deferred/' "$inbox/$id.yml"
-    printf 'deferred_until: %s\ndeferred_reason: %s\n' "$(date -d '+7 days' +%F)" "$(jq -Rn --arg v "$note" '$v')" >>"$inbox/$id.yml"
+    printf 'deferred_until: %s\ndeferred_reason: %s\n' "$(date -d "+$park_days days" +%F)" "$(jq -Rn --arg v "$note" '$v')" >>"$inbox/$id.yml"
   done
 }
 
@@ -396,7 +452,7 @@ review_batch() { # $1=batch number, $2=space-separated ids, $3=repo name, $4=1 i
   # Each batch runs in its own background subshell, so its exit cleans up.
   trap 'exit 143' TERM INT
   # shellcheck disable=SC2064 # expand now: each batch has its own worktree
-  trap "git -C '$rp' worktree remove --force '$wt' 2>/dev/null; [[ -e '$run/keep-branch' ]] || git -C '$rp' branch -D '$branch' >/dev/null 2>&1" EXIT
+  trap "[[ \$? -ne 143 ]] || park_crashed 'the reviewer was stopped'; git -C '$rp' worktree remove --force '$wt' 2>/dev/null; [[ -e '$run/keep-branch' ]] || git -C '$rp' branch -D '$branch' >/dev/null 2>&1" EXIT
 
   {
     cat "$prompts/reviewer.md"
@@ -414,7 +470,8 @@ review_batch() { # $1=batch number, $2=space-separated ids, $3=repo name, $4=1 i
     --output-format json --json-schema "$(cat "$prompts/reviewer-schema.json")" \
     <"$run/reviewer-prompt.md" 2>"$run/reviewer.log") >"$run/reviewer-raw.json" || {
       log "reviewer $n failed; see $run"
-      notify "Learning reviewer failed" "Batch $n. Run dir $run" high
+      park_crashed "the reviewer crashed"
+      notify "Learning reviewer failed" "Batch $n, tried again in 2 days. Run dir $run" high
       return 1
     }
   if ! claude_structured <"$run/reviewer-raw.json" >"$run/reviewer.json"; then
