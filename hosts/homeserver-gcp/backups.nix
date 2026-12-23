@@ -111,11 +111,21 @@ in
     # Grafana keeps live SQLite state (grafana.db + WAL) at /var/lib/grafana.
     # Backing up the live file risks capturing a torn mid-write state, so emit a
     # consistent snapshot with sqlite3 .backup and exclude the live db/WAL files.
+    #
+    # The restic module runs this as a script of its own without `set -e`, so
+    # without the line below only the last command's status counted: a failed
+    # copy of AdGuard's state was backed up half-done and reported as a success.
     backupPrepareCommand = ''
+      set -eu
+
       ${pkgs.coreutils}/bin/printf '%s\n' '${canaryContent}' > ${canaryFile}
 
       ${pkgs.coreutils}/bin/install -d -m 0750 /var/lib/restic-staging/adguardhome
-      ${pkgs.rsync}/bin/rsync -a --delete --no-owner --no-group /var/lib/AdGuardHome/ /var/lib/restic-staging/adguardhome/
+      # 24: a file vanished while copying. AdGuard rewrites its files by
+      # renaming a temporary one, so that is not a failed copy.
+      rc=0
+      ${pkgs.rsync}/bin/rsync -a --delete --no-owner --no-group /var/lib/AdGuardHome/ /var/lib/restic-staging/adguardhome/ || rc=$?
+      [ "$rc" -eq 0 ] || [ "$rc" -eq 24 ] || exit "$rc"
 
       ${pkgs.sqlite}/bin/sqlite3 /var/lib/grafana/grafana.db ".backup '/var/lib/grafana/grafana.db.backup'"
     '';

@@ -131,52 +131,91 @@ let
   };
 in
 {
-  checks.homeserver-spotify-poller = pkgs.runCommand "homeserver-spotify-poller" { } ''
-    cp ${./spotify-poller}/*.py .
-    ${lib.getExe pkgs.python3} test_poll.py
-    touch "$out"
-  '';
-
-  checks.homeserver-kernel-reboot =
-    let
-      service = nixosConfigurations.homeserver-gcp.config.systemd.services.reboot-if-kernel-changed;
-      mockSystemctl = pkgs.writeShellScript "mock-systemctl" ''
-        set -eu
-        test "$1" = reboot
-        if ${pkgs.util-linux}/bin/flock --nonblock "$PWD/run/nixos/switch-to-configuration.lock" true; then
-          echo "Switch lock was released before the reboot request" >&2
-          exit 1
-        fi
-        touch reboot-requested
-      '';
-    in
-    pkgs.runCommand "homeserver-kernel-reboot" { } ''
-      substitute ${service.serviceConfig.ExecStart} check-reboot \
-        --replace-fail /run/ "$PWD/run/" \
-        --replace-fail ${pkgs.systemd}/bin/systemctl ${mockSystemctl}
-      # Fresh boot, before the first activation has created /run/nixos.
-      mkdir -p run/{booted-system,current-system}
-      for part in kernel initrd kernel-modules; do
-        touch "$part"
-        ln -s "$PWD/$part" "run/booted-system/$part"
-        ln -s "$PWD/$part" "run/current-system/$part"
-      done
-      bash check-reboot
-      test ! -e reboot-requested
-      test -f run/nixos/switch-to-configuration.lock
-
-      # The switch owns the lock. Even the current generation is unavailable.
-      mv run/current-system run/switching
-      ${pkgs.util-linux}/bin/flock run/nixos/switch-to-configuration.lock bash check-reboot
-      test ! -e reboot-requested
-      mv run/switching run/current-system
-
-      touch new-kernel
-      ln -sfn "$PWD/new-kernel" run/current-system/kernel
-      bash check-reboot
-      test -e reboot-requested
+  checks = {
+    homeserver-spotify-poller = pkgs.runCommand "homeserver-spotify-poller" { } ''
+      cp ${./spotify-poller}/*.py .
+      ${lib.getExe pkgs.python3} test_poll.py
       touch "$out"
     '';
+
+    # A failed prepare step must fail the backup unit. The script runs as the
+    # restic module runs it, an executable file without a shebang started from
+    # the unit's `set -e` pre-start, but against a scratch /var/lib.
+    homeserver-backup-prepare =
+      let
+        prepare = nixosConfigurations.homeserver-gcp.config.services.restic.backups.b2.backupPrepareCommand;
+      in
+      pkgs.runCommand "homeserver-backup-prepare"
+        {
+          inherit prepare;
+          passAsFile = [ "prepare" ];
+        }
+        ''
+          mkdir -p lib/{restic-backup-canary,restic-staging,grafana,AdGuardHome}
+          substitute "$preparePath" prepare --replace-fail /var/lib "$PWD/lib"
+          chmod +x prepare
+          echo config >lib/AdGuardHome/AdGuardHome.yaml
+          ${lib.getExe pkgs.sqlite} lib/grafana/grafana.db 'CREATE TABLE t (x);'
+          ./prepare
+          cmp lib/AdGuardHome/AdGuardHome.yaml lib/restic-staging/adguardhome/AdGuardHome.yaml
+          test -s lib/grafana/grafana.db.backup
+
+          mv lib/AdGuardHome lib/gone
+          if ./prepare; then
+            echo "FAIL: AdGuard's state could not be copied, but the prepare step succeeded" >&2
+            exit 1
+          fi
+          mv lib/gone lib/AdGuardHome
+
+          echo 'not a database, long enough to be read as a page header' >lib/grafana/grafana.db
+          if ./prepare; then
+            echo "FAIL: Grafana's snapshot failed, but the prepare step succeeded" >&2
+            exit 1
+          fi
+          touch "$out"
+        '';
+
+    homeserver-kernel-reboot =
+      let
+        service = nixosConfigurations.homeserver-gcp.config.systemd.services.reboot-if-kernel-changed;
+        mockSystemctl = pkgs.writeShellScript "mock-systemctl" ''
+          set -eu
+          test "$1" = reboot
+          if ${pkgs.util-linux}/bin/flock --nonblock "$PWD/run/nixos/switch-to-configuration.lock" true; then
+            echo "Switch lock was released before the reboot request" >&2
+            exit 1
+          fi
+          touch reboot-requested
+        '';
+      in
+      pkgs.runCommand "homeserver-kernel-reboot" { } ''
+        substitute ${service.serviceConfig.ExecStart} check-reboot \
+          --replace-fail /run/ "$PWD/run/" \
+          --replace-fail ${pkgs.systemd}/bin/systemctl ${mockSystemctl}
+        # Fresh boot, before the first activation has created /run/nixos.
+        mkdir -p run/{booted-system,current-system}
+        for part in kernel initrd kernel-modules; do
+          touch "$part"
+          ln -s "$PWD/$part" "run/booted-system/$part"
+          ln -s "$PWD/$part" "run/current-system/$part"
+        done
+        bash check-reboot
+        test ! -e reboot-requested
+        test -f run/nixos/switch-to-configuration.lock
+
+        # The switch owns the lock. Even the current generation is unavailable.
+        mv run/current-system run/switching
+        ${pkgs.util-linux}/bin/flock run/nixos/switch-to-configuration.lock bash check-reboot
+        test ! -e reboot-requested
+        mv run/switching run/current-system
+
+        touch new-kernel
+        ln -sfn "$PWD/new-kernel" run/current-system/kernel
+        bash check-reboot
+        test -e reboot-requested
+        touch "$out"
+      '';
+  };
 
   invariants = invariants.deployTargetAccessAssertions ++ [
     homeserverSshAndHttpsTailscaleOnly
