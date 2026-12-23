@@ -120,8 +120,9 @@ resolve_checkout() {
 seed_notify_token() {
   [[ -n ${NOTIFY_TOKEN_FILE:-} && -r $NOTIFY_TOKEN_FILE ]] || return 0
   # The URL file held the public topic before #630; jobs now post to the
-  # self-hosted server with this publish-only token.
-  remote 'umask 077; mkdir -p ~/.config/worker; rm -f ~/.config/worker/notify-url; cat > ~/.config/worker/ntfy-token' <"$NOTIFY_TOKEN_FILE" ||
+  # self-hosted server with this publish-only token. Moved into place, so a full
+  # disk leaves the earlier token instead of an empty file.
+  remote 'umask 077; mkdir -p ~/.config/worker; rm -f ~/.config/worker/notify-url; cat > ~/.config/worker/ntfy-token.new && mv ~/.config/worker/ntfy-token.new ~/.config/worker/ntfy-token' <"$NOTIFY_TOKEN_FILE" ||
     echo "on-worker: could not seed the ntfy token; jobs will finish silently" >&2
 }
 
