@@ -178,6 +178,11 @@ in
               ExecStartPost = "${pkgs.systemd}/bin/systemctl --user start --no-block agent-learning-review.service";
               Environment = environment;
               TimeoutStartSec = "30m";
+              # mine.sh exits 75 when the miners are out of usage. Try again
+              # each hour instead of failing and waiting for tomorrow's run.
+              RestartForceExitStatus = 75;
+              RestartSec = "1h";
+              RestartMode = "direct"; # not `failed` between tries
               Nice = 10;
             };
           };

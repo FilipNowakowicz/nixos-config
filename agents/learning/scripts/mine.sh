@@ -4,11 +4,15 @@
 # Mining: digest the sessions since the last pass, ask the miner for
 # candidates, file them in the inbox. Runs daily; see ../README.md.
 #
-# usage: mine.sh [--replay RUN_DIR] [--no-review]
+# usage: mine.sh [--replay RUN_DIR] [--no-review] | --self-test
 #   --replay RUN_DIR  run the miner again on RUN_DIR's saved prompt and print
 #                     its candidates without filing them, to compare a prompt
 #                     or model change on the same input
 #   --no-review       do not start the review gate afterwards
+#
+# Exits 75, without an alert, when the miners failed and the last one was out of
+# usage: `last-mined` stays, and the unit tries again in an hour. Once nothing
+# has been mined for 3 days it fails like any other error.
 #
 # 1. digest.py condenses the sessions in every project since `last-mined`
 #    (bounded; see its size caps).
@@ -26,6 +30,56 @@ set -euo pipefail
 
 script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 prompts=$script_dir/../prompts
+
+# Usage limits against stub CLIs; nothing is sent anywhere.
+# shellcheck disable=SC2016 # the stubs expand their own variables
+if [[ ${1:-} == --self-test ]]; then
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  mkdir -p "$tmp/bin" "$tmp/state/agent-learning"
+  export HOME=$tmp XDG_STATE_HOME=$tmp/state PATH=$tmp/bin:$PATH STUB=$tmp
+  unset AGENT_LEARNING_MINER AGENT_LEARNING_INBOX AGENT_NTFY_URL AGENT_LEARNING_NTFY_URL
+  export LEARNING_ARCHIVE=$tmp/archive
+  mkdir -p "$LEARNING_ARCHIVE"
+  # The digest needs sessions; stand in for it, and pass other python3 calls on.
+  python=$(command -v python3)
+  printf '#!%s\ncase "$*" in *digest.py*) printf "# Digest\\n2 sessions (stub)\\n" ;; *) exec %s "$@" ;; esac\n' "$BASH" "$python" >"$tmp/bin/python3"
+  printf '#!%s\ncat >/dev/null; cat "$STUB/codex.jsonl"; exit 1\n' "$BASH" >"$tmp/bin/codex"
+  printf '#!%s\ncat >/dev/null; cat "$STUB/claude.json"; exit "$(cat "$STUB/claude.rc")"\n' "$BASH" >"$tmp/bin/claude"
+  chmod +x "$tmp"/bin/*
+  # expect NAME WANT_EXIT HOURS_SINCE_MINED CLAUDE_EXIT CLAUDE_JSON
+  expect() {
+    local rc=0 mined
+    mined=$(($(date +%s) - $3 * 3600))
+    echo "$mined" >"$tmp/state/agent-learning/last-mined"
+    echo "$4" >"$tmp/claude.rc"
+    echo "$5" >"$tmp/claude.json"
+    bash "$0" --no-review >"$tmp/out" 2>&1 || rc=$?
+    [[ $rc == "$2" ]] || {
+      echo "mine.sh self-test: $1: exit $rc, want $2" >&2
+      cat "$tmp/out" >&2
+      exit 1
+    }
+    [[ $rc == 0 || $(<"$tmp/state/agent-learning/last-mined") == "$mined" ]] || {
+      echo "mine.sh self-test: $1: last-mined moved" >&2
+      exit 1
+    }
+  }
+  limit='{"is_error":true,"api_error_status":429,"result":"You have hit your 5-hour limit"}'
+  printf '%s\n' '{"type":"turn.started"}' '{"type":"turn.failed","error":{"message":"You have hit your usage limit."}}' >"$tmp/codex.jsonl"
+  expect "both out of usage" 75 30 1 "$limit"
+  grep -q 'codex: You have hit your usage limit' "$tmp/out" || {
+    echo "mine.sh self-test: no reason logged" >&2; exit 1
+  }
+  expect "out of usage for too long" 1 80 1 "$limit"
+  expect "another error" 1 30 1 '{"is_error":true,"api_error_status":401,"result":"Invalid token"}'
+  expect "no output" 1 30 1 ''
+  expect "the fallback works" 0 30 0 '{"structured_output":{"candidates":[]},"usage":{}}'
+  AGENT_LEARNING_MINER=claude expect "claude only" 75 30 1 "$limit"
+  echo "mine.sh self-test: ok"
+  exit 0
+fi
+
 # shellcheck source-path=SCRIPTDIR source=runtime.sh
 . "$script_dir/runtime.sh"
 
@@ -119,16 +173,36 @@ mine_claude() {
     --disable-slash-commands --strict-mcp-config --system-prompt "$system" \
     --no-session-persistence --output-format json --json-schema "$(cat "$prompts/miner-schema.json")" \
     <"$run/miner-prompt.md" 2>"$run/miner-claude.log" >"$run/miner-claude.json" || return 1
-  claude_structured <"$run/miner-claude.json" >"$run/miner.json"
+  claude_structured <"$run/miner-claude.json" >"$run/miner.json" || return 1
   tokens_in=$(jq '.usage | (.input_tokens + .cache_read_input_tokens + .cache_creation_input_tokens)' "$run/miner-claude.json")
   tokens_out=$(jq '.usage.output_tokens' "$run/miner-claude.json")
   cost=$(jq '.total_cost_usd // null' "$run/miner-claude.json")
 }
+# The CLI's own error, on one line, for the journal.
+codex_error() {
+  jq -r 'select(.type == "turn.failed") | .error.message' "$run/miner-codex.jsonl" 2>/dev/null |
+    tail -1 | cut -c1-200
+}
+claude_error() {
+  jq -r 'select(.is_error) | .result | strings | gsub("\n"; " ")' "$run/miner-claude.json" 2>/dev/null |
+    cut -c1-200
+}
 if [[ $miner == codex ]] && command -v codex >/dev/null && mine_codex; then
   agent=codex
 else
-  [[ $miner != codex ]] || log "codex miner failed (see $run/miner-codex.log); falling back to claude"
-  mine_claude
+  [[ $miner != codex ]] || log "codex miner failed (see $run); falling back to claude. codex: $(codex_error)"
+  if ! mine_claude; then
+    log "claude miner failed (see $run). claude: $(claude_error)"
+    if [[ -z $replay ]] && (($(date +%s) - since < 3 * 86400)) &&
+      jq -e '.api_error_status == 429' "$run/miner-claude.json" >/dev/null 2>&1; then
+      log "out of usage; the same sessions are mined on the next try"
+      # The reason is logged; hourly tries must not push out the kept runs.
+      rm -rf "$run"
+      trap - EXIT
+      exit 75
+    fi
+    exit 1
+  fi
   agent=claude
 fi
 

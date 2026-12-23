@@ -159,7 +159,9 @@ same scripts by hand. Interactive Claude sign-ins expire, so the reviewer uses a
    sessions since `last-mined` and runs the miner. Neither CLI's agent
    instructions are sent: the miner gets a one-line system prompt, which cuts
    Codex's fixed overhead from ~26k to ~21k tokens and Claude's from ~86k to
-   ~2k. Candidates are validated and filed.
+   ~2k. Candidates are validated and filed. When the miners fail and Claude is
+   out of usage, the pass is tried again every hour, on the same sessions, and
+   only fails with an alert once nothing has been mined for 3 days.
 2. **Gate** (`review.sh`, the `agent-learning-review` unit): after each mining
    pass, and whenever the inbox changes (a path unit, so a session's capture
    counts), it starts a review when at least 5 candidates are reviewable, or at
