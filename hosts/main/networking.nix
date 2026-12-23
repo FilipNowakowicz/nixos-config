@@ -81,6 +81,23 @@ in
     port: port != 1716
   ) hostRegistry.main.tailscale.acceptFrom.phone;
 
+  # Build wpa_supplicant without 802.11r fast roaming (FT). NetworkManager adds
+  # FT to every WPA profile when the supplicant supports it and has no setting to
+  # turn it off. Some networks advertise FT but their access points refuse it
+  # (status 55), and the kernel drops the working link before it asks, so each
+  # failed roam cuts the connection for seconds. Without FT a roam does the
+  # normal full handshake.
+  nixpkgs.overlays = [
+    (_final: previous: {
+      wpa_supplicant = previous.wpa_supplicant.overrideAttrs (old: {
+        # The file is read by make, where only `undefine` turns an option off.
+        extraConfig = old.extraConfig + ''
+          undefine CONFIG_IEEE80211R
+        '';
+      });
+    })
+  ];
+
   networking = {
     networkmanager.enable = true;
     # Required because Mullvad + Tailscale create asymmetric VPN routing on this host.
