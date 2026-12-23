@@ -16,6 +16,7 @@
     ./instructions.nix
     ./learning.nix
     ./lid-guard.nix
+    ./shell.nix
     ./skills.nix
     ./triage.nix
     ./usage.nix

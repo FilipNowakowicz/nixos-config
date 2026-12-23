@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-23-cap-agent-session-memory
+date: 2026-12-23
+expires: 2027-03-23
+status: superseded
+agent: miner-claude
+scope: "repo"
+type: "policy-gap"
+route: "implement-fix"
+best_form: "invariant"
+dedupe_key: "main:agent-sessions-unbounded-memory-freeze-laptop"
+cost: "One frozen laptop while the owner was travelling, plus an interrupted run"
+observation: "A background agent run on the laptop used 11 GB and all swap and froze the machine. The limit added afterwards was applied by the dispatching session by hand (a slice passed to systemd-run), so other agent launches may still be unbounded."
+proposed_upgrade: "Declare a user slice on main with MemoryHigh, MemoryMax and MemorySwapMax, launch Claude and Codex sessions and their background units in it by default, and assert the limits in the host checks. First check whether this has already been declared."
+evidence: ["2c932de32c70 task text: \"your previous run (oss5) used 11 GB of memory and all swap and froze the owner's laptop. This job now has hard limits (5 GB for all agents together)\""]
+targets: ["hosts/main/","home/"]
+resolved: 2026-12-23
+resolution: "The laptop freeze is already guarded against by #782 (c514dced, 2026-12-22): modules/nixos/profiles/desktop.nix sets ManagedOOMSwap=kill on the root slice, so systemd-oomd ends the biggest swap user once memory and swap both pass 90%, on top of the existing pressure limits on the system and user slices. That covers any agent launch, however it was started. Its comment describes a runaway test filling swap on 2026-12-22, probably the same incident, though I could not confirm that. A hard cap on all interactive agent sessions would be a separate policy choice for the user, since it could kill legitimate work."

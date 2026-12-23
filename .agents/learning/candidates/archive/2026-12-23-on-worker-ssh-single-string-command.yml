@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-23-on-worker-ssh-single-string-command
+date: 2026-12-23
+expires: 2027-03-23
+status: promoted
+agent: miner-claude
+scope: "repo"
+type: "repo-fix"
+route: "implement-fix"
+best_form: "test"
+dedupe_key: "on-worker:ssh-quoted-compound-command-run-as-program-name"
+cost: "At least 3 failed calls in 3 sessions, each needing the command rewritten"
+observation: "`on-worker ssh 'cmd1; cmd2 | head'` treats the whole quoted string as one program name and fails with `No such file or directory`. Agents expect plain ssh semantics."
+proposed_upgrade: "Make `on-worker ssh` with a single argument run it through the remote shell (as ssh does), keeping the current argv quoting for multiple arguments. Add a behaviour test for both forms and state it in the usage text."
+evidence: ["2bb307b9699c: \"bash: line 1: pwd; nproc; uptime; free -g | head -2; ...: No such file or directory\"","2b93191caddc: \"bash: line 1: which podman docker nix buildah newuidmap; id; ...: No such file or directory\"","e2d05d56e801: \"bash: line 1: ls -l /dev/kvm; free -g | head -2; ...: No such file or directory\""]
+targets: ["scripts/on-worker.sh","modules/nixos/profiles/batch-jobs/"]
+resolved: 2026-12-23
+resolution: "Reproduced: `on-worker ssh 'a; b | c'` quoted the whole string as one program name. A single argument is now run as shell code, as plain ssh does; several arguments are still quoted word by word. `on-worker run` had the same fault through the same quoting, so both now share one helper. The usage text says so, and scripts/test-on-worker.sh covers both forms of ssh and run. The new cases fail against the old script and when only the `run` half is reverted. Takes effect on main after the next switch."

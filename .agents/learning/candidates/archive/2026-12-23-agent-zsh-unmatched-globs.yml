@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-23-agent-zsh-unmatched-globs
+date: 2026-12-23
+expires: 2027-03-23
+status: promoted
+agent: miner-claude
+scope: "global"
+type: "workflow-gotcha"
+route: "promote-doc"
+best_form: "doc"
+dedupe_key: "shell:zsh-nomatch-aborts-unquoted-globs-and-query-urls"
+cost: "At least 6 failed calls across 4 projects"
+observation: "The agent shell is zsh, where an unquoted `--include=*.nix`, a `gh api` path containing `?`, or an unmatched path glob aborts with `no matches found`, sometimes taking the rest of the command with it. The global shell note only covers word splitting."
+proposed_upgrade: "Extend the Shell commands section of agents/instructions.md: quote patterns and URLs containing `*` or `?` (`--include='*.nix'`, `gh api 'x?per_page=8'`). For optional path globs, use find or `setopt null_glob` first."
+evidence: ["ac8988689707: \"(eval):1: no matches found: --include=*.nix\"","48215d710f7d: \"no matches found: repos/NixOS/nixpkgs/commits?path=...&per_page=8\"","ddb0449d02ed: \"(eval):12: no matches found: src/agent_desktop/*input*.py\"","a1bee78a98f7: \"(eval):1: no matches found: runtime/*.nix\"","08e8b3b4f50a: \"(eval):5: no matches found: /tmp/oss4/other_*(N)\""]
+targets: ["agents/instructions.md"]
+resolved: 2026-12-23
+resolution: "Reproduced: under `zsh -c`, an unmatched `--include=*.nix` or `x?per_page=8` ends the whole line. Fixed in configuration, not prose: home/agents/shell.nix sets `no_nomatch` in non-interactive zsh, so an unmatched pattern reaches the command as written, as in bash. Interactive shells keep zsh's error. The new flake check agent-shell-unmatched-globs runs main's rendered startup text in zsh and passes. The setting covers every non-interactive zsh on main, not only the agents'. It takes effect after the next switch."

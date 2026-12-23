@@ -75,6 +75,10 @@ where the probe ran. If the user's device can't be tested, call it unverified.
 zsh does not word-split `$var`: keep a reusable command prefix in an array,
 `p=(nix shell nixpkgs#jq -c jq); "${p[@]}" ...`, never a string or `eval`.
 
+Keep `rm -rf` out of commands that do other work: a blocked delete stops the whole
+command. Write `"${dir:?}/sub"`, not `$dir/sub`, and leave `/tmp` scratch alone. If a
+delete still needs approval, ask or report it; never delete another way.
+
 ## Work another agent owns
 
 When another active agent owns the repo a change belongs in, send it the interface and

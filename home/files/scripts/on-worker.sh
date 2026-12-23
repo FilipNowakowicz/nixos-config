@@ -33,6 +33,8 @@ usage: on-worker <command> [args]
 
 CMD runs in a login shell from the checkout root, e.g.
   on-worker run -n calib -- uv run python scripts/calibrate.py --workers 14
+A single quoted CMD is shell code, as with ssh; several words are one command:
+  on-worker ssh 'nproc; free -g | head -2'
 Files synced: everything Git tracks plus untracked files that are not ignored.
 Symlinks that point outside the checkout are copied as their targets.
 EOF
@@ -68,6 +70,16 @@ remote_script() {
   local args
   printf -v args '%q ' "$@"
   ssh "${ssh_opts[@]}" "$target" "bash -s -- $args" <<<"$script"
+}
+
+# The shell code for a CMD given as arguments. One argument is code already, as
+# with plain ssh ('a; b | c'); several are one command's words, kept as given.
+shell_code() {
+  if (($# == 1)); then
+    printf '%s' "$1"
+  else
+    printf '%q ' "$@"
+  fi
 }
 
 reachable() {
@@ -223,7 +235,7 @@ cmd_run() {
   sync_checkout "${includes[@]}"
 
   local command
-  printf -v command '%q ' "$@"
+  command=$(shell_code "$@")
   remote_script '
 name=$1 workspace=$2 max_runtime=$3 command=$4
 if systemctl --user is-active -q "worker-job-$name" 2>/dev/null; then
@@ -354,7 +366,7 @@ ssh)
   resolve_checkout
   start_vm
   if (($# > 0)); then
-    printf -v cmd '%q ' "$@"
+    cmd=$(shell_code "$@")
     # A checkout that was never synced has no workspace yet: say so instead
     # of failing with a bare cd error.
     ssh "${ssh_opts[@]}" "$target" "cd '$workspace' 2>/dev/null || { echo \"on-worker: this checkout is not on the worker yet; run 'on-worker sync' first\" >&2; exit 2; }; bash -lc $(printf '%q' "$cmd")"

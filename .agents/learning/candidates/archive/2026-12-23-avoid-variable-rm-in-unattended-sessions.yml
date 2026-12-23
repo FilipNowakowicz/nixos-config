@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-23-avoid-variable-rm-in-unattended-sessions
+date: 2026-12-23
+expires: 2027-03-23
+status: promoted
+agent: miner-claude
+scope: "global"
+type: "workflow-gotcha"
+route: "promote-doc"
+best_form: "doc"
+dedupe_key: "shell:cleanup-rm-triggers-approval-prompt-unattended"
+cost: "At least 8 rejected calls across 5 projects, with the bundled non-delete work not run"
+observation: "Cleanup commands using `rm -rf` on variable or brace expansions, on a worktree directory, or in syntax the permission checker cannot parse are stopped for explicit approval. This also rejects the whole compound command around them, which matters most when the owner is away. It recurred across many sessions in five projects."
+proposed_upgrade: "Add to agents/instructions.md: do not bundle cleanup with other work. Leave mktemp scratch directories in /tmp. Remove worktrees with `git worktree remove`, not `rm -rf`. When a delete is needed, run it alone with literal absolute paths and no variables, braces or globs."
+evidence: ["9ee7f42a355c: \"Dangerous rm operation detected in `rm -rf $W/$1/{tests,packages}/quiet-shell/__pycache__ ...`\"","e2d05d56e801: \"Dangerous rm operation detected in `rm -rf $D/{a,b,c,w} $D/*.out`\"","5d3489988f2c: \"Dangerous rm operation detected: '/home/user/.local/share/worktrees/oss/shellcheck'\"","2c932de32c70: same block on /home/user/.cache/oss-scratch","8ead7f7b64d4, a881132352a7, 61932e2e572f: \"Claude Code can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal\""]
+targets: ["agents/instructions.md"]
+resolved: 2026-12-23
+resolution: "Confirmed in the session logs: the 'Dangerous rm' block appears in 9 session files and the 'can't rule out a dangerous removal' block in 5 (some may only quote it). Added 3 lines to the Shell commands section of agents/instructions.md: keep `rm -rf` out of commands that do other work, write \"${dir:?}/sub\", and leave /tmp scratch alone. I changed the proposed wording: these blocks exist to get the user's approval, so the text says to ask or report when a delete still needs it, and never to delete another way. No executable form fits, because the block is Claude Code's own."
