@@ -26,7 +26,8 @@ set -euo pipefail
 script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 prompts=$script_dir/../prompts
 
-# The gate and the batching against fake inboxes; no reviewer runs.
+# The gate and the batching against fake inboxes, then publication with a
+# stand-in reviewer; no model runs.
 if [[ ${1:-} == --self-test ]]; then
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
@@ -97,6 +98,66 @@ if [[ ${1:-} == --self-test ]]; then
   [[ -z $(plan) ]] || fail "95% usage: expected to wait"
   printf '{"at": %s, "rate_limits": {"five_hour": {"used_percentage": 95}}}' "$(($(date +%s) - 7200))" >"$tmp/usage.json"
   [[ $(plan | wc -l) == 2 ]] || fail "stale usage snapshot should be ignored"
+
+  # A whole review with a stand-in reviewer and GitHub: `claude` promotes the
+  # batch and edits a file, `gh` answers unless $tmp/offline exists, and git
+  # pushes to a local repository instead of github.com.
+  mkdir -p "$tmp/bin" "$tmp/home"
+  cat >"$tmp/bin/claude" <<'STUB'
+cat >/dev/null
+echo lesson >>docs.md
+printf '%s' '{"usage":{"input_tokens":1,"output_tokens":1,"cache_read_input_tokens":0,"cache_creation_input_tokens":0},"total_cost_usd":1,
+  "structured_output":{"decisions":[{"id":"c1","decision":"promoted","reason":"good"}],"pr_title":"Add the lesson","pr_summary":"One lesson."}}'
+STUB
+  cat >"$tmp/bin/gh" <<'STUB'
+[[ ! -e $STUBS/offline ]] || { echo "error connecting to api.github.com" >&2; exit 1; }
+case "$1 $2" in
+"repo view") echo owner/repo ;;
+"pr create") echo https://github.com/owner/repo/pull/1 ;;
+esac
+STUB
+  for stub in claude gh; do
+    sed -i "1i #!$(command -v bash)" "$tmp/bin/$stub"
+    chmod +x "$tmp/bin/$stub"
+  done
+  fake_git() { git -c user.name=t -c user.email=t@example.org "$@"; }
+  git init -q --bare -b main "$tmp/remotes/owner/repo"
+  git init -q -b main "$tmp/home/nix"
+  fake_git -C "$tmp/home/nix" commit -q --allow-empty -m start
+  git -C "$tmp/home/nix" remote add origin "$tmp/remotes/owner/repo"
+  git -C "$tmp/home/nix" push -q origin main
+  review() {
+    env -u AGENT_LEARNING_WORKTREES -u AGENT_LEARNING_NTFY_URL -u AGENT_NTFY_URL \
+      HOME="$tmp/home" STUBS="$tmp" PATH="$tmp/bin:$PATH" \
+      AGENT_LEARNING_REPO="$tmp/home/nix" AGENT_LEARNING_RETRY_SECONDS=0 \
+      GIT_CONFIG_COUNT=3 GIT_CONFIG_KEY_0=user.name GIT_CONFIG_VALUE_0=t \
+      GIT_CONFIG_KEY_1=user.email GIT_CONFIG_VALUE_1=t@example.org \
+      GIT_CONFIG_KEY_2="url.$tmp/remotes/.insteadOf" GIT_CONFIG_VALUE_2=https://github.com/ \
+      bash "$0" --force 2>"$tmp/err"
+  }
+  branches() { git -C "$1" for-each-ref --format='%(refname:short)' 'refs/heads/learning-review-*'; }
+
+  # Offline when the reviewer finishes: its commit stays on a local branch and
+  # the batch is parked rather than reviewed again.
+  reset
+  candidate c1 open scripts
+  touch "$tmp/offline"
+  ! review || fail "a review that could not be published succeeded"
+  kept=$(branches "$tmp/home/nix")
+  [[ -n $kept ]] || fail "offline: the reviewer's work is gone: $(cat "$tmp/err")"
+  [[ $(git -C "$tmp/home/nix" show "$kept:docs.md") == lesson ]] || fail "offline: the branch lacks the work"
+  for want in '^status: deferred' "$kept"; do
+    grep -q "$want" "$tmp/inbox/c1.yml" || fail "offline: the batch is not parked: $(cat "$tmp/inbox/c1.yml")"
+  done
+  git -C "$tmp/home/nix" branch -qD "$kept"
+
+  # Online: pushed, retired from the inbox, nothing left behind.
+  reset
+  candidate c1 open scripts
+  rm "$tmp/offline"
+  review || fail "online review failed: $(cat "$tmp/err")"
+  [[ -n $(branches "$tmp/remotes/owner/repo") ]] || fail "online: nothing was pushed"
+  [[ ! -e $tmp/inbox/c1.yml && -z $(branches "$tmp/home/nix") ]] || fail "online: the batch was not retired"
 
   echo "review.sh self-test passed"
   exit 0
@@ -226,6 +287,46 @@ fi
 use_claude_token
 
 # ---------------------------------------------------------------- 3. reviewers
+# Runs a command until it succeeds, for two minutes: a laptop that slept during
+# the review resumes it before the network is back.
+retry() {
+  local try
+  for try in 1 2 3 4 5; do
+    "$@" && return 0
+    [[ $try -eq 5 ]] || sleep "${AGENT_LEARNING_RETRY_SECONDS:-30}"
+  done
+  return 1
+}
+
+# Pushes the batch's branch and opens its PR; sets url. Uses review_batch's
+# locals. Every step is chained: errexit does not apply under `retry`.
+push_branch() {
+  local slug
+  # Push over HTTPS with gh's token: a user service has no SSH agent.
+  slug=$(cd "$wt" && gh repo view --json nameWithOwner -q .nameWithOwner) && [[ -n $slug ]] &&
+    git -C "$wt" -c credential.helper='!gh auth git-credential' push -q "https://github.com/$slug" "$branch"
+}
+open_pr() { # gh pr create arguments
+  url=$(cd "$wt" && gh pr create --base "$base" --head "$branch" "$@") && [[ -n $url ]] && return 0
+  # An earlier try may have opened it and lost the answer.
+  url=$(cd "$wt" && gh pr view "$branch" --json url -q .url 2>/dev/null) && [[ -n $url ]]
+}
+publish() { # gh pr create arguments
+  retry push_branch && retry open_pr "$@"
+}
+
+# GitHub could not be reached. The reviewer's work is committed: keep its
+# branch, and park the batch so that it is not reviewed, and paid for, again
+# within the hour.
+keep_branch() {
+  local note="reviewed, but the PR could not be opened; the work is on the local branch $branch in $rp"
+  touch "$run/keep-branch"
+  # shellcheck disable=SC2086 # ids are words
+  park "$note" $batch_ids
+  log "reviewer $n: $note"
+  notify "Learning review could not be published" "Batch $n: $note. Decisions: $run/reviewer.json" high
+}
+
 # The reviewer finished without its structured answer (on 2026-12-03 one ended on
 # a background task's wake-up turn with prose only, and its validated work went
 # with the worktree). Keep the work: commit whatever it changed to its branch and
@@ -240,13 +341,15 @@ salvage() {
   if ! git -C "$wt" diff --cached --quiet; then
     git -C "$wt" commit -q --no-verify -m "Learning review batch $n (unfinished): decisions missing" \
       -m "The reviewer's work, kept because its structured output was missing. Review before merging."
-    git -C "$wt" -c credential.helper='!gh auth git-credential' \
-      push -q "https://github.com/$(cd "$wt" && gh repo view --json nameWithOwner -q .nameWithOwner)" "$branch"
     body=$(printf 'The learning reviewer for batch %s finished without its structured decisions, so nothing was archived. Its changes are on this branch; its last message is below. Candidates: %s\n\n---\n\n%s\n\nOpened by the learning review (agent-learning-review), refs #673.\n' \
       "$n" "$batch_ids" "$(cat "$run/reviewer-result.md")")
-    url=$(cd "$wt" && gh pr create --draft --base "$base" --head "$branch" \
-      --title "Learning review batch $n needs a look: decisions missing" --body "$body")
-    note="$note; its work is in $url"
+    if publish --draft --title "Learning review batch $n needs a look: decisions missing" --body "$body"; then
+      note="$note; its work is in $url"
+    else
+      url=
+      touch "$run/keep-branch"
+      note="$note; the PR could not be opened, its work is on the local branch $branch in $rp"
+    fi
   fi
   # shellcheck disable=SC2086 # ids are words
   park "$note" $batch_ids
@@ -293,7 +396,7 @@ review_batch() { # $1=batch number, $2=space-separated ids, $3=repo name, $4=1 i
   # Each batch runs in its own background subshell, so its exit cleans up.
   trap 'exit 143' TERM INT
   # shellcheck disable=SC2064 # expand now: each batch has its own worktree
-  trap "git -C '$rp' worktree remove --force '$wt' 2>/dev/null; git -C '$rp' branch -D '$branch' >/dev/null 2>&1" EXIT
+  trap "git -C '$rp' worktree remove --force '$wt' 2>/dev/null; [[ -e '$run/keep-branch' ]] || git -C '$rp' branch -D '$branch' >/dev/null 2>&1" EXIT
 
   {
     cat "$prompts/reviewer.md"
@@ -386,10 +489,11 @@ review_batch() { # $1=batch number, $2=space-separated ids, $3=repo name, $4=1 i
   # A worktree never entered through `nix develop` has no pre-commit config;
   # merge-gate runs the hooks.
   git -C "$wt" commit -q --no-verify -m "$title" -m "Learning review: $summary."
-  # Push over HTTPS with gh's token: a user service has no SSH agent.
-  git -C "$wt" -c credential.helper='!gh auth git-credential' \
-    push -q "https://github.com/$(cd "$wt" && gh repo view --json nameWithOwner -q .nameWithOwner)" "$branch"
-  url=$(cd "$wt" && gh pr create --base "$base" --head "$branch" --title "$title" --body-file "$run/pr-body.md")
+  if ! publish --title "$title" --body-file "$run/pr-body.md"; then
+    record null
+    keep_branch
+    return 1
+  fi
 
   # Only the primary repo has merge-gate behind its agent surface; every other
   # repo's PR waits for the user.
@@ -398,8 +502,13 @@ review_batch() { # $1=batch number, $2=space-separated ids, $3=repo name, $4=1 i
   if [[ $is_primary -eq 0 ]]; then
     verdict="waiting for you ($name)"
   elif [[ $auto_merge == 1 && -z $outside ]]; then
-    (cd "$wt" && gh pr merge "$url" --auto --squash --delete-branch)
-    verdict="auto-merges when merge-gate passes"
+    # The PR is open either way, so a failure here must not leave the batch in
+    # the inbox to be reviewed again.
+    if (cd "$wt" && gh pr merge "$url" --auto --squash --delete-branch); then
+      verdict="auto-merges when merge-gate passes"
+    else
+      verdict="waiting for you (auto-merge could not be enabled)"
+    fi
   else
     verdict="waiting for you${outside:+ (touches $(tr '\n' ' ' <<<"$outside"))}"
   fi
