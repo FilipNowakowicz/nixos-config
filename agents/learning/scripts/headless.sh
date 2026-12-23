@@ -52,7 +52,8 @@ use_claude_token() {
   fi
 }
 
-notify() { # $1=title $2=body [$3=priority]
+# Status 1 when ntfy could not take the message.
+post() { # $1=title $2=body [$3=priority]
   local url=${AGENT_NTFY_URL:-${AGENT_LEARNING_NTFY_URL:-}}
   local token_file=${AGENT_NTFY_TOKEN_FILE:-${AGENT_LEARNING_NTFY_TOKEN_FILE:-/nonexistent}}
   [[ -n $url && -r $token_file ]] || return 0
@@ -60,8 +61,12 @@ notify() { # $1=title $2=body [$3=priority]
     --config <(printf 'header = "Authorization: Bearer %s"\n' "$(<"$token_file")") \
     -H "Title: $1" -H "Priority: ${3:-default}" \
     -H "Tags: ${AGENT_NTFY_TAGS:-${AGENT_LEARNING_NTFY_TAGS:-}}" \
-    -d "$2" "$url" >/dev/null || log "ntfy post failed"
+    -d "$2" "$url" >/dev/null || {
+      log "ntfy post failed"
+      return 1
+    }
 }
+notify() { post "$@" || true; }
 
 # Claude's JSON envelope -> the structured part.
 claude_structured() { jq -e '.structured_output // (.result | fromjson)'; }

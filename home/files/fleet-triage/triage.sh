@@ -780,6 +780,7 @@ finish_attempt() { # $1=item in running/ $2=run dir
       record_incident "$(jq -r .fp "$item")" --argjson now "$(now)" '.last_investigated = $now'
     else
       touch "$state/swept-$(jq -r .id "$item")"
+      rm -f "$state/sweep-gave-up"
     fi
     set_fields "$item" '.result = "ok" | .not_before = 0 | .publish_attempts = 0'
     mv "$item" "$q/publish/$name"
@@ -795,6 +796,12 @@ finish_attempt() { # $1=item in running/ $2=run dir
     mv "$item" "$q/publish/$name"
   elif ((attempts >= max_attempts)); then
     mv "$item" "$q/dead/$name"
+    log "gave up on $name after $attempts attempts"
+    # Once until a sweep works again: the next day's fails for the same reason.
+    if [[ ! -e $state/sweep-gave-up ]] &&
+      post "Triage sweep gave up" "No sweep since $(jq -r .id "$item"): $attempts attempts failed. Last run: ${r:-none}. Said once until a sweep works again." low; then
+      touch "$state/sweep-gave-up"
+    fi
   else
     mv "$item" "$q/pending/$name"
   fi
