@@ -20,6 +20,11 @@ failed_file=$STATE_DIR/failed
 notified_file=$STATE_DIR/notified
 # The newest message ntfy could not take: priority, title, then the text.
 unsent_file=$STATE_DIR/unsent
+# Fetches that failed in a row, or "told" once that has been posted.
+fetch_failures_file=$STATE_DIR/fetch-failures
+# Post after this many: about six hours of the default timer with the computer
+# on. Counted, not timed, so that a night asleep does not add to it.
+fetch_failures_before_notice=24
 # A failed build is retried after this long, or at once for a newer commit.
 retry_failed_after=$((6 * 3600))
 
@@ -90,6 +95,23 @@ fetch() {
   # tell when a branch commit someone switched to has been squash-merged.
   git -C "$mirror" fetch --quiet --no-tags --prune "$REPOSITORY" \
     "+refs/heads/$BRANCH:refs/heads/$BRANCH" "+refs/pull/*/head:refs/pull/*/head"
+}
+
+# A fetch that keeps failing means no updates at all: say so, once until one
+# works. Not through notify: when ntfy cannot be reached either, the computer is
+# offline, which is no news, and is asked again next run.
+fetch_failed() {
+  local failures
+  log "could not fetch $REPOSITORY; trying again next run"
+  failures=$(read_file "$fetch_failures_file") || failures=0
+  [[ $failures != told ]] || return 0
+  failures=$((failures + 1))
+  if ((failures >= fetch_failures_before_notice)) &&
+    post high "$HOST gets no updates" \
+      "The last $failures checks could not fetch $REPOSITORY. See journalctl -u nixos-auto-update. Said once until a fetch works."; then
+    failures=told
+  fi
+  printf '%s\n' "$failures" >"$fetch_failures_file"
 }
 
 # The full commit for a revision string, if the mirror has it.
@@ -349,9 +371,10 @@ run() {
     return 0
   }
   if ! fetch; then
-    log "could not fetch $REPOSITORY; trying again next run"
+    fetch_failed
     return 0
   fi
+  rm -f "$fetch_failures_file"
   post_unsent
   commit=$(git -C "$mirror" rev-parse "refs/heads/$BRANCH")
   current=$(readlink -f /run/current-system)
