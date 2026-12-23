@@ -59,7 +59,7 @@ while [[ $1 == -o || $1 == -i || $1 == -t ]]; do
   [[ $1 == -t ]] && shift || shift 2
 done
 printf '%s\n' "$1" >>"$CLOUD.ssh"
-[[ -e $CLOUD.running ]] || exit 255
+[[ -e $CLOUD.running && ! -e $CLOUD.unreachable ]] || exit 255
 shift
 # With $CLOUD.home, run commands there as the worker would.
 if [[ -d $CLOUD.home && $# -gt 0 && $* != true ]]; then
@@ -111,6 +111,37 @@ touch "$CLOUD.running"
 on-worker down -f
 grep -qx 'compute instances stop gcp-builder --zone europe-west2-c --quiet' "$CLOUD.log"
 [[ ! -e $CLOUD.running ]]
+
+# down without -f asks the VM first. A running job, or no answer at all (here
+# SSH is down while GCE says RUNNING), keeps it on; an idle VM powers off.
+worker_tool() {
+  printf '#!%s\n%s\n' "$(command -v bash)" "$2" >"$test_dir/bin/$1"
+  chmod +x "$test_dir/bin/$1"
+}
+stays_on() { # $1=expected message
+  if on-worker down 2>"$test_dir/err"; then
+    echo "down powered the VM off, expected: $1" >&2
+    exit 1
+  fi
+  grep -q "$1" "$test_dir/err"
+  [[ -e $CLOUD.running ]]
+}
+reset_cloud europe-west2-c
+touch "$CLOUD.running"
+mkdir -p "$CLOUD.home"
+worker_tool ps 'echo root'
+worker_tool systemctl 'echo worker-job-x.service'
+stays_on 'a job is still running'
+worker_tool systemctl ''
+worker_tool ps 'echo nixbld1'
+stays_on 'a Nix build is running'
+touch "$CLOUD.unreachable"
+stays_on 'could not ask gcp-builder'
+rm "$CLOUD.unreachable"
+worker_tool ps 'echo root'
+on-worker down
+[[ ! -e $CLOUD.running ]]
+rm -r "$CLOUD.home" "$test_dir/bin/ps" "$test_dir/bin/systemctl"
 
 # ssh CMD from a checkout that was never synced names the fix, not a cd error.
 reset_cloud europe-west2-b

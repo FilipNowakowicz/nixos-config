@@ -28,7 +28,8 @@ usage: on-worker <command> [args]
   sync [-i PATH]...          Only sync this checkout to its workspace
   ssh [CMD...]               Shell (or CMD) in this checkout's workspace
   start                      Start the VM and wait for SSH
-  down [-f]                  Power the VM off (refuses while a job runs, unless -f)
+  down [-f]                  Power the VM off (refuses while a job runs or the VM
+                             can't be asked, unless -f)
 
 CMD runs in a login shell from the checkout root, e.g.
   on-worker run -n calib -- uv run python scripts/calibrate.py --workers 14
@@ -277,16 +278,26 @@ cmd_pull() {
 }
 
 cmd_down() {
-  local force=0
+  local force=0 busy
   [[ ${1:-} != -f ]] || force=1
-  if reachable && ((! force)); then
-    if remote 'systemctl --user list-units --state=active --no-legend "worker-job-*" | grep -q .'; then
-      die "a job is still running (on-worker status); use down -f to power off anyway"
-    fi
+  # Only an answer from the VM itself shows that it is idle. Without one (this
+  # laptop off the tailnet, a dropped connection) a job may still be running.
+  if ((! force)) && ! vm_is_off; then
     # The VM also builds for main and CI; build users own running builds.
-    if remote 'ps -eo user= | grep -q "^nixbld"'; then
-      die "a Nix build is running on $builder_name; use down -f to power off anyway"
-    fi
+    busy=$(remote '
+      if systemctl --user list-units --state=active --no-legend "worker-job-*" | grep -q .; then
+        echo job
+      elif ps -eo user= | grep -q "^nixbld"; then
+        echo build
+      else
+        echo idle
+      fi') || die "could not ask $builder_name whether a job is running; use down -f to power off anyway"
+    case $busy in
+    idle) ;;
+    job) die "a job is still running (on-worker status); use down -f to power off anyway" ;;
+    build) die "a Nix build is running on $builder_name; use down -f to power off anyway" ;;
+    *) die "unexpected answer from $builder_name; use down -f to power off anyway" ;;
+    esac
   fi
   stop_builder || die "could not power off $builder_name"
 }
