@@ -93,6 +93,13 @@ in
       # NixOS doesn't create; point it at the system bundle so TLS works.
       etc."ssl/cert.pem".source = config.environment.etc."ssl/certs/ca-certificates.crt".source;
 
+      # Use uv-managed interpreters only, as on main (home/profiles/python-development.nix).
+      # A config file, not UV_PYTHON_PREFERENCE: with that set, uv refuses any
+      # command that passes --managed-python.
+      etc."uv/uv.toml".text = ''
+        python-preference = "only-managed"
+      '';
+
       systemPackages = [
         workerJob
       ]
@@ -104,8 +111,6 @@ in
         tmux
         uv
       ]);
-      # Use uv-managed interpreters only, as on main (home/profiles/python-development.nix).
-      variables.UV_PYTHON_PREFERENCE = "only-managed";
     };
 
     # Key-only login with the personal keys. No console/recovery password.

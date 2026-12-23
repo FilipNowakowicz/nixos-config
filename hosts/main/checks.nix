@@ -594,6 +594,23 @@ let
   hmUserOf = host: host.config.home-manager.users.${host.config.profiles.primaryUser};
   checkPythonFiles = import ../../home/profiles/python-development-check.nix { inherit lib pkgs; };
 
+  # Run main's zsh startup text the way the agents do: a pattern that matches
+  # nothing must reach the command and not end the line. See home/agents/shell.nix.
+  agentShellUnmatchedGlobs =
+    pkgs.runCommand "agent-shell-unmatched-globs"
+      {
+        zshenv = (hmUserOf nixosConfigurations.main).programs.zsh.envExtra;
+        passAsFile = [ "zshenv" ];
+      }
+      ''
+        export ZDOTDIR=$PWD/zsh XDG_RUNTIME_DIR=$PWD
+        mkdir "$ZDOTDIR"
+        cp "$zshenvPath" "$ZDOTDIR/.zshenv"
+        got=$(${lib.getExe pkgs.zsh} -c 'eval "echo --include=*.nix x?per_page=8; echo next"')
+        [[ $got == $'--include=*.nix x?per_page=8\nnext' ]] || { echo "got: $got" >&2; exit 1; }
+        touch "$out"
+      '';
+
   # Run mainBackupPathsArePersisted against main's real config and against injected
   # faults it must reject: a tmpfs shadowing a persistent parent, at the
   # backed-up path and one level up, and a backup path left on the
@@ -1179,6 +1196,7 @@ in
   checks = {
     python-development-main = checkPythonFiles (hmUserOf nixosConfigurations.main);
     python-development-main-ci = checkPythonFiles (hmUserOf nixosConfigurations.main-ci);
+    agent-shell-unmatched-globs = agentShellUnmatchedGlobs;
     fintrack-sync-wiring = fintrackSyncWiring;
     main-backup-coverage = mainBackupCoverage;
     main-backup-persistence-cases = mainBackupPersistenceCases;

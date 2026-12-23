@@ -55,10 +55,12 @@ STUB
 # Records each login and answers only while the VM runs.
 cat >"$test_dir/bin/ssh" <<'STUB'
 #!/usr/bin/env bash
-while [[ $1 == -o || $1 == -i || $1 == -t ]]; do
+user=""
+while [[ $1 == -o || $1 == -i || $1 == -t || $1 == -l ]]; do
+  [[ $1 != -l ]] || user=$2@ # how rsync passes user@host
   [[ $1 == -t ]] && shift || shift 2
 done
-printf '%s\n' "$1" >>"$CLOUD.ssh"
+printf '%s\n' "$user$1" >>"$CLOUD.ssh"
 [[ -e $CLOUD.running && ! -e $CLOUD.unreachable ]] || exit 255
 shift
 # With $CLOUD.home, run commands there as the worker would.
@@ -156,4 +158,19 @@ grep -q "run 'on-worker sync' first" "$test_dir/err"
 toplevel=$(git -C "$test_dir/repo" rev-parse --show-toplevel)
 mkdir -p "$CLOUD.home/work/repo-$(printf '%s' "$toplevel" | sha256sum | cut -c1-8)"
 [[ $(cd "$test_dir/repo" && on-worker ssh echo hi) == hi ]]
+
+# One quoted CMD is shell code, as with plain ssh; several words stay one
+# command, so their metacharacters are data. The same holds for run.
+[[ $(cd "$test_dir/repo" && on-worker ssh 'echo a; echo b | tr b c') == $'a\nc' ]]
+# shellcheck disable=SC2016 # literal on purpose
+[[ $(cd "$test_dir/repo" && on-worker ssh echo 'a; echo b' '$HOME') == 'a; echo b $HOME' ]]
+worker_tool systemctl 'exit 1'
+worker_tool worker-job ''
+# shellcheck disable=SC2016 # expanded by the stub
+worker_tool systemd-run 'printf "%s\n" "${@: -1}" >"$CLOUD.command"'
+run_job() { (cd "$test_dir/repo" && HOME="$CLOUD.home" on-worker run -n t -- "$@") >/dev/null 2>&1; }
+run_job 'echo a; echo b | tr b c'
+[[ $(bash -c "$(cat "$CLOUD.command")") == $'a\nc' ]]
+run_job echo 'a; echo b'
+[[ $(bash -c "$(cat "$CLOUD.command")") == 'a; echo b' ]]
 echo 'on-worker builder tests passed'

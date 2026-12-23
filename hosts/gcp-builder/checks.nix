@@ -122,12 +122,34 @@ let
       in
       mkResult (violations == [ ]) (lib.concatStringsSep "; " violations);
   };
+
+  # uv exits with an error when UV_PYTHON_PREFERENCE or UV_MANAGED_PYTHON meets
+  # the matching command-line flag, which made whole on-worker jobs fail.
+  workerUvPolicyIsAConfigFile = {
+    name = "on-worker sets uv's managed-Python policy in a file, not the environment";
+    check =
+      cfg:
+      let
+        set = lib.intersectLists [ "UV_PYTHON_PREFERENCE" "UV_MANAGED_PYTHON" ] (
+          builtins.attrNames (cfg.environment.variables // cfg.environment.sessionVariables)
+        );
+        policy = builtins.fromTOML (cfg.environment.etc."uv/uv.toml".text or "");
+        violations = lib.filter (msg: msg != "") [
+          (lib.optionalString (set != [ ]) "${formatList set} must not be set")
+          (lib.optionalString (
+            (policy.python-preference or null) != "only-managed"
+          ) "/etc/uv/uv.toml must set python-preference to only-managed")
+        ];
+      in
+      mkResult (violations == [ ]) (lib.concatStringsSep "; " violations);
+  };
 in
 {
   invariants = invariants.deployTargetBaseAccessAssertions ++ [
     onDemandSshTailscaleOnly
     onDemandUsersAreKeyOnly
     workerJobsUserUnprivileged
+    workerUvPolicyIsAConfigFile
     ciWorkflowsMatchRegistry
   ];
 }

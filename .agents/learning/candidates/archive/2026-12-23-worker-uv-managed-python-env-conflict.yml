@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-23-worker-uv-managed-python-env-conflict
+date: 2026-12-23
+expires: 2027-03-23
+status: promoted
+agent: miner-claude
+scope: "repo"
+type: "repo-fix"
+route: "implement-fix"
+best_form: "test"
+dedupe_key: "on-worker:uv-python-preference-conflicts-with-managed-python-flag"
+cost: "Failed or wasted worker jobs and reruns in at least 4 sessions"
+observation: "Jobs on gcp-builder have UV_PYTHON_PREFERENCE=only-managed set. Any `uv ... --managed-python` command there fails with \"the argument `--managed-python` cannot be used with `--python-preference`\". Agents use that flag routinely, so whole suite jobs ran to nothing and had to be rerun."
+proposed_upgrade: "Where the worker job environment (or the shared agent environment) sets UV_PYTHON_PREFERENCE=only-managed, set UV_MANAGED_PYTHON=1 instead, which keeps the policy and accepts the flag. Add a check that runs `uv run --managed-python` under the job environment, or asserts the variable is not set."
+evidence: ["2bb307b9699c: xwayland-hint-suite2 and mcp-version-suite2 log line 1: \"error: the argument `--managed-python` cannot be used with `--python-preference`\"","278cd8527dc9: `on-worker ssh bash -lc` shows `UV_PYTHON_PREFERENCE=only-managed` followed by the same error","1329d7646dc0: frg-suite2 job failed with the same error","d865a5b3a7c1: same error in the suite output read back by the portfolio session"]
+targets: ["modules/nixos/profiles/batch-jobs/"]
+resolved: 2026-12-23
+resolution: "Reproduced with uv 0.13.13: UV_PYTHON_PREFERENCE=only-managed plus --managed-python fails with the quoted error. The proposed UV_MANAGED_PYTHON=1 only moves the problem, as it conflicts with --python-preference. The batch-jobs profile now writes the policy to /etc/uv/uv.toml, as main does in its user config, and that accepts both flags. I confirmed uv reads that path. A new gcp-builder invariant rejects either variable and requires the policy file; it fails on the old setting and on a missing policy. Needs a gcp-builder deploy to take effect."
