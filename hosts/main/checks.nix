@@ -712,6 +712,10 @@ let
         (lib.optionalString (
           notifier.Unit ? OnFailure
         ) "the notifier must not have its own OnFailure, or a failed post loops")
+        (lib.optionalString (
+          (notifier.Service.Restart or null) != "on-failure"
+          || (notifier.Unit.StartLimitIntervalSec or null) != 0
+        ) "the notifier must retry a failed post: a job that failed offline cannot be reported at once")
       ];
     in
     pkgs.runCommand "fintrack-sync-wiring" { } (

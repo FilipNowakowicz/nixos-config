@@ -12,6 +12,13 @@
 unit=${1:?usage: user-failure-notify UNIT}
 name=${unit%.service}
 host=$(uname -n)
+
+# The unit is retried until the post succeeds, so keep the first run's time.
+at=$(date '+%F %T')
+if [[ -n ${RUNTIME_DIRECTORY:-} ]]; then
+  [[ -s $RUNTIME_DIRECTORY/at ]] || printf '%s\n' "$at" >"$RUNTIME_DIRECTORY/at"
+  at=$(<"$RUNTIME_DIRECTORY/at")
+fi
 token=$(<"$NOTIFY_TOKEN_FILE")
 
 curl --fail --silent --show-error --max-time 10 --retry 2 --retry-delay 2 \
@@ -19,5 +26,5 @@ curl --fail --silent --show-error --max-time 10 --retry 2 --retry-delay 2 \
   -H "Title: ${NOTIFY_TITLE:-$name failed on $host}" \
   -H "Priority: high" \
   -H "Tags: $NOTIFY_TAGS" \
-  --data-binary "[$(date '+%F %T')] ${NOTIFY_DETAIL:+$NOTIFY_DETAIL }$name failed. Check: journalctl --user -u $name" \
+  --data-binary "[$at] ${NOTIFY_DETAIL:+$NOTIFY_DETAIL }$name failed. Check: journalctl --user -u $name" \
   "$NOTIFY_URL" >/dev/null

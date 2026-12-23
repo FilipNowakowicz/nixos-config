@@ -1,5 +1,6 @@
 # The user failure notifier posts the unit name to ntfy with the token in a
-# curl --config pipe (never argv), and fails when the post fails.
+# curl --config pipe (never argv), and fails when the post fails, so systemd
+# retries it.
 {
   nixpkgs,
   system,
@@ -56,6 +57,15 @@ pkgs.runCommand "user-failure-notify-tests" { } ''
   status=0
   CURL_STATUS=22 ${pkgs.lib.getExe notify} fintrack-sync.service 2>/dev/null || status=$?
   [ "$status" = 22 ] || { echo "a failed post exited $status, not 22" >&2; exit 1; }
+
+  # systemd retries a failed post; the retry reports when the job failed.
+  export RUNTIME_DIRECTORY=$PWD/runtime
+  mkdir "$RUNTIME_DIRECTORY"
+  CURL_STATUS=6 ${pkgs.lib.getExe notify} fintrack-sync.service 2>/dev/null && exit 1
+  [ -s "$RUNTIME_DIRECTORY/at" ]
+  echo '2026-12-19 19:41:26' >"$RUNTIME_DIRECTORY/at"
+  ${pkgs.lib.getExe notify} fintrack-sync.service
+  grep -qF '[2026-12-19 19:41:26] fintrack-sync failed' "$STATE/argv"
 
   touch $out
 ''
