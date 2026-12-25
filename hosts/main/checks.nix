@@ -720,6 +720,10 @@ let
           || units.services.fintrack-consent.Service ? ExecCondition
         ) "consent check must alert on failure and must not be gated")
         (lib.optionalString (
+          (units.services.fintrack-consent.Service.Restart or null) != "on-failure"
+          || (units.services.fintrack-consent.Service.RestartMode or null) != "direct"
+        ) "consent check must retry before it alerts, or an offline boot reports valid consents as ending")
+        (lib.optionalString (
           !(lib.all (
             unit:
             hm.xdg.configFile
