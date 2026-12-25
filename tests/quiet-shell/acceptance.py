@@ -132,7 +132,7 @@ SOUND_GO = (1889, 343)
 ICONS_COLOUR, ICONS_MONO = (1740, 371), (1740, 405)
 DOCK_FIRST = (960, 1040)
 # The first button of an agent request banner (Take control).
-AGENT_TAKE = (1693, 123)
+AGENT_TAKE = (1693, 87)
 BANNER_DISMISS = (1894, 60)
 VOLUME_Y, BRIGHT_Y = 343, 393
 CC_ICON, BATTERY, CLOCK = (1778, 21), (1732, 21), (1850, 21)
@@ -532,6 +532,37 @@ def agent_request_banner_runs_its_command():
     assert ["nm-connection-editor", "agent-approve"] not in fake()["log"], "nothing is approved without a click"
     agent_event(event="human_withdrawn", session="s2")
     wait(lambda: ui()["agentRequests"] == 0, "withdrawn request settled")
+
+
+def chat_says(**chat):
+    base = {"tool": "claude", "sid": "cap", "cwd": "/x", "name": "Fix the page", "state": "working", "said": "", "question": "", "options": [], "waiting": "", "doing": None, "asked": 1}
+    with (run / "caption.jsonl").open("a", encoding="utf-8") as stream:
+        stream.write(json.dumps(base | chat) + "\n")
+
+
+@test
+def caption_follows_the_chat_using_the_screen():
+    # Private sessions have no caption; one on this screen does, until the turn ends.
+    (run / "caption.jsonl").write_text("")
+    agent_event(event="session_ready", mode="headless", session="p1")
+    agent_event(event="session_ready", mode="host", session="h1", reason="Fix the page", expires_at=time.time() + 300, client_pids=[1], stop_command="nm-connection-editor agent-stop")
+    wait(lambda: ui()["caption"]["phase"] == "working", "caption shown")
+    chat_says(said="Reloading the page.")
+    wait(lambda: ui()["caption"]["words"] == "Reloading the page.", "the chat's words")
+    chat_says(state="waiting", question="Which account?", options=["Work", "Home"])
+    wait(lambda: ui()["caption"]["phase"] == "waiting" and ui()["caption"]["words"] == "Which account?", "question shown")
+    time.sleep(0.3)
+    shot("caption-question")
+    chat_says(said="Reloading the page.")
+    agent_event(event="session_stopped", mode="host", session="h1")
+    wait(lambda: ui()["caption"]["phase"] == "", "hidden once the screen is back")
+    notices = ui()["notices"]
+    chat_says(state="idle", said="All done.")
+    wait(lambda: ui()["caption"]["phase"] == "finished", "the turn's end shown")
+    shell("agentEvent finished cap /x Done")
+    assert ui()["notices"] == notices, "said once, not also as a notification"
+    shell("agentEvent seen cap /x -")
+    wait(lambda: ui()["caption"]["phase"] == "", "gone once the chat was looked at")
 
 
 @test

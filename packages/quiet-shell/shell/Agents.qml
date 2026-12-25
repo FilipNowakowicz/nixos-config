@@ -8,7 +8,8 @@ import Quickshell.Io
 // command the event carries, as printed for a terminal. Nothing is taken without a
 // click, and the banner goes away once the request is withdrawn or taken.
 // Requests to use your own screen are not shown here: the agent's client asks for
-// those, or Agent Desktop sends its own notification.
+// those, or Agent Desktop sends its own notification. While one uses it, the
+// caption says what it is doing (Caption.qml).
 Singleton {
     id: root
 
@@ -40,6 +41,12 @@ Singleton {
     }
     function handle(event) {
         const session = event.session;
+        if (event.mode === "host") {
+            if (event.event === "session_ready")
+                Caption.begin(event);
+            else if (event.event === "session_stopped" || event.event === "session_failed")
+                Caption.end(session);
+        }
         switch (event.event) {
         case "human_requested": {
             settle(session);
@@ -84,6 +91,7 @@ Singleton {
         onExited: {
             for (const key of Object.keys(root.waiting))
                 root.settle(key);
+            Caption.lost();
             retry.restart();
         }
     }

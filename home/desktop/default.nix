@@ -192,6 +192,9 @@ in
           PartOf = [ "graphical-session.target" ];
         };
         Service = {
+          # Agent Desktop runs from its checkout, which is on no PATH. Without this
+          # the shell never hears that an agent needs you or is using the screen.
+          Environment = "\"QUIET_AGENT_EVENTS=exec %h/agent-desktop/.venv/bin/agent-desktop events --follow\"";
           ExecStart = "${quietShell}/bin/quiet-shell";
           Restart = "always";
           RestartSec = 2;
