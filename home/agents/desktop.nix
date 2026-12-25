@@ -18,7 +18,7 @@ let
 in
 {
   # Claude Code's own permission prompt is the only approval for an agent to use
-  # this screen: the hook asks, and AGENT_DESKTOP_HOST_APPROVAL=client tells
+  # this screen: the hook asks, and AGENT_DESKTOP_HOST_APPROVAL=client-takeover tells
   # Agent Desktop not to ask again with a notification. Both go into
   # ~/.claude/settings.json in one write, because the variable without the hook
   # would skip the person entirely. Other clients (Codex, a CLI) do not get the
