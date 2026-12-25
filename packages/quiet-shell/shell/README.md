@@ -68,10 +68,10 @@ terminal notifications are turned off, so each thing is said once.
 
 While an agent uses your own screen (an Agent Desktop host session), a pill at the
 bottom of the focused screen shows what it last said in its chat and what it is
-doing, over every desktop. A question it asks, and its last words when the turn
-ends, stay up until you answer, close them or go to the chat; that chat then sends
-no notification for the same thing. The pill hides once the agent hands the screen
-back and returns when that turn ends or asks something. Stop ends the session, and
+doing, over every desktop. A question it asks stays up until you answer or close it,
+and sends no notification as well. The pill goes when the turn ends, which the usual
+notification says, or once the agent hands the screen back; until that turn ends it
+returns for a question. Stop ends the session, and
 Shrink leaves one line.
 
 `Caption.qml` learns of the session from the event stream below, whose `client_pids`

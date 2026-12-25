@@ -556,13 +556,19 @@ def caption_follows_the_chat_using_the_screen():
     chat_says(said="Reloading the page.")
     agent_event(event="session_stopped", mode="host", session="h1")
     wait(lambda: ui()["caption"]["phase"] == "", "hidden once the screen is back")
+    shell("agentEvent seen cap /x -")  # its own earlier notice would be replaced
     notices = ui()["notices"]
     chat_says(state="idle", said="All done.")
-    wait(lambda: ui()["caption"]["phase"] == "finished", "the turn's end shown")
     shell("agentEvent finished cap /x Done")
-    assert ui()["notices"] == notices, "said once, not also as a notification"
-    shell("agentEvent seen cap /x -")
-    wait(lambda: ui()["caption"]["phase"] == "", "gone once the chat was looked at")
+    wait(lambda: ui()["notices"] == notices + 1, "the usual notification for the turn's end")
+    assert ui()["caption"]["phase"] == "", "no caption left to close"
+    # The same when the turn ends with the screen still in use.
+    agent_event(event="session_ready", mode="host", session="h2", reason="Fix the page", expires_at=time.time() + 300, client_pids=[1], stop_command="nm-connection-editor agent-stop")
+    chat_says(said="Once more.")
+    wait(lambda: ui()["caption"]["words"] == "Once more.", "caption for the next session")
+    chat_says(state="idle", said="All done.")
+    wait(lambda: ui()["caption"]["phase"] == "", "gone with the turn")
+    agent_event(event="session_stopped", mode="host", session="h2")
 
 
 @test

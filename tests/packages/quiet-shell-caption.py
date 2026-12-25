@@ -65,6 +65,13 @@ with tempfile.TemporaryDirectory() as tmp:
         assert got["doing"]["tool"] == "mcp__agent-desktop__desktop_click", got
         assert (got["sid"], got["name"], got["question"]) == ("abc-1", "Fix it", ""), got
 
+        # A command shows by its description, never as raw shell.
+        for args, shown in (({"command": "cd /x"}, ""), ({"command": "cd /x", "description": "Look around"}, "Look around")):
+            write(say({"type": "tool_use", "name": "Bash", "input": args}))
+            while (doing := until(state="working")["doing"])["tool"] != "Bash":
+                pass
+            assert doing["text"] == shown, doing
+
         write({"type": "user", "message": {"content": [{"type": "tool_result"}]}},
               say({"type": "tool_use", "name": "AskUserQuestion", "input": {"questions": [
                   {"question": "Which account?", "options": [{"label": "Work"}, {"label": "Home"}]}]}}))

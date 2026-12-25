@@ -55,13 +55,11 @@ Singleton {
     function hook(event, sid, cwd, text) {
         const s = bySid(sid, cwd);
         settle(sid);
-        if (event === "seen")
-            Caption.seen(sid);
         // Background jobs finish turns all the time on their own; only say when one needs you.
         if (event !== "finished" && event !== "waiting" || event === "finished" && s && s.background)
             return;
-        // The caption stays up with the same words while this chat uses the screen.
-        if (Caption.speaksFor(sid))
+        // The caption shows the question of the chat that uses the screen.
+        if (event === "waiting" && Caption.speaksFor(sid))
             return;
         const name = s ? title(s) : (cwd.split("/").filter(x => x).pop() || "An agent");
         const go = { text: "Go to terminal", invoke: () => root.jumpTo(sid, cwd) };

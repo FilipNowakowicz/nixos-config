@@ -46,8 +46,9 @@ def plain(text, size=WORDS):
 
 def words(entries):
     """What the agent last wrote since the person's last prompt, in full, and the
-    question it is asking, if its last tool call is one still unanswered."""
-    said, question, options = "", "", []
+    question it is asking, if its last tool call is one still unanswered; and how
+    the agent described its last command."""
+    said, question, options, described = "", "", [], ""
     for r in entries:
         if r.get("isSidechain"):
             continue
@@ -62,14 +63,22 @@ def words(entries):
                     continue
                 if c.get("type") == "text" and c.get("text", "").strip():
                     said = plain(c["text"])
-                elif c.get("type") == "tool_use" and c.get("name") == "AskUserQuestion":
+                elif c.get("type") == "tool_use":
+                    described = str((c.get("input") or {}).get("description") or "")
+                    if c.get("name") != "AskUserQuestion":
+                        continue
                     asked = (c.get("input") or {}).get("questions")
                     asked = [q for q in asked if isinstance(q, dict)] if isinstance(asked, list) else []
                     question = "\n".join(str(q.get("question") or "") for q in asked)
                     # With several questions their options would run together.
                     if len(asked) == 1 and isinstance(asked[0].get("options"), list):
                         options = [str(o.get("label") or "") for o in asked[0]["options"] if isinstance(o, dict)]
-    return said, question, options
+    return said, question, options, described
+
+
+def readable(doing, described=""):
+    """What it is doing, with a command's description in place of the command."""
+    return doing | {"text": described} if doing and doing["kind"] == "run" else doing
 
 
 class Claude:
@@ -90,7 +99,7 @@ class Claude:
         if self.seen is None or mark != self.read:
             entries = agents.records(log) if log else []
             self.seen, self.read = (agents.activity(entries), words(entries)), mark
-        act, (said, question, options) = self.seen
+        act, (said, question, options, described) = self.seen
         status = known.get("status")
         state = {"waiting": "waiting", "idle": "idle", "shell": "idle"}.get(status, "working")
         # Still "busy" while something it started in the background runs on.
@@ -102,7 +111,7 @@ class Claude:
             "name": known.get("name") or "", "state": state, "said": said,
             "question": question if waiting else "", "options": options if waiting else [],
             "waiting": (known.get("waitingFor") or "") if waiting else "",
-            "doing": act["doing"], "asked": act["asked"],
+            "doing": readable(act["doing"], described), "asked": act["asked"],
         }
 
 
@@ -135,7 +144,7 @@ class Codex:
             return base
         log, sid = self.log
         act = agents.codex_activity(agents.tail(log))
-        return base | {"sid": sid, "said": act["said"], "doing": act["doing"], "asked": act["asked"],
+        return base | {"sid": sid, "said": act["said"], "doing": readable(act["doing"]), "asked": act["asked"],
                        "state": "idle" if act["open"] is False else "working"}
 
 

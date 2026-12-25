@@ -7,9 +7,9 @@ import Quickshell.Io
 // Agent Desktop's events (Agents.qml) say when a session on this screen starts and
 // ends and which processes asked for it; scripts/caption.py follows that chat.
 //
-// The caption stays with the chat a little longer than the screen does: it hides
-// when the agent hands the screen back, and returns when that turn ends or asks
-// something, since this is what you were waiting to hear.
+// It goes when the agent hands the screen back or its turn ends, which the usual
+// notification says (AgentStatus.qml), so nothing is left to close. Until that turn
+// ends it returns for a question.
 Singleton {
     id: root
 
@@ -19,17 +19,19 @@ Singleton {
     property var chat: null
     property var pids: []
     property bool collapsed: false
-    // A finished turn or a question that was closed, by its words.
+    // A question that was closed, by its words.
     property string dismissed: ""
     property real now: Date.now() / 1000
     property real released: 0
 
     readonly property bool known: chat !== null && chat.state !== "gone"
-    readonly property string key: known ? [chat.sid, chat.state, chat.question, chat.said].join("|") : ""
-    // "working", "waiting" (on you), "finished", or "" with nothing to show.
+    readonly property string key: known ? [chat.sid, chat.state, chat.question].join("|") : ""
+    // "working", "waiting" (on you), or "" with nothing to show.
     readonly property string phase: {
-        if (known && chat.state !== "working")
-            return key === dismissed ? "" : chat.state === "waiting" ? "waiting" : "finished";
+        if (known && chat.state === "idle")
+            return "";
+        if (known && chat.state === "waiting")
+            return key === dismissed ? "" : "waiting";
         return host ? "working" : "";
     }
     readonly property string title: known && chat.name ? chat.name : host && host.reason ? host.reason : "An agent"
@@ -38,8 +40,6 @@ Singleton {
             return chat.question || (chat.waiting ? "Waiting on " + AgentStatus.waitText(chat) : "It needs you to answer.");
         if (known && chat.said)
             return chat.said;
-        if (phase === "finished")
-            return "It has finished.";
         return chat && !known ? "Its chat has closed, but it can still use the screen."
             : host && host.reason && host.reason !== title ? host.reason : "";
     }
@@ -54,11 +54,12 @@ Singleton {
     readonly property string doing: {
         if (phase === "waiting")
             return "Needs you";
-        if (phase === "finished")
-            return "Finished";
         const d = known ? chat.doing : null;
         if (!d)
             return "Using your screen";
+        // The command itself says little; its description, when it has one, does.
+        if (d.kind === "run")
+            return d.text || "Running a command";
         return actions[d.tool.replace(/^mcp__.*__/, "")] || AgentStatus.doingText(chat) || "Thinking";
     }
     readonly property string left: {
@@ -87,8 +88,8 @@ Singleton {
             return;
         host = null;
         released = Date.now() / 1000;
-        // Nothing more to hear from a chat that closed, or whose end you have seen.
-        if (!known || chat.state === "idle" && phase === "")
+        // Nothing more to hear from a chat that closed or finished.
+        if (!known || chat.state === "idle")
             forget();
     }
     // The event stream went away; it starts again with what is live.
@@ -100,31 +101,19 @@ Singleton {
     }
 
     // ---- the buttons ------------------------------------------------------------
-    function dismiss() {
-        dismissed = key;
-        if (!host && known && chat.state === "idle")
-            forget();
-    }
-    function open() {
-        if (!known)
-            return;
-        AgentStatus.jumpTo(chat.sid, chat.cwd);
-        if (phase === "finished")
-            dismiss();
-    }
+    function dismiss() { dismissed = key; }
+    function open() { if (known) AgentStatus.jumpTo(chat.sid, chat.cwd); }
     function stop() { if (host) Agents.run(host.stop); }
 
-    // Whether the caption already says this chat's news, so no notification has to.
+    // Whether the caption shows this chat's questions, so no notification has to.
     function speaksFor(sid) { return known && chat.sid === sid; }
-    // The hook found you looking at the chat: its last words need no caption.
-    function seen(sid) { if (speaksFor(sid) && phase === "finished") dismiss(); }
 
-    onPhaseChanged: if (phase === "waiting" || phase === "finished") collapsed = false
+    onPhaseChanged: if (phase === "waiting") collapsed = false
     onChatChanged: {
         // The next turn, or an answered question: what follows is news again.
         if (chat && chat.state === "working")
             dismissed = "";
-        if (chat && chat.state === "gone" && !host)
+        if (chat && (chat.state === "gone" || chat.state === "idle") && !host)
             forget();
     }
 

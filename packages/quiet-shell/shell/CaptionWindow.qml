@@ -11,7 +11,6 @@ PanelWindow {
 
     readonly property bool focused: Ui.focusedScreen === "" || !screen || Ui.focusedScreen === screen.name
     readonly property bool asks: Caption.phase === "waiting"
-    readonly property bool done: Caption.phase === "finished"
 
     visible: Caption.phase !== "" && focused
     anchors.bottom: true
@@ -55,7 +54,7 @@ PanelWindow {
                 anchors.verticalCenter: parent.verticalCenter
                 size: 15
                 color: win.asks ? Theme.accent : Theme.text
-                name: win.asks ? "bell-ring" : win.done ? "check" : "monitor"
+                name: win.asks ? "bell-ring" : "monitor"
             }
             Label {
                 anchors.left: glyph.right
@@ -79,7 +78,7 @@ PanelWindow {
                     text: Caption.collapsed ? "Show" : "Shrink"
                     onClicked: Caption.collapsed = !Caption.collapsed
                 }
-                CaptionButton { visible: win.done || win.asks; text: "Close"; onClicked: Caption.dismiss() }
+                CaptionButton { visible: win.asks; text: "Close"; onClicked: Caption.dismiss() }
             }
         }
         Label {
