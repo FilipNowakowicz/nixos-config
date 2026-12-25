@@ -104,7 +104,7 @@ that fire on **age**, not on a failed run:
 | Alert                      | Fires when                                  |
 | :------------------------- | :------------------------------------------ |
 | `ResticBackupStale`        | last backup older than 26h (daily + buffer) |
-| `ResticCheckStale`         | last integrity check older than 8d          |
+| `ResticCheckStale`         | last integrity check older than 8d, for 3h  |
 | `ResticRestoreCanaryStale` | no successful restore canary for >50h       |
 
 These comparisons require a timestamp series. A job that silently stops

@@ -84,7 +84,9 @@ let
         instance = "127.0.0.1:9100";
         host = "homeserver-gcp";
       };
-      backupMetric = (import ../../lib/backup-evidence.nix).metrics.backup;
+      backupEvidence = (import ../../lib/backup-evidence.nix).metrics;
+      backupMetric = backupEvidence.backup;
+      checkMetric = backupEvidence.check;
       series = labels: values: {
         series = "${labels.__name__ or ""}{${
           lib.concatStringsSep "," (
@@ -205,6 +207,38 @@ let
                 summary = "Restic backup stale on ${backupLabels.instance}";
                 # (46 m + 27 h) / 1 h
                 description = "Last backup 27.8h ago (threshold: 26h).";
+              };
+            }
+          ])
+        ];
+      }
+      {
+        # Boot after being off through the weekly slot: the check stamp is
+        # 8.5 d old at t=0 and the catch-up check refreshes it after 165 m,
+        # inside the 3 h hold, so nothing pages.
+        interval = "5m";
+        input_series = [ (series (backupLabels // { __name__ = checkMetric; }) "-734400x33 9900x24") ];
+        alert_rule_test = [
+          (alertTest "160m" "ResticCheckStale" [ ])
+          (alertTest "185m" "ResticCheckStale" [ ])
+          (alertTest "240m" "ResticCheckStale" [ ])
+        ];
+      }
+      {
+        # Same stale stamp, never refreshed: quiet during the hold, then fires.
+        interval = "5m";
+        input_series = [ (series (backupLabels // { __name__ = checkMetric; }) "-734400x48") ];
+        alert_rule_test = [
+          (alertTest "175m" "ResticCheckStale" [ ])
+          (alertTest "185m" "ResticCheckStale" [
+            {
+              exp_labels = backupLabels // {
+                inherit (rulesByName.ResticCheckStale.labels) severity;
+              };
+              exp_annotations = {
+                summary = "Restic integrity check stale on ${backupLabels.instance}";
+                # (185 m + 8.5 d) / 1 d
+                description = "Last check 8.6d ago (threshold: 8d).";
               };
             }
           ])
