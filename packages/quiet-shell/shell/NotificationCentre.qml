@@ -17,6 +17,12 @@ ColumnLayout {
     property date shown: new Date(now.getFullYear(), now.getMonth(), 1)
     property var picked: null
     onVisibleChanged: if (visible) { now = new Date(); toToday(); cards.contentY = 0; Sys.refreshWeather(); Sys.refreshAgenda(); }
+    // Reopened before it had faded out, the panel never stopped being visible.
+    Connections {
+        target: Ui
+        enabled: !root.compact
+        function onPanelChanged() { if (Ui.panel === "notifications") cards.contentY = 0; }
+    }
     Binding {
         target: Ui
         property: "noticeScroll"

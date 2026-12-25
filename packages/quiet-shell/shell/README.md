@@ -64,6 +64,25 @@ call `quiet-shell-ipc agentEvent` the moment a turn ends or a prompt opens, and 
 nothing when you are looking at that kitty window already. Claude Code's own
 terminal notifications are turned off, so each thing is said once.
 
+## The caption
+
+While an agent uses your own screen (an Agent Desktop host session), a pill at the
+bottom of the focused screen shows what it last said in its chat and what it is
+doing, over every desktop. A question it asks stays up until you answer or close it,
+and sends no notification as well. The pill goes when the turn ends, which the usual
+notification says, or once the agent hands the screen back; until that turn ends it
+returns for a question. Stop ends the session.
+Shrink leaves one line, and tells the agent to carry on, since any use of the mouse
+otherwise makes it wait.
+
+`Caption.qml` learns of the session from the event stream below, whose `client_pids`
+lead to the chat, and `scripts/caption.py` follows it (`QUIET_CAPTION` replaces the
+command). `CaptionWindow.qml` is a surface of its own that takes clicks only on its
+buttons, since the agent's clicks land on your real windows.
+
+The agent sees the pill in its screenshots. Hyprland's `no_screen_share` rule does
+not help: it paints a black box there instead (tried on 0.57.2).
+
 ## Agent requests
 
 `Agents.qml` follows Agent Desktop's event stream (`agent-desktop events --follow`).
@@ -73,5 +92,5 @@ take for a login. The banner shows even in Focus. Nothing is taken without a cli
 and the banner goes away once the request is withdrawn or taken elsewhere. Requests
 to use your own screen are not shown here: the agent's client asks for those, or
 Agent Desktop sends its own notification. The stream needs `agent-desktop` on
-`PATH`, for example after `uv tool install --editable ~/agent-desktop`, or a command
-in `QUIET_AGENT_EVENTS`. Without either, the shell checks again every 30 seconds.
+`PATH` or a command in `QUIET_AGENT_EVENTS`, which `home/desktop` points at the
+checkout in `~/agent-desktop`. Without either, the shell checks again every 30 seconds.
