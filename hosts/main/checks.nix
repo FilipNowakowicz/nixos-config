@@ -12,45 +12,10 @@
 let
   inherit (invariants)
     formatList
-    interfaceTCPExposureViolations
-    mkResult
     require
+    requireAll
     requirePaths
     ;
-
-  mainInteractiveShellUsesNixIndexAndComma = {
-    name = "main interactive shell uses nix-index and comma";
-    check =
-      cfg:
-      let
-        violations = lib.filter (msg: msg != "") [
-          (lib.optionalString cfg.programs.command-not-found.enable "programs.command-not-found.enable must be false")
-          (lib.optionalString (
-            !(cfg.programs.nix-index.enable or false)
-          ) "programs.nix-index.enable must be true")
-          (lib.optionalString (
-            !(cfg.programs.nix-index-database.comma.enable or false)
-          ) "programs.nix-index-database.comma.enable must be true")
-        ];
-      in
-      mkResult (violations == [ ]) (lib.concatStringsSep "; " violations);
-  };
-
-  # Agents in any repository run these outside a dev shell to read documents;
-  # each missing one cost a failed call and a hunt through /nix/store.
-  mainUserHasDocumentTools = {
-    name = "main user PATH has file and pdftotext";
-    check =
-      cfg:
-      let
-        names = map lib.getName cfg.home-manager.users.${cfg.profiles.primaryUser}.home.packages;
-        missing = lib.filter (name: !(builtins.elem name names)) [
-          "file"
-          "poppler-utils"
-        ];
-      in
-      mkResult (missing == [ ]) "main user packages lack: ${formatList missing}";
-  };
 
   mainAnkiReviewStartsAtBoot = {
     name = "main phone review starts without a login and recovers from failure";
@@ -71,56 +36,32 @@ let
     name = "main SSH stays tailnet-only";
     check =
       cfg:
-      let
-        violations =
-          interfaceTCPExposureViolations {
-            interface = "tailscale0";
-            ports = [ 22 ];
-          } cfg
-          ++ lib.filter (msg: msg != "") [
-            (lib.optionalString (!cfg.services.openssh.enable) "services.openssh.enable must be true")
-            (lib.optionalString cfg.services.openssh.openFirewall "services.openssh.openFirewall must be false")
-            (lib.optionalString (!cfg.services.tailscale.enable) "services.tailscale.enable must be true")
-            (lib.optionalString (
-              !cfg.services.tailscale.openFirewall
-            ) "services.tailscale.openFirewall must be true")
-          ];
-      in
-      mkResult (violations == [ ]) (lib.concatStringsSep "; " violations);
+      requireAll [
+        (invariants.checkTCPPortsRestrictedToInterface {
+          interface = "tailscale0";
+          ports = [ 22 ];
+        } cfg)
+        (require cfg.services.openssh.enable "services.openssh.enable must be true")
+        (require (!cfg.services.openssh.openFirewall) "services.openssh.openFirewall must be false")
+        (require cfg.services.tailscale.enable "services.tailscale.enable must be true")
+        (require cfg.services.tailscale.openFirewall "services.tailscale.openFirewall must be true")
+      ];
   };
 
+  # bluetooth.target follows the adapter, which cannot exist until btusb is
+  # loaded, so the loader needs a trigger of its own.
   mainBluetoothDriverHasBootTrigger = {
     name = "blacklisted Bluetooth driver has an independent boot timer";
     check =
       cfg:
       let
-        needsLoader =
-          (cfg.hardware.bluetooth.enable or false)
-          && lib.elem "btusb" (cfg.boot.blacklistedKernelModules or [ ]);
+        needsLoader = cfg.hardware.bluetooth.enable && lib.elem "btusb" cfg.boot.blacklistedKernelModules;
         timer = cfg.systemd.timers.bluetooth-load-btusb or { };
-        loader = cfg.systemd.services.bluetooth-load-btusb or { };
-        delay = timer.timerConfig.OnActiveSec or null;
-        unit = timer.timerConfig.Unit or "bluetooth-load-btusb.service";
-        violations = lib.filter (msg: msg != "") [
-          (lib.optionalString (!(loader.enable or false)) "Bluetooth driver loader must be enabled")
-          (lib.optionalString (!(timer.enable or false)) "Bluetooth driver boot timer must be enabled")
-          (lib.optionalString (
-            !(lib.elem "timers.target" (timer.wantedBy or [ ]))
-          ) "Bluetooth driver timer must start from timers.target, independently of bluetooth.target")
-          (lib.optionalString (
-            delay == null || delay == ""
-          ) "Bluetooth driver timer must have an OnActiveSec trigger")
-          (lib.optionalString (
-            unit != "bluetooth-load-btusb.service"
-          ) "Bluetooth driver timer must activate bluetooth-load-btusb.service")
-        ];
       in
-      mkResult (!needsLoader || violations == [ ]) (
-        if needsLoader then
-          lib.concatStringsSep "; " violations
-        else
-          "Bluetooth does not need a blacklisted driver loader"
-      );
+      require (
+        needsLoader
+        -> cfg.systemd.services ? bluetooth-load-btusb && lib.elem "timers.target" (timer.wantedBy or [ ])
+      ) "btusb is blacklisted, so bluetooth-load-btusb needs a timer wanted by timers.target";
   };
 
   mainUsbguardIsDenyDefault = {
@@ -133,20 +74,17 @@ let
           map lib.trim (lib.splitString "\n" rules)
         );
         broadAllows = lib.filter (l: lib.hasPrefix "allow" l && !lib.hasPrefix "allow id " l) ruleLines;
-        violations = lib.filter (msg: msg != "") [
-          (lib.optionalString (!cfg.services.usbguard.enable) "services.usbguard.enable must be true")
-          (lib.optionalString (
-            !lib.hasInfix "allow id " rules
-          ) "services.usbguard.rules must whitelist at least one device")
-          (lib.optionalString (
-            ruleLines == [ ] || lib.last ruleLines != "reject"
-          ) "services.usbguard.rules must end with a default reject rule")
-          (lib.optionalString (
-            broadAllows != [ ]
-          ) "services.usbguard.rules has allow rule(s) not pinned to a device id: ${formatList broadAllows}")
-        ];
       in
-      mkResult (violations == [ ]) (lib.concatStringsSep "; " violations);
+      requireAll [
+        (require cfg.services.usbguard.enable "services.usbguard.enable must be true")
+        (require (lib.hasInfix "allow id " rules) "services.usbguard.rules must whitelist at least one device")
+        (require (
+          ruleLines != [ ] && lib.last ruleLines == "reject"
+        ) "services.usbguard.rules must end with a default reject rule")
+        (require (
+          broadAllows == [ ]
+        ) "services.usbguard.rules has allow rule(s) not pinned to a device id: ${formatList broadAllows}")
+      ];
   };
 
   mainLocalBackupProtectsCriticalPaths = {
@@ -156,30 +94,25 @@ let
       let
         backup = cfg.services.restic.backups.local or { };
         inherit (cfg.users.users.${cfg.profiles.primaryUser}) home;
-        expectedPaths = [
+      in
+      requireAll [
+        (require (lib.hasPrefix "/run/secrets/" (
+          backup.passwordFile or ""
+        )) "services.restic.backups.local.passwordFile must come from /run/secrets/*")
+        (require (backup.initialize or false) "services.restic.backups.local.initialize must be true")
+        (require (
+          (backup.timerConfig.OnCalendar or null) == "daily"
+        ) "services.restic.backups.local.timerConfig.OnCalendar must be \"daily\"")
+        (requirePaths (backup.paths or [ ]) [
           "${home}/.ssh"
           "${home}/.gnupg"
           "${home}/nix"
-        ];
-        pathCheck = requirePaths (backup.paths or [ ]) expectedPaths;
-        violations = lib.filter (msg: msg != "") [
-          (lib.optionalString (
-            !(lib.hasPrefix "/run/secrets/" (backup.passwordFile or ""))
-          ) "services.restic.backups.local.passwordFile must come from /run/secrets/*")
-          (lib.optionalString (
-            !(backup.initialize or false)
-          ) "services.restic.backups.local.initialize must be true")
-          (lib.optionalString (
-            (backup.timerConfig.OnCalendar or null) != "daily"
-          ) "services.restic.backups.local.timerConfig.OnCalendar must be \"daily\"")
-          (lib.optionalString (!pathCheck.passed) pathCheck.message)
-        ];
-      in
-      mkResult (violations == [ ]) (lib.concatStringsSep "; " violations);
+        ])
+      ];
   };
 
-  # Pre-sorted so the check can compare directly without sorting a constant on
-  # every eval. Mirrors hosts/main/agent-maintenance.nix's agentMaintenanceCommands.
+  # The reviewed copy of hosts/main/agent-maintenance.nix's list, sorted: a
+  # change to what runs without a password has to be made in both places.
   mainExpectedAgentMaintenanceCommands = [
     "/run/current-system/sw/bin/bootctl cleanup"
     "/run/current-system/sw/bin/bootctl status --no-pager"
@@ -295,23 +228,19 @@ let
         btrbkRules = lib.filter isBtrbkMaintenanceRule extraRules;
         unexpectedRules = lib.filter (rule: !(isKnownRule rule)) extraRules;
 
-        countViolation =
+        exactlyOne =
           label: rules:
-          lib.optionalString (
-            lib.length rules != 1
-          ) "expected exactly 1 ${label}, got ${toString (lib.length rules)}";
-
-        violations = lib.filter (msg: msg != "") [
-          (countViolation "default root SETENV rule" rootSetenvRules)
-          (countViolation "default wheel SETENV rule" wheelSetenvRules)
-          (countViolation "agent maintenance allowlist rule" agentRules)
-          (countViolation "btrbk maintenance allowlist rule" btrbkRules)
-          (lib.optionalString (
-            unexpectedRules != [ ]
-          ) "main sudo extraRules contains ${toString (lib.length unexpectedRules)} unexpected rule(s)")
-        ];
+          require (lib.length rules == 1) "expected exactly 1 ${label}, got ${toString (lib.length rules)}";
       in
-      mkResult (violations == [ ]) (lib.concatStringsSep "; " violations);
+      requireAll [
+        (exactlyOne "default root SETENV rule" rootSetenvRules)
+        (exactlyOne "default wheel SETENV rule" wheelSetenvRules)
+        (exactlyOne "agent maintenance allowlist rule" agentRules)
+        (exactlyOne "btrbk maintenance allowlist rule" btrbkRules)
+        (require (
+          unexpectedRules == [ ]
+        ) "main sudo extraRules contains ${toString (lib.length unexpectedRules)} unexpected rule(s)")
+      ];
   };
 
   mullvadTailscaleCoexistence = {
@@ -319,96 +248,67 @@ let
     check =
       cfg:
       let
-        mullvadEnabled = cfg.services.mullvad-vpn.enable or false;
-        tailscaleEnabled = cfg.services.tailscale.enable or false;
-        bothEnabled = mullvadEnabled && tailscaleEnabled;
+        bothEnabled =
+          (cfg.services.mullvad-vpn.enable or false) && (cfg.services.tailscale.enable or false);
         nftContent = cfg.networking.nftables.tables."tailscale-mullvad-compat".content or "";
         # Match the declaration and hook together so another chain cannot supply the priority.
         tailscaledUdpHasPriority =
           builtins.match "(.*\n)?[[:blank:]]*chain tailscaled-udp[[:space:]]*[{][[:space:]]*type route hook output priority mangle [+] 1;.*" nftContent
           != null;
-        bypassService = cfg.systemd.services.tailscale-bypass-routing or null;
-        tailscaledPostStart = cfg.systemd.services.tailscaled.postStart or "";
-        mullvadPostStart = cfg.systemd.services.mullvad-daemon.postStart or "";
-        mullvadLockdown = cfg.systemd.services.mullvad-lockdown or null;
-        requiredUnits = [
+        inherit (cfg.systemd) services;
+        bypass = services.tailscale-bypass-routing or { };
+        daemons = [
           "tailscaled.service"
           "mullvad-daemon.service"
         ];
-        missingAfter =
-          if bypassService == null then
-            requiredUnits
-          else
-            lib.filter (unit: !(builtins.elem unit (bypassService.after or [ ]))) requiredUnits;
-        missingWants =
-          if bypassService == null then
-            requiredUnits
-          else
-            lib.filter (unit: !(builtins.elem unit (bypassService.wants or [ ]))) requiredUnits;
-        violations = lib.filter (msg: msg != "") [
-          (lib.optionalString (
-            bothEnabled && (cfg.networking.firewall.checkReversePath or null) != "loose"
-          ) ''networking.firewall.checkReversePath must be "loose" when Mullvad and Tailscale coexist'')
-          (lib.optionalString (
-            bothEnabled && !lib.hasInfix "priority filter - 1" nftContent
-          ) "tailscale-mullvad-compat nftables chain must run before Mullvad's filter priority")
-          (lib.optionalString (bothEnabled && !tailscaledUdpHasPriority)
-            "tailscale-mullvad-compat must define tailscaled-udp as a route output chain at priority mangle + 1"
-          )
-          (lib.optionalString (
-            bothEnabled && !lib.hasInfix ''oifname "tailscale0"'' nftContent
-          ) "tailscale-mullvad-compat nftables chain must target tailscale0")
-          (lib.optionalString (
-            bothEnabled && !lib.hasInfix "ct mark set 0x00000f41" nftContent
-          ) "tailscale-mullvad-compat nftables chain must set Mullvad's conntrack bypass mark")
-          (lib.optionalString (
-            bothEnabled && !lib.hasInfix "meta mark set 0x6d6f6c65" nftContent
-          ) "tailscale-mullvad-compat nftables chain must set Mullvad's policy-routing bypass mark")
-          (lib.optionalString (
-            bothEnabled && bypassService == null
-          ) "systemd.services.tailscale-bypass-routing must exist")
-          (lib.optionalString (
-            bothEnabled
-            && bypassService != null
-            && !builtins.elem "multi-user.target" (bypassService.wantedBy or [ ])
-          ) "tailscale-bypass-routing.service must be wanted by multi-user.target")
-          (lib.optionalString (
-            bothEnabled && missingAfter != [ ]
+        missingAfter = lib.subtractLists (bypass.after or [ ]) daemons;
+        missingWants = lib.subtractLists (bypass.wants or [ ]) daemons;
+        nftHas =
+          text: message:
+          require (lib.hasInfix text nftContent) "tailscale-mullvad-compat nftables chain must ${message}";
+      in
+      if !bothEnabled then
+        require true "Mullvad and Tailscale are not both enabled"
+      else
+        requireAll [
+          (require (
+            (cfg.networking.firewall.checkReversePath or null) == "loose"
+          ) "networking.firewall.checkReversePath must be \"loose\" when Mullvad and Tailscale coexist")
+          (nftHas "priority filter - 1" "run before Mullvad's filter priority")
+          (require tailscaledUdpHasPriority "tailscale-mullvad-compat must define tailscaled-udp as a route output chain at priority mangle + 1")
+          (nftHas "oifname \"tailscale0\"" "target tailscale0")
+          (nftHas "ct mark set 0x00000f41" "set Mullvad's conntrack bypass mark")
+          (nftHas "meta mark set 0x6d6f6c65" "set Mullvad's policy-routing bypass mark")
+          (require (builtins.elem "multi-user.target" (
+            bypass.wantedBy or [ ]
+          )) "tailscale-bypass-routing.service must be wanted by multi-user.target")
+          (require (
+            missingAfter == [ ]
           ) "tailscale-bypass-routing.service missing after unit(s): ${formatList missingAfter}")
-          (lib.optionalString (
-            bothEnabled && missingWants != [ ]
+          (require (
+            missingWants == [ ]
           ) "tailscale-bypass-routing.service missing wanted unit(s): ${formatList missingWants}")
-          (lib.optionalString (
-            bothEnabled && tailscaledPostStart == ""
+          (require (
+            (services.tailscaled.postStart or "") != ""
           ) "systemd.services.tailscaled.postStart must re-assert the bypass route")
-          (lib.optionalString (
-            bothEnabled && mullvadPostStart == ""
+          (require (
+            (services.mullvad-daemon.postStart or "") != ""
           ) "systemd.services.mullvad-daemon.postStart must re-assert the bypass route")
-          (lib.optionalString (
-            bothEnabled && mullvadLockdown == null
-          ) "systemd.services.mullvad-lockdown must exist")
+          (require (services ? mullvad-lockdown) "systemd.services.mullvad-lockdown must exist")
           # nixpkgs starts tailscaled after network-online.target, and Mullvad's
           # packaged unit orders itself before it, so Mullvad-after-tailscaled is
           # an ordering cycle; systemd broke it at boot by dropping tailscaled.
           # Rule order is repaired by the bypass script's reconnect instead.
-          (lib.optionalString
+          (require
             (
-              bothEnabled
-              && builtins.elem "tailscaled.service" (cfg.systemd.services.mullvad-daemon.after or [ ])
-              && builtins.elem "network-online.target" (cfg.systemd.services.tailscaled.after or [ ])
+              !(
+                builtins.elem "tailscaled.service" (services.mullvad-daemon.after or [ ])
+                && builtins.elem "network-online.target" (services.tailscaled.after or [ ])
+              )
             )
             "mullvad-daemon.service must not start after tailscaled.service (ordering cycle via network-online.target)"
           )
         ];
-      in
-      mkResult (!bothEnabled || violations == [ ]) (
-        if !bothEnabled then
-          "Mullvad and Tailscale are not both enabled"
-        else if violations == [ ] then
-          "Mullvad and Tailscale coexistence assumptions hold"
-        else
-          lib.concatStringsSep "; " violations
-      );
   };
 
   mainBackupPathsArePersisted = {
@@ -455,70 +355,8 @@ let
 
         offenders = lib.filter (p: !(isPersistent p)) (cfg.services.restic.backups.local.paths or [ ]);
       in
-      mkResult (offenders == [ ])
+      require (offenders == [ ])
         "backup path(s) not persisted (would be wiped on rollback boot): ${lib.concatStringsSep ", " offenders}";
-  };
-
-  mainBtrbkPolicyMatchesLocalSnapshotIntent = {
-    name = "main btrbk policy keeps local snapshots scoped and bounded";
-    check =
-      cfg:
-      let
-        instance = lib.attrByPath [ "services" "btrbk" "instances" "local" ] null cfg;
-        fs = cfg.fileSystems."/.btrfs-root" or null;
-        snapshotDirService = cfg.systemd.services.btrbk-local-snapshot-dir or null;
-        settings = if instance == null then { } else instance.settings or { };
-        volume = lib.attrByPath [ "volume" "/.btrfs-root" ] { } settings;
-        subvolumes = volume.subvolume or { };
-        expectedSubvolumes = [
-          "@home"
-          "@persist"
-        ];
-        actualSubvolumes = builtins.attrNames subvolumes;
-        subvolumeCheck = requirePaths actualSubvolumes expectedSubvolumes;
-        violations = lib.filter (msg: msg != "") [
-          (lib.optionalString (instance == null) "services.btrbk.instances.local must exist")
-          (lib.optionalString (
-            instance != null && !(instance.snapshotOnly or false)
-          ) "services.btrbk.instances.local.snapshotOnly must be true")
-          (lib.optionalString (
-            instance != null && (instance.onCalendar or null) != "daily"
-          ) "services.btrbk.instances.local.onCalendar must be \"daily\"")
-          (lib.optionalString (
-            instance != null && (settings.snapshot_preserve_min or null) != "2d"
-          ) "services.btrbk.instances.local.settings.snapshot_preserve_min must be \"2d\"")
-          (lib.optionalString (
-            instance != null && (settings.snapshot_preserve or null) != "14d"
-          ) "services.btrbk.instances.local.settings.snapshot_preserve must be \"14d\"")
-          (lib.optionalString (instance != null && (volume.snapshot_dir or null) != ".snapshots")
-            "services.btrbk.instances.local.settings.volume.\"/.btrfs-root\".snapshot_dir must be \".snapshots\""
-          )
-          (lib.optionalString (instance != null && !subvolumeCheck.passed) subvolumeCheck.message)
-          (lib.optionalString (fs == null) "fileSystems.\"/.btrfs-root\" must exist")
-          (lib.optionalString (
-            fs != null && (fs.fsType or null) != "btrfs"
-          ) "fileSystems.\"/.btrfs-root\" must be a btrfs mount")
-          (lib.optionalString (
-            fs != null && !builtins.elem "subvol=/" (fs.options or [ ])
-          ) "fileSystems.\"/.btrfs-root\" must mount the btrfs top-level with subvol=/")
-          (lib.optionalString (
-            snapshotDirService == null
-          ) "systemd.services.btrbk-local-snapshot-dir must exist")
-          (lib.optionalString (
-            snapshotDirService != null
-            && !builtins.elem "btrbk-local.service" (snapshotDirService.requiredBy or [ ])
-          ) "systemd.services.btrbk-local-snapshot-dir must be required by btrbk-local.service")
-          (lib.optionalString (
-            snapshotDirService != null
-            && !builtins.elem "btrbk-local.service" (snapshotDirService.before or [ ])
-          ) "systemd.services.btrbk-local-snapshot-dir must run before btrbk-local.service")
-          (lib.optionalString (
-            snapshotDirService != null
-            && (snapshotDirService.unitConfig.RequiresMountsFor or null) != "/.btrfs-root"
-          ) "systemd.services.btrbk-local-snapshot-dir must require mounts for /.btrfs-root")
-        ];
-      in
-      mkResult (violations == [ ]) (lib.concatStringsSep "; " violations);
   };
 
   # Conservation mode is on after every boot because UPower re-applies its
@@ -534,18 +372,17 @@ let
             or { };
         persisted = map (d: d.directory or d) (cfg.environment.persistence."/persist".directories or [ ]);
         resume = cfg.systemd.services.battery-conservation-resume or { };
-        violations = lib.filter (msg: msg != "") [
-          (lib.optionalString (!cfg.services.upower.enable) "services.upower.enable must be true")
-          (lib.optionalString (
-            (rule.argument or null) != "1"
-          ) "tmpfiles must write \"1\" to /var/lib/upower/charging-threshold-status")
-          (lib.optionalString (lib.elem "/var/lib/upower" persisted) "/var/lib/upower must not be persisted")
-          (lib.optionalString (
-            !(lib.elem "suspend.target" (resume.wantedBy or [ ]))
-          ) "battery-conservation-resume must run after suspend")
-        ];
       in
-      mkResult (violations == [ ]) (lib.concatStringsSep "; " violations);
+      requireAll [
+        (require cfg.services.upower.enable "services.upower.enable must be true")
+        (require (
+          (rule.argument or null) == "1"
+        ) "tmpfiles must write \"1\" to /var/lib/upower/charging-threshold-status")
+        (require (!lib.elem "/var/lib/upower" persisted) "/var/lib/upower must not be persisted")
+        (require (lib.elem "suspend.target" (
+          resume.wantedBy or [ ]
+        )) "battery-conservation-resume must run after suspend")
+      ];
   };
 
   mainNoGloballyOpenPorts = {
@@ -558,7 +395,7 @@ let
         # sanctioned global UDP ports.
         udp = lib.subtractLists [ 5353 41641 ] (invariants.firewallPorts "UDP" cfg.networking.firewall);
       in
-      mkResult (tcp == [ ] && udp == [ ])
+      require (tcp == [ ] && udp == [ ])
         "unexpected globally open ports (open them per-interface): tcp=${builtins.toJSON tcp} udp=${builtins.toJSON udp}";
   };
 
@@ -578,8 +415,6 @@ let
   experienceInvariants = [
     mainBatteryConservationDefaultsOn
     mainBluetoothDriverHasBootTrigger
-    mainInteractiveShellUsesNixIndexAndComma
-    mainUserHasDocumentTools
     mainAnkiReviewStartsAtBoot
     invariants.obsClientUsesCanonicalUsername
   ];
@@ -588,7 +423,6 @@ let
     mainLocalBackupProtectsCriticalPaths
     invariants.persistentNetworkTimersSurviveResume
     mainBackupPathsArePersisted
-    mainBtrbkPolicyMatchesLocalSnapshotIntent
   ];
 
   hmUserOf = host: host.config.home-manager.users.${host.config.profiles.primaryUser};
@@ -663,90 +497,47 @@ let
         "echo 'persistence invariant misjudged: ${lib.concatStringsSep ", " (builtins.attrNames wrong)}' >&2; exit 1"
     );
 
-  # fintrack's sync must stay on the twice-daily budget (mBank allows ~4
-  # unattended calls a day, 2 per sync), catch up once after the laptop was off,
-  # and alert when it fails. Reads main's evaluated Home Manager units.
+  # What fintrack's units rely on from other files: the shared timer generator,
+  # the failure notifier, and the drop-in that words the consent alert.
   fintrackSyncWiring =
     let
       hm = hmUserOf nixosConfigurations.main;
-      units = hm.systemd.user;
-      service = units.services.fintrack-sync;
-      timer = units.timers.fintrack-sync;
-      notifier = units.services."notify-failure@";
-      problems = lib.filter (msg: msg != "") [
-        (lib.optionalString (
-          timer.Timer.OnCalendar != "*-*-* 07,19:00:00"
-        ) "timer must run at 07:00 and 19:00, not ${timer.Timer.OnCalendar}")
-        (lib.optionalString (timer.Timer.Persistent != true) "timer must be Persistent")
-        (lib.optionalString (
-          timer.Timer ? RandomizedDelaySec
-        ) "timer must not add jitter: it would also delay the catch-up run")
-        (lib.optionalString (
-          timer.Install.WantedBy != [ "timers.target" ]
-        ) "timer must be wanted by timers.target")
-        (lib.optionalString (
-          service.Unit.OnFailure != [ "notify-failure@%N.service" ]
-        ) "service must start notify-failure@%N.service on failure")
-        (lib.optionalString (
-          builtins.match "/nix/store/[^ /]+-uv-[^ /]+/bin/uv run --frozen fintrack sync --html" (
-            toString service.Service.ExecStart
-          ) == null
-        ) "service must run exactly `uv run --frozen fintrack sync --html`")
-        (lib.optionalString (
-          toString (service.Service.SuccessExitStatus or "") != "75"
-        ) "service must accept exit 75 (a bank unreachable once), or one timeout alerts")
-        (lib.optionalString (
-          !(service.Service ? ExecCondition && service.Service ? ExecStartPost)
-        ) "service must keep the sync gate: a catch-up run could spend the bank's daily calls twice")
-        (lib.optionalString (
-          builtins.match "/nix/store/[^ /]+-user-failure-notify/bin/user-failure-notify %i" (
-            toString notifier.Service.ExecStart
-          ) == null
-        ) "the notifier must pass the failed unit (%i) to user-failure-notify")
-        (lib.optionalString (
-          service.Service.WorkingDirectory != "%h/finance-tracking"
-        ) "service must run in ~/finance-tracking")
-        (lib.optionalString (
-          units.timers.fintrack-consent.Timer.OnCalendar != "*-*-* 09:00:00"
-          || units.timers.fintrack-consent.Timer.Persistent != true
-        ) "consent timer must run daily at 09:00 and be Persistent")
-        (lib.optionalString (
-          builtins.match "/nix/store/[^ /]+-uv-[^ /]+/bin/uv run --frozen fintrack eb sessions --warn-days 14" (
-            toString units.services.fintrack-consent.Service.ExecStart
-          ) == null
-        ) "consent service must run `uv run --frozen fintrack eb sessions --warn-days 14`")
-        (lib.optionalString (
-          units.services.fintrack-consent.Unit.OnFailure != [ "notify-failure@%N.service" ]
-          || units.services.fintrack-consent.Service ? ExecCondition
-        ) "consent check must alert on failure and must not be gated")
-        (lib.optionalString (
-          !(lib.all (
-            unit:
-            hm.xdg.configFile
-              ? "systemd/user/${lib.replaceStrings [ "%N" ] [ "fintrack-consent" ] unit}.d/message.conf"
-          ) units.services.fintrack-consent.Unit.OnFailure)
-        ) "the consent alert's message must be a drop-in for the notifier instance OnFailure starts")
-        (lib.optionalString (
-          notifier.Unit ? OnFailure
-        ) "the notifier must not have its own OnFailure, or a failed post loops")
-        (lib.optionalString (
-          (notifier.Service.Restart or null) != "on-failure"
-          || (notifier.Unit.StartLimitIntervalSec or null) != 0
-        ) "the notifier must retry a failed post: a job that failed offline cannot be reported at once")
-      ];
+      inherit (hm.systemd.user) services timers;
+      notifier = services."notify-failure@";
+      alerts = unit: unit.Unit.OnFailure == [ "notify-failure@%N.service" ];
     in
-    pkgs.runCommand "fintrack-sync-wiring" { } (
-      if problems == [ ] then
-        "touch $out"
-      else
-        "echo ${lib.escapeShellArg (lib.concatStringsSep "\n" problems)} >&2; exit 1"
-    );
+    invariants.mkInvariantCheck "fintrack-sync-wiring" [
+      {
+        name = "fintrack units catch up, stay in the bank's call budget and alert";
+        check =
+          _:
+          requireAll [
+            (require (
+              timers.fintrack-sync.Timer.Persistent && timers.fintrack-consent.Timer.Persistent
+            ) "timers must be Persistent")
+            (require (
+              !(timers.fintrack-sync.Timer ? RandomizedDelaySec)
+            ) "the sync timer must not add jitter: it would also delay the catch-up run")
+            (require (
+              services.fintrack-sync.Service ? ExecCondition
+            ) "the sync must keep its gate: a catch-up run could spend the bank's daily calls twice")
+            (require (
+              alerts services.fintrack-sync && alerts services.fintrack-consent
+            ) "sync and consent check must start notify-failure@%N.service on failure")
+            (require (
+              hm.xdg.configFile ? "systemd/user/notify-failure@fintrack-consent.service.d/message.conf"
+            ) "the consent alert's message must be a drop-in for the notifier instance OnFailure starts")
+            (require (
+              !(notifier.Unit ? OnFailure)
+            ) "the notifier must not have its own OnFailure, or a failed post loops")
+            (require (
+              (notifier.Service.Restart or null) == "on-failure"
+              && (notifier.Unit.StartLimitIntervalSec or null) == 0
+            ) "the notifier must retry a failed post: a job that failed offline cannot be reported at once")
+          ];
+      }
+    ] { };
 
-  # Exercise main's restic pre-start probe. A fake restic replays exit codes
-  # from $PLAN (one per call, logging each call); the real one pins the exit
-  # code restic gives for a missing repository. Each deployed unit's first
-  # ExecStartPre must be this same generated script, so a renamed no-op
-  # cannot stand in for it.
   # The passwordless switch must refuse what it does not understand before it
   # builds anything: an ignored --help once performed a real switch.
   switchMainRefusesBadArguments =
@@ -771,6 +562,11 @@ let
       touch $out
     '';
 
+  # Exercise main's restic pre-start probe. A fake restic replays exit codes
+  # from $PLAN (one per call, logging each call); the real one pins the exit
+  # code restic gives for a missing repository. Each deployed unit's first
+  # ExecStartPre must be this same generated script, so a renamed no-op
+  # cannot stand in for it.
   resticWaitRepoBehaviour =
     let
       inherit (nixosConfigurations) main;

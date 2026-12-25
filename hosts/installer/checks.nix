@@ -3,7 +3,7 @@
 # `invariants` as `invariants-installer`.
 { invariants, ... }:
 let
-  inherit (invariants) mkResult;
+  inherit (invariants) require;
 in
 {
   invariants = [
@@ -14,7 +14,7 @@ in
         let
           s = cfg.services.openssh.settings;
         in
-        mkResult (
+        require (
           s.PermitRootLogin == "prohibit-password"
           && s.PasswordAuthentication == false
           && s.KbdInteractiveAuthentication == false

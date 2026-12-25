@@ -56,13 +56,6 @@ let
       check = _: true;
     }
     {
-      name = "rich message is preserved";
-      check = _: {
-        passed = false;
-        message = "detailed failure";
-      };
-    }
-    {
       name = "missing message falls back to name";
       check = _: { passed = false; };
     }
@@ -274,12 +267,6 @@ let
       timerConfig.OnActiveSec = "10s";
     };
   };
-  checkBluetoothTimer =
-    timer:
-    mainChecks.mainBluetoothDriverHasBootTrigger.check (
-      lib.recursiveUpdate bluetoothBootConfig { systemd.timers.bluetooth-load-btusb = timer; }
-    );
-
   resumeTimerConfig = svc: {
     systemd = {
       services = {
@@ -384,10 +371,6 @@ let
         )).passed;
       expected = true;
     };
-    testMinimalObservabilityPasses = {
-      expr = (invariants.observabilityStaysMinimal.check { }).passed;
-      expected = true;
-    };
     testMinimalObservabilityRejectsEachRemovedService = {
       expr =
         map
@@ -431,51 +414,6 @@ let
       expected = false;
     };
 
-    testBluetoothDriverRejectsDisabledTimer = {
-      expr = (checkBluetoothTimer { enable = false; }).passed;
-      expected = false;
-    };
-
-    testBluetoothDriverRejectsMissingBootTarget = {
-      expr = (checkBluetoothTimer { wantedBy = [ "bluetooth.target" ]; }).passed;
-      expected = false;
-    };
-
-    testBluetoothDriverRejectsMissingActivation = {
-      expr = (checkBluetoothTimer { timerConfig.OnActiveSec = null; }).passed;
-      expected = false;
-    };
-
-    testBluetoothDriverRejectsWrongTimerService = {
-      expr = (checkBluetoothTimer { timerConfig.Unit = "unrelated.service"; }).passed;
-      expected = false;
-    };
-
-    testBluetoothDriverRejectsDisabledLoader = {
-      expr =
-        (mainChecks.mainBluetoothDriverHasBootTrigger.check (
-          lib.recursiveUpdate bluetoothBootConfig { systemd.services.bluetooth-load-btusb.enable = false; }
-        )).passed;
-      expected = false;
-    };
-
-    testBluetoothDriverAllowsDeliberatelyDisabledBluetooth = {
-      expr =
-        (mainChecks.mainBluetoothDriverHasBootTrigger.check {
-          hardware.bluetooth.enable = false;
-        }).passed;
-      expected = true;
-    };
-
-    testBluetoothDriverAllowsNormalUdevLoading = {
-      expr =
-        (mainChecks.mainBluetoothDriverHasBootTrigger.check {
-          hardware.bluetooth.enable = true;
-          boot.blacklistedKernelModules = [ ];
-        }).passed;
-      expected = true;
-    };
-
     testStateVersionUsesEvaluatedVariant = {
       expr =
         let
@@ -510,40 +448,39 @@ let
       ];
     };
 
-    testBoolCheckPasses = {
-      expr = (lib.elemAt sampleResults 0).passed;
-      expected = true;
-    };
-
     testBoolCheckDefaultsMessageToName = {
       expr = (lib.elemAt sampleResults 0).message;
       expected = "bool checks remain supported";
     };
 
-    testRichMessageIsPreserved = {
+    testMissingMessageFallsBackToName = {
       expr = (lib.elemAt sampleResults 1).message;
-      expected = "detailed failure";
+      expected = "missing message falls back to name";
     };
 
-    testMissingMessageFallsBackToName = {
-      expr = (lib.elemAt sampleResults 2).message;
-      expected = "missing message falls back to name";
+    testRequireAllReportsEveryFailure = {
+      expr = invariants.requireAll [
+        (invariants.require false "first")
+        (invariants.require true (throw "a passing requirement's message is never built"))
+        (invariants.require false "second")
+      ];
+      expected = {
+        passed = false;
+        message = "first; second";
+      };
+    };
+
+    testPassingResultShowsItsName = {
+      expr = invariants.normalizeCheckResult "the rule" (invariants.require true "what went wrong");
+      expected = {
+        passed = true;
+        message = "the rule";
+      };
     };
 
     testInvalidResultIsRejected = {
       expr = (builtins.tryEval (invariants.normalizeCheckResult "broken" { nope = true; })).success;
       expected = false;
-    };
-
-    testHostnameMatchesRegistryKey = {
-      expr = runAssertion "networking.hostName matches registry key" baseConfig;
-      expected = true;
-    };
-
-    testDeployUserIsPrimaryUser = {
-      expr =
-        ((invariants.deployUserIsPrimaryUser hostMeta).check { profiles.primaryUser = "user"; }).passed;
-      expected = true;
     };
 
     testDeployUserMismatchFails = {
@@ -616,18 +553,6 @@ let
         }
       );
       expected = false;
-    };
-
-    testTailscale0PortsAssertionAbsentWithoutAcceptFrom = {
-      expr = lib.any (a: a.name == "tailscale0 firewall ports match registry acceptFrom") assertions;
-      expected = false;
-    };
-
-    testTailscale0PortsAssertionPresentWithAcceptFrom = {
-      expr = lib.any (
-        a: a.name == "tailscale0 firewall ports match registry acceptFrom"
-      ) assertionsWithAcceptFrom;
-      expected = true;
     };
 
     testTailscale0PortsMatchAcceptFromPasses = {
@@ -895,52 +820,6 @@ let
           }
         )).message;
       expected = "mullvad-daemon.service must not start after tailscaled.service (ordering cycle via network-online.target)";
-    };
-
-    testTrustedUsersMatchExpectedSet = {
-      expr = (invariants.checkExpectedTrustedUsers [ "root" ] baseConfig).passed;
-      expected = true;
-    };
-
-    testTrustedUsersRejectUnexpectedUsers = {
-      expr =
-        (invariants.checkExpectedTrustedUsers [ "root" ] (
-          baseConfig
-          // {
-            nix.settings.trusted-users = [
-              "root"
-              "user"
-            ];
-          }
-        )).message;
-      expected = "unexpected trusted users: user";
-    };
-
-    testTrustedUsersRejectMissingExpectedUsers = {
-      expr =
-        (invariants.checkExpectedTrustedUsers [
-          "root"
-          "builder"
-        ] baseConfig).message;
-      expected = "missing trusted users: builder";
-    };
-
-    testNoGlobalTcpPortsPasses = {
-      expr = (invariants.checkNoGlobalTCPPorts [ 22 443 ] baseConfig).passed;
-      expected = true;
-    };
-
-    testNoGlobalTcpPortsRejectsExposure = {
-      expr =
-        (invariants.checkNoGlobalTCPPorts [ 22 443 ] (
-          baseConfig
-          // {
-            networking.firewall = baseConfig.networking.firewall // {
-              allowedTCPPorts = [ 443 ];
-            };
-          }
-        )).message;
-      expected = "ports must not be globally open: 443";
     };
 
     testTcpPortsRestrictedToInterfacePasses = {

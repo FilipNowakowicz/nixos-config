@@ -8,7 +8,7 @@
   ...
 }:
 let
-  inherit (invariants) formatList interfaceTCPExposureViolations mkResult;
+  inherit (invariants) formatList require requireAll;
 
   builderMeta = hostRegistry.gcp-builder;
 
@@ -53,25 +53,21 @@ let
           ) (builtins.attrNames expected)
         ) workflows;
       in
-      mkResult (violations == [ ]) (lib.concatStringsSep "; " violations);
+      require (violations == [ ]) (lib.concatStringsSep "; " violations);
   };
 
   onDemandSshTailscaleOnly = {
     name = "on-demand GCE host SSH stays Tailscale-only";
     check =
       cfg:
-      let
-        violations =
-          lib.filter (msg: msg != "") [
-            (lib.optionalString (!cfg.services.openssh.enable) "services.openssh.enable must be true")
-            (lib.optionalString cfg.services.openssh.openFirewall "services.openssh.openFirewall must be false")
-          ]
-          ++ interfaceTCPExposureViolations {
-            interface = "tailscale0";
-            ports = [ 22 ];
-          } cfg;
-      in
-      mkResult (violations == [ ]) (lib.concatStringsSep "; " violations);
+      requireAll [
+        (require cfg.services.openssh.enable "services.openssh.enable must be true")
+        (require (!cfg.services.openssh.openFirewall) "services.openssh.openFirewall must be false")
+        (invariants.checkTCPPortsRestrictedToInterface {
+          interface = "tailscale0";
+          ports = [ 22 ];
+        } cfg)
+      ];
   };
 
   onDemandUsersAreKeyOnly = {
@@ -92,7 +88,7 @@ let
         ) (cfg.users.users or { });
         offenders = lib.attrNames (lib.filterAttrs (_: hasPassword) loginUsers);
       in
-      mkResult (
+      require (
         offenders == [ ]
       ) "password material configured for login user(s): ${formatList offenders}";
   };
@@ -106,21 +102,16 @@ let
       let
         jobs = cfg.users.users.jobs or null;
         trusted = cfg.nix.settings.trusted-users or [ ];
-        violations = lib.filter (msg: msg != "") (
-          if jobs == null then
-            [ "users.users.jobs must exist" ]
-          else
-            [
-              (lib.optionalString (builtins.elem "wheel" (jobs.extraGroups or [ ])) "jobs must not be in wheel")
-              (lib.optionalString (builtins.elem "jobs" trusted) "jobs must not be a trusted Nix user")
-              (lib.optionalString (builtins.elem "@users" trusted) "trusted-users must not include @users")
-              (lib.optionalString (
-                !(jobs.linger or false)
-              ) "jobs must linger so detached jobs outlive their SSH session")
-            ]
-        );
       in
-      mkResult (violations == [ ]) (lib.concatStringsSep "; " violations);
+      if jobs == null then
+        require false "users.users.jobs must exist"
+      else
+        requireAll [
+          (require (!builtins.elem "wheel" (jobs.extraGroups or [ ])) "jobs must not be in wheel")
+          (require (!builtins.elem "jobs" trusted) "jobs must not be a trusted Nix user")
+          (require (!builtins.elem "@users" trusted) "trusted-users must not include @users")
+          (require (jobs.linger or false) "jobs must linger so detached jobs outlive their SSH session")
+        ];
   };
 
   # uv exits with an error when UV_PYTHON_PREFERENCE or UV_MANAGED_PYTHON meets
@@ -134,14 +125,13 @@ let
           builtins.attrNames (cfg.environment.variables // cfg.environment.sessionVariables)
         );
         policy = builtins.fromTOML (cfg.environment.etc."uv/uv.toml".text or "");
-        violations = lib.filter (msg: msg != "") [
-          (lib.optionalString (set != [ ]) "${formatList set} must not be set")
-          (lib.optionalString (
-            (policy.python-preference or null) != "only-managed"
-          ) "/etc/uv/uv.toml must set python-preference to only-managed")
-        ];
       in
-      mkResult (violations == [ ]) (lib.concatStringsSep "; " violations);
+      requireAll [
+        (require (set == [ ]) "${formatList set} must not be set")
+        (require (
+          (policy.python-preference or null) == "only-managed"
+        ) "/etc/uv/uv.toml must set python-preference to only-managed")
+      ];
   };
 in
 {

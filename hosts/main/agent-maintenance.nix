@@ -56,9 +56,10 @@ let
     set -euo pipefail
     flake=${home}/nix
     # Root building a user-owned checkout otherwise trips git's dubious-ownership
-    # guard; scope the exception to this flake path only.
+    # guard; scope the exception to this flake path only. In root's config file,
+    # since Nix ignores GIT_CONFIG_* variables; one line, however often this runs.
     export HOME=/root
-    ${pkgs.git}/bin/git config --global --add safe.directory "$flake" || true
+    ${pkgs.git}/bin/git config --global --fixed-value --replace-all safe.directory "$flake" "$flake" || true
     # --remote does the builds on gcp-builder. The caller starts the VM first
     # (`bash scripts/on-builder.sh true`). Small switches build here.
     # --rev COMMIT builds that commit of this repository instead of the working
