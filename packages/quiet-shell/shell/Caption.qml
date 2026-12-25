@@ -13,7 +13,7 @@ import Quickshell.Io
 Singleton {
     id: root
 
-    // The session using the screen: { session, reason, expires, stop }, or null.
+    // The session using the screen: { session, reason, expires, stop, carryOn }, or null.
     property var host: null
     // What caption.py last said of its chat, or null.
     property var chat: null
@@ -72,7 +72,7 @@ Singleton {
     // ---- from Agents.qml ------------------------------------------------------
     function begin(event) {
         const same = host && host.session === event.session;
-        host = { session: event.session, reason: event.reason || "", expires: event.expires_at || 0, stop: event.stop_command || "" };
+        host = { session: event.session, reason: event.reason || "", expires: event.expires_at || 0, stop: event.stop_command || "", carryOn: event.continue_command || "" };
         now = Date.now() / 1000;
         if (same)
             return;
@@ -101,7 +101,11 @@ Singleton {
     }
 
     // ---- the buttons ------------------------------------------------------------
-    function dismiss() { dismissed = key; }
+    // Using the mouse pauses the agent. A click on the caption itself was not for
+    // the windows it works in, so tell it to carry on.
+    function carryOn() { if (host) Agents.run(host.carryOn); }
+    function resize() { collapsed = !collapsed; carryOn(); }
+    function dismiss() { dismissed = key; carryOn(); }
     function open() { if (known) AgentStatus.jumpTo(chat.sid, chat.cwd); }
     function stop() { if (host) Agents.run(host.stop); }
 

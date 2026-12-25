@@ -133,6 +133,8 @@ ICONS_COLOUR, ICONS_MONO = (1740, 371), (1740, 405)
 DOCK_FIRST = (960, 1040)
 # The first button of an agent request banner (Take control).
 AGENT_TAKE = (1693, 87)
+# Shrink on the caption, before the chat has said anything.
+CAPTION_SHRINK = (1172, 1015)
 BANNER_DISMISS = (1894, 60)
 VOLUME_Y, BRIGHT_Y = 343, 393
 CC_ICON, BATTERY, CLOCK = (1778, 21), (1732, 21), (1850, 21)
@@ -545,8 +547,13 @@ def caption_follows_the_chat_using_the_screen():
     # Private sessions have no caption; one on this screen does, until the turn ends.
     (run / "caption.jsonl").write_text("")
     agent_event(event="session_ready", mode="headless", session="p1")
-    agent_event(event="session_ready", mode="host", session="h1", reason="Fix the page", expires_at=time.time() + 300, client_pids=[1], stop_command="nm-connection-editor agent-stop")
+    agent_event(event="session_ready", mode="host", session="h1", reason="Fix the page", expires_at=time.time() + 300, client_pids=[1], stop_command="nm-connection-editor agent-stop", continue_command="nm-connection-editor agent-continue")
     wait(lambda: ui()["caption"]["phase"] == "working", "caption shown")
+    time.sleep(0.3)
+    click(*CAPTION_SHRINK)
+    wait(lambda: ui()["caption"]["collapsed"], "shrunk")
+    wait(lambda: ["nm-connection-editor", "agent-continue"] in fake()["log"], "the agent told to carry on")
+    assert ["nm-connection-editor", "agent-stop"] not in fake()["log"], "and not stopped"
     chat_says(said="Reloading the page.")
     wait(lambda: ui()["caption"]["words"] == "Reloading the page.", "the chat's words")
     chat_says(state="waiting", question="Which account?", options=["Work", "Home"])

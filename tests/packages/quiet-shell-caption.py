@@ -65,6 +65,27 @@ with tempfile.TemporaryDirectory() as tmp:
         assert got["doing"]["tool"] == "mcp__agent-desktop__desktop_click", got
         assert (got["sid"], got["name"], got["question"]) == ("abc-1", "Fix it", ""), got
 
+        # Looking at the screen puts a large picture in the transcript, more than
+        # agents.py reads of its end; what was said before it stays.
+        picture = {"type": "image", "source": {"data": "x" * 1_200_000}}
+        look = {"type": "tool_use", "name": "mcp__agent-desktop__desktop_screenshot", "input": {}}
+        write(say(text("Looking.")), say(look))
+        until(state="working", said="Looking.")
+        write({"type": "user", "message": {"content": [{"type": "tool_result", "content": [picture]}]}})
+        while (got := until(state="working"))["doing"]["kind"] != "think":
+            pass
+        assert got["said"] == "Looking.", got
+        write(say(look))
+        while (got := until(state="working"))["doing"]["kind"] == "think":
+            pass
+        assert got["said"] == "Looking.", got
+
+        # A short note filed in place of the message counts; reasoning does not.
+        write(say({"type": "thinking", "thinking": ""}, {"type": "thinking", "thinking": "Found it, fixing."}))
+        until(state="working", said="Found it, fixing.")
+        write(say({"type": "thinking", "thinking": "hm " * 300}), say(look))
+        assert until(state="working")["said"] == "Found it, fixing."
+
         # A command shows by its description, never as raw shell.
         for args, shown in (({"command": "cd /x"}, ""), ({"command": "cd /x", "description": "Look around"}, "Look around")):
             write(say({"type": "tool_use", "name": "Bash", "input": args}))

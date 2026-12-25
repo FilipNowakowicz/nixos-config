@@ -76,7 +76,7 @@ PanelWindow {
                 CaptionButton {
                     visible: Caption.phase === "working"
                     text: Caption.collapsed ? "Show" : "Shrink"
-                    onClicked: Caption.collapsed = !Caption.collapsed
+                    onClicked: Caption.resize()
                 }
                 CaptionButton { visible: win.asks; text: "Close"; onClicked: Caption.dismiss() }
             }

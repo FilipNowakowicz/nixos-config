@@ -71,8 +71,9 @@ bottom of the focused screen shows what it last said in its chat and what it is
 doing, over every desktop. A question it asks stays up until you answer or close it,
 and sends no notification as well. The pill goes when the turn ends, which the usual
 notification says, or once the agent hands the screen back; until that turn ends it
-returns for a question. Stop ends the session, and
-Shrink leaves one line.
+returns for a question. Stop ends the session.
+Shrink leaves one line, and tells the agent to carry on, since any use of the mouse
+otherwise makes it wait.
 
 `Caption.qml` learns of the session from the event stream below, whose `client_pids`
 lead to the chat, and `scripts/caption.py` follows it (`QUIET_CAPTION` replaces the
