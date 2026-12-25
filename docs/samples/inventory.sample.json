@@ -23,22 +23,22 @@
         "invariantPassed": 11,
         "invariantResults": [
           {
-            "message": "system.stateVersion has an explicit definition",
+            "message": "system.stateVersion is set explicitly",
             "name": "system.stateVersion is set explicitly",
             "passed": true
           },
           {
-            "message": "fail2ban is hardened",
+            "message": "SSH hosts enforce hardened fail2ban",
             "name": "SSH hosts enforce hardened fail2ban",
             "passed": true
           },
           {
-            "message": "Removed observability services enabled: . See docs/observability-stack.md#decision-minimal-personal-server-stack; revisiting requires a new reason.",
+            "message": "registry hosts keep the minimal observability stack",
             "name": "registry hosts keep the minimal observability stack",
             "passed": true
           },
           {
-            "message": "profiles.observability.ingestAuth.username must be 'telemetry', got 'telemetry'",
+            "message": "observability client uses canonical ingest username",
             "name": "observability client uses canonical ingest username",
             "passed": true
           },
@@ -68,12 +68,12 @@
             "passed": true
           },
           {
-            "message": "tailscale exit-node flags match the registry",
+            "message": "tailscale exit-node flags match registry",
             "name": "tailscale exit-node flags match registry",
             "passed": true
           },
           {
-            "message": "tailscale0 firewall ports match tailscale.acceptFrom",
+            "message": "tailscale0 firewall ports match registry acceptFrom",
             "name": "tailscale0 firewall ports match registry acceptFrom",
             "passed": true
           }

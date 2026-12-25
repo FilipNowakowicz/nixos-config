@@ -470,6 +470,14 @@ let
       };
     };
 
+    testPassingResultShowsItsName = {
+      expr = invariants.normalizeCheckResult "the rule" (invariants.require true "what went wrong");
+      expected = {
+        passed = true;
+        message = "the rule";
+      };
+    };
+
     testInvalidResultIsRejected = {
       expr = (builtins.tryEval (invariants.normalizeCheckResult "broken" { nope = true; })).success;
       expected = false;

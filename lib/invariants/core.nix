@@ -49,7 +49,8 @@ in
     else if builtins.isAttrs result && result ? passed then
       {
         inherit (result) passed;
-        message = result.message or assertionName;
+        # A requirement's message says what is wrong, so a pass shows the name.
+        message = if result.passed then assertionName else result.message or assertionName;
       }
     else
       throw "Invariant '${assertionName}' must return a bool or { passed; message; }";
