@@ -87,7 +87,7 @@ with tempfile.TemporaryDirectory() as tmp:
         chat.kill()
         follow.kill()
 
-    out = subprocess.run([sys.executable, script, "1"], env=env, capture_output=True, text=True, timeout=10)
+    out = subprocess.run([sys.executable, script, "1"], env=env, capture_output=True, text=True, timeout=10, check=True)
     assert json.loads(out.stdout) == {"state": "gone"}, out
 
 print("ok")
