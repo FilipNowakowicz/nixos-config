@@ -85,8 +85,9 @@ let
     enabled && wallpaperExists
   ) allThemes;
 
-  # Get the active theme
-  activeTheme = validThemes.${cfg.active} or (lib.head (lib.attrValues validThemes));
+  activeTheme =
+    validThemes.${cfg.active}
+      or (throw "themes.active: no enabled theme with a wallpaper is named \"${cfg.active}\" (have: ${lib.concatStringsSep ", " (lib.attrNames validThemes)})");
   runtimeStateFile = "${config.xdg.stateHome}/theme/active";
 
   # Shows the linked wallpaper through the running awww daemon, waiting up to

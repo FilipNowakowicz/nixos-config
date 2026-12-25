@@ -159,8 +159,6 @@ guard, in `hosts/main/checks.nix` and `hosts/homeserver-gcp/checks.nix`
   must match a persistence binding or fall under a configured persistent root.
   A nested volatile mount can shadow that ancestor. Effective mount resolution
   and a rollback-boot test remain gaps in the [recovery audit](recovery-audit.md).
-- **`mainBtrbkPolicyMatchesLocalSnapshotIntent`** — pins the local btrbk snapshot
-  scope and retention so same-disk rollback coverage cannot drift.
 - **`homeserverGcpB2BackupUsesCriticalPolicy`** — asserts the B2 job carries the
   canary path, sources its repository/password/credential files from
   `/run/secrets/*`, initializes, uses the `critical` `pruneOpts`, and runs daily.

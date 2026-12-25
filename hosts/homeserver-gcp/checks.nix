@@ -9,7 +9,7 @@
   ...
 }:
 let
-  inherit (invariants) mkResult requirePaths;
+  inherit (invariants) require requireAll requirePaths;
 
   homeserverSshAndHttpsTailscaleOnly = {
     name = "SSH, HTTPS, ntfy, the binary cache and the fintrack page stay Tailscale-only";
@@ -44,12 +44,6 @@ let
           "--keep-monthly 6"
           "--keep-yearly 2"
         ];
-        pathCheck = requirePaths backup.paths [
-          "/var/lib/grafana"
-          "/var/lib/restic-backup-canary"
-          "/var/lib/restic-staging/adguardhome"
-          "/var/lib/spotify-poller/raw"
-        ];
         # fintrack's overview page is personal financial data that fintrack
         # can rebuild at any time, and the phone usage records are personal
         # data the laptop backs up, so both stay out of the off-site backups.
@@ -69,36 +63,39 @@ let
           "/var/lib/spotify-poller"
           "/var/lib/spotify-poller/token.json"
         ];
-        violations = lib.filter (msg: msg != "") [
-          (lib.optionalString (
-            !(lib.hasPrefix "/run/secrets/" (backup.repositoryFile or ""))
-          ) "services.restic.backups.b2.repositoryFile must come from /run/secrets/*")
-          (lib.optionalString (
-            !(lib.hasPrefix "/run/secrets/" (backup.passwordFile or ""))
-          ) "services.restic.backups.b2.passwordFile must come from /run/secrets/*")
-          (lib.optionalString (
-            !(lib.hasPrefix "/run/secrets/" (backup.environmentFile or ""))
-          ) "services.restic.backups.b2.environmentFile must come from /run/secrets/*")
-          (lib.optionalString (!backup.initialize) "services.restic.backups.b2.initialize must be true")
-          (lib.optionalString (
-            backup.pruneOpts != expectedPruneOpts
-          ) "services.restic.backups.b2.pruneOpts must match the critical retention class")
-          (lib.optionalString (
-            (backup.timerConfig.OnCalendar or null) != "daily"
-          ) "services.restic.backups.b2.timerConfig.OnCalendar must be \"daily\"")
-          (lib.optionalString (!pathCheck.passed) pathCheck.message)
-          (lib.optionalString (
-            lib.intersectLists tokenPaths backup.paths != [ ]
-          ) "the Spotify refresh token must stay out of services.restic.backups.b2.paths")
-          (lib.optionalString (
-            pathsTouching cfg.profiles.homeserverFintrackOverview.dir != [ ]
-          ) "the fintrack overview page must stay out of services.restic.backups.b2.paths")
-          (lib.optionalString (
-            pathsTouching cfg.profiles.homeserverPhoneUsage.dir != [ ]
-          ) "the phone usage records must stay out of services.restic.backups.b2.paths")
-        ];
+        secret =
+          name:
+          require (lib.hasPrefix "/run/secrets/" (
+            backup.${name} or ""
+          )) "services.restic.backups.b2.${name} must come from /run/secrets/*";
       in
-      mkResult (violations == [ ]) (lib.concatStringsSep "; " violations);
+      requireAll [
+        (secret "repositoryFile")
+        (secret "passwordFile")
+        (secret "environmentFile")
+        (require backup.initialize "services.restic.backups.b2.initialize must be true")
+        (require (
+          backup.pruneOpts == expectedPruneOpts
+        ) "services.restic.backups.b2.pruneOpts must match the critical retention class")
+        (require (
+          (backup.timerConfig.OnCalendar or null) == "daily"
+        ) "services.restic.backups.b2.timerConfig.OnCalendar must be \"daily\"")
+        (requirePaths backup.paths [
+          "/var/lib/grafana"
+          "/var/lib/restic-backup-canary"
+          "/var/lib/restic-staging/adguardhome"
+          "/var/lib/spotify-poller/raw"
+        ])
+        (require (
+          lib.intersectLists tokenPaths backup.paths == [ ]
+        ) "the Spotify refresh token must stay out of services.restic.backups.b2.paths")
+        (require (
+          pathsTouching cfg.profiles.homeserverFintrackOverview.dir == [ ]
+        ) "the fintrack overview page must stay out of services.restic.backups.b2.paths")
+        (require (
+          pathsTouching cfg.profiles.homeserverPhoneUsage.dir == [ ]
+        ) "the phone usage records must stay out of services.restic.backups.b2.paths")
+      ];
   };
 
   alertDeliveryHasFailedUnitFallback = {
@@ -117,17 +114,16 @@ let
           "tailscaled"
         ];
         actualUnits = lib.sort builtins.lessThan notifier.fallbackServices;
-        violations = lib.filter (msg: msg != "") [
-          (lib.optionalString (!notifier.enable) "services.systemd-failure-notify.enable must be true")
-          (lib.optionalString (
-            notifier.webhookUrlFile != "/run/secrets/ntfy_fallback_url"
-          ) "services.systemd-failure-notify.webhookUrlFile must use /run/secrets/ntfy_fallback_url")
-          (lib.optionalString (actualUnits != expectedUnits)
-            "services.systemd-failure-notify.fallbackServices must cover the alerting, ntfy and reachability stack"
-          )
-        ];
       in
-      mkResult (violations == [ ]) (lib.concatStringsSep "; " violations);
+      requireAll [
+        (require notifier.enable "services.systemd-failure-notify.enable must be true")
+        (require (
+          notifier.webhookUrlFile == "/run/secrets/ntfy_fallback_url"
+        ) "services.systemd-failure-notify.webhookUrlFile must use /run/secrets/ntfy_fallback_url")
+        (require (actualUnits == expectedUnits)
+          "services.systemd-failure-notify.fallbackServices must cover the alerting, ntfy and reachability stack"
+        )
+      ];
   };
 in
 {
