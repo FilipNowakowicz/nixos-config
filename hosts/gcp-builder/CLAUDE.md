@@ -2,8 +2,8 @@
 
 On-demand GCP Nix remote builder. Normally **powered off**; `main` starts it
 transparently for heavy builds and it powers itself off when idle. Disposable:
-no persistent service state, no sops secrets, no backup. Two hand-seeded files
-hold the prebuild ntfy token and the binary cache push token (see below).
+no persistent service state, no sops secrets, no backup. One hand-seeded file
+holds the binary cache push token (see below).
 
 Status: **active** (provisioned once, then start/stop on demand).
 
@@ -95,7 +95,7 @@ third start.
 
 `builder-idle-shutdown.timer` (in `default.nix`) checks every 5 min and powers
 the box off after 20 min with no established port-22 connection (no session, no
-in-flight distributed build), no running boot prebuild and no running
+in-flight distributed build) and no running
 `worker-job-*` unit. The stamp lives in `/run`, so a fresh boot gets a
 full grace window before the first check.
 
@@ -115,8 +115,7 @@ zone has no Spot capacity (any of Google's stockout errors), it switches it
 to standard pricing and starts it in place; the next start tries Spot again.
 Only when standard capacity is missing too does the zone move below run. CI needs `compute.instances.setScheduling`
 for the switch (`ciBuilderMove` in `infra/builder.tf`); without it CI starts
-the VM as it is. The weekly scheduled start has no fallback, so a Spot
-stockout at that moment skips that week's prebuild.
+the VM as it is.
 
 ## Zone moves
 
@@ -124,30 +123,14 @@ If `start_builder` (validate.sh, on-builder.sh, `rebuild --remote`, on-worker)
 finds the VM's zone out of capacity, it test-creates a VM in
 another `europe-west2` zone, snapshots the disk as `gcp-builder-move`, deletes the
 old VM and recreates it there. The regional SSD quota cannot hold two copies of
-the disk, which is why the order is fixed. The address, cache and DisplayLink file
-all travel with the disk, and the VM stays in the new zone. If a move dies
+the disk, which is why the order is fixed. The address and cache
+travel with the disk, and the VM stays in the new zone. If a move dies
 partway, the next start resumes from the snapshot once it is 30 minutes old.
 
 CI can do this through the `ciBuilderMove` role, conditioned on `gcp-builder`
 resources (`infra/builder.tf`). Terraform no longer manages the VM itself. To
 reprovision from nothing, restore the `google_compute_instance.gcp_builder`
 resource from git history and drop its `removed` block.
-
-## Prebuild notification
-
-`builder-prebuild` posts "ready" or "failed" to the self-hosted ntfy server on
-homeserver-gcp (`lib/ntfy.nix`, tag `source-builder`) when it finishes, and the
-laptop and phone show it (`home/profiles/ntfy-notifications.nix`). The
-builder's publish-only ntfy token is one of its two secrets outside Nix: a
-`user`-owned `0600` file at `/var/lib/builder-prebuilt/ntfy-token`, seeded by
-hand. Anyone holding it can only post to the fleet topic. Without the file the
-job stays quiet, so reseed it after reprovisioning or after
-`rotate-secret.sh ntfy-token builder`:
-
-```bash
-sops -d --extract '["builder_token"]' home/users/user/secrets/ntfy.yaml |
-  ssh user@gcp-builder 'umask 077; cat > /var/lib/builder-prebuilt/ntfy-token; rm -f /var/lib/builder-prebuilt/notify-url'
-```
 
 ## Binary cache push
 
@@ -160,7 +143,7 @@ It runs as a dynamic user at low CPU and IO weight with two uploads at a time.
 It only sees paths added while it runs, so builds from before it started are
 not pushed.
 
-Its push token is the second hand-seeded file: root-owned `0600` at
+Its push token is the one hand-seeded file: root-owned `0600` at
 `/var/lib/attic-push/token`, read through `LoadCredential`. Without it the
 watcher does not start; the `attic-watch-store.path` unit starts it once the
 file appears. Reseed it after reprovisioning or a token rotation:

@@ -37,12 +37,6 @@ rec {
       emoji = "cloud";
       host = "homeserver-gcp";
     };
-    builder = {
-      appName = "Remote builder";
-      glyph = "hammer";
-      emoji = "hammer_and_wrench";
-      host = "gcp-builder";
-    };
     backups = {
       appName = "Backups";
       glyph = "hard-drive";

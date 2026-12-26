@@ -290,7 +290,7 @@ cmd_ntfy_token() {
   rm -f "$src"
   echo
   echo "Next: commit, let homeserver-gcp deploy, then rebuild the clients holding the token."
-  [[ $name != builder ]] || echo "  The builder's copies are seeded by hand and by on-worker; see hosts/gcp-builder/CLAUDE.md."
+  [[ $name != builder ]] || echo "  on-worker copies the token to the builder on its next run."
 }
 
 # The public fallback topic is unauthenticated, so its name is the secret.

@@ -118,7 +118,6 @@ builder_instance_args() {
     --network-interface network=default,subnet=default,network-tier=PREMIUM \
     --tags gcp-builder --metadata serial-port-enable=TRUE \
     --shielded-vtpm --shielded-integrity-monitoring --no-shielded-secure-boot \
-    --resource-policies gcp-builder-weekly-prebuild \
     --no-service-account --no-scopes --maintenance-policy MIGRATE --restart-on-failure --quiet
 }
 

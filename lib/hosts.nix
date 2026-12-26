@@ -142,7 +142,7 @@ let
           # global nameserver, so without DNS it cannot resolve cache.nixos.org
           # and every offloaded closure build stalls on cache lookups.
           #
-          # The builder also publishes prebuild and on-worker results to ntfy,
+          # The builder also publishes on-worker results to ntfy,
           # and pushes every build to the attic cache and substitutes from it.
           builder = [
             53
