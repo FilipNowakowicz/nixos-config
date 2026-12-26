@@ -6,33 +6,52 @@
 }:
 {
   # ── Packages ────────────────────────────────────────────────────────────────
-  home.packages = with pkgs; [
-    # Core CLI
-    bat
-    btop
-    eza
-    fd
-    jq
-    less
-    ripgrep
-    # Agents reach for sqlite3 to inspect databases in any project.
-    sqlite
-    tree
-    unzip
-    which
-    zip
+  home = {
+    packages = with pkgs; [
+      # Core CLI
+      bat
+      btop
+      eza
+      fd
+      jq
+      less
+      ripgrep
+      # Agents reach for sqlite3 to inspect databases in any project.
+      sqlite
+      tree
+      unzip
+      which
+      zip
 
-    # Utilities
-    nix-output-monitor
-    nh
-  ];
+      # Utilities
+      nix-output-monitor
+      nh
+    ];
 
-  # ── Environment Variables ──────────────────────────────────────────────────
-  home.sessionVariables = {
-    EDITOR = "nvim";
-    VISUAL = "nvim";
-    MANPAGER = "nvim +Man!";
-    PAGER = "less -R";
+    # ── Environment Variables ──────────────────────────────────────────────────
+    sessionVariables = {
+      EDITOR = "nvim";
+      VISUAL = "nvim";
+      MANPAGER = "nvim +Man!";
+      PAGER = "less -R";
+    };
+
+    # Home Manager rebuilds bat's cache on every activation, and the login screen
+    # waits for the one at boot: half a second for a cache that only custom themes
+    # and syntaxes need. With none, bat uses its built-in ones; an old cache must
+    # go, because bat refuses one written by another version.
+    activation.batCache =
+      lib.mkIf (config.programs.bat.themes == { } && config.programs.bat.syntaxes == { })
+        (
+          lib.mkForce (
+            lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+              if [[ -e ${lib.escapeShellArg config.xdg.cacheHome}/bat/metadata.yaml ]]; then
+                XDG_CACHE_HOME=${lib.escapeShellArg config.xdg.cacheHome} \
+                  run ${lib.getExe config.programs.bat.package} cache --clear
+              fi
+            ''
+          )
+        );
   };
 
   programs = {

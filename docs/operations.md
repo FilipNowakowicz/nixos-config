@@ -160,12 +160,11 @@ X.service..." and the next log line — that gap is the default 90s
 `TimeoutStopSec` running out before a SIGKILL.
 
 General pattern: any service that flushes or exports over a network path torn
-down by another unit at shutdown (Tailscale, a VPN, NetworkManager) should get
-an explicit short `TimeoutStopSec` rather than relying on stop-ordering across
-unrelated units — there's no ordering guarantee between, say, `tailscaled`
-tearing down and a service's shutdown-time flush needing DNS over it. `main`'s
-`prometheus`/`alloy` services hit exactly this (6 timeouts over 2 months
-before being fixed with `TimeoutStopSec = "10s"`); see
+down by another unit at shutdown (Tailscale, a VPN, NetworkManager) should be
+ordered `after` that unit, because systemd stops units in reverse start order,
+and get an explicit short `TimeoutStopSec` for when the network is already
+gone. The timeout alone is not enough: with only `TimeoutStopSec = "10s"`,
+`alloy` on `main` spent the full 10 seconds on nearly every shutdown. See
 `modules/nixos/profiles/observability/collectors.nix`.
 
 ## Homeserver GCE Snapshots

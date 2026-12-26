@@ -556,6 +556,8 @@ in
           listenAddress = "127.0.0.1";
           port = prometheusPort;
           retentionTime = lib.mkDefault "24h";
+          # Give up on unsent samples quickly at shutdown (default 1m).
+          extraFlags = [ "--storage.remote.flush-deadline=2s" ];
           globalConfig = {
             scrape_interval = cfg.collectors.metrics.scrapeInterval;
             external_labels.host = config.networking.hostName;
@@ -673,13 +675,14 @@ in
         );
 
         services = {
-          # Short TimeoutStopSec: both units retry-flush their remoteWrite/loki
-          # targets over Tailscale on SIGTERM, but on main the tailnet can be
-          # torn down in parallel by tailscaled/NetworkManager/mullvad with no
-          # ordering guarantee, so the flush's DNS lookup can hang and ride the
-          # default 90s timeout to a SIGKILL. See docs/operations.md's shutdown
-          # diagnostics note for how to spot this class of bug.
+          # Both units flush to their remote targets on SIGTERM and retry for
+          # 15 seconds or more if the network is gone. Starting after tailscaled
+          # makes shutdown stop them before it (and the VPN and NetworkManager
+          # under it), while the flush can still get out. The short limits cover
+          # a machine that is offline anyway. See the shutdown diagnostics in
+          # docs/operations.md.
           prometheus = lib.mkIf cfg.collectors.metrics.enable {
+            after = [ "tailscaled.service" ];
             serviceConfig = {
               SupplementaryGroups = ingestAuthGroups;
               TimeoutStopSec = "10s";
@@ -692,11 +695,11 @@ in
           };
 
           alloy = lib.mkIf cfg.collectors.logs.enable {
-            after = lib.optionals cfg.loki.enable [ "loki.service" ];
+            after = [ "tailscaled.service" ] ++ lib.optionals cfg.loki.enable [ "loki.service" ];
             requires = lib.optionals cfg.loki.enable [ "loki.service" ];
             serviceConfig = {
               SupplementaryGroups = [ "systemd-journal" ] ++ ingestAuthGroups;
-              TimeoutStopSec = "10s";
+              TimeoutStopSec = "3s";
             };
           };
 
