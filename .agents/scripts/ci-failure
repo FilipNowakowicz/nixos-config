@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""Print why a CI run failed: per failed job, only the failing builds or the last
+lines before the error, without ANSI codes, timestamps or runner chatter.
+
+Usage: ci-failure <run-id | pr-number> [...]     (needs gh)
+       ci-failure --log <file> [...]             (saved `gh run view --log-failed`)
+"""
+
+import json
+import re
+import subprocess
+import sys
+
+CONTEXT = 25  # lines shown before the error when no Nix build failed
+ANSI = re.compile(r"(?:\x1b|\^\[)\[[0-9;]*m")  # gh may print the escape as ^[
+STAMP = re.compile(r"^\ufeff?\d{4}-\d\d-\d\dT[\d:.]+Z ?")
+# Only repeats the results of the other jobs.
+SKIP_JOBS = {"merge-gate"}
+# Run ids have 11 digits; PR numbers stay far below this.
+FIRST_RUN_ID = 10**7
+
+
+def gh(*args):
+    return subprocess.run(["gh", *args], check=True, capture_output=True, text=True).stdout
+
+
+def jobs(log):
+    """The log's lines by job. Each line is `job TAB step TAB timestamp text`."""
+    found = {}
+    for line in log.splitlines():
+        job, _, rest = line.partition("\t")
+        _, tab, text = rest.partition("\t")
+        if tab:
+            found.setdefault(job, []).append(STAMP.sub("", ANSI.sub("", text)).rstrip())
+    return found
+
+
+def without_commands(lines):
+    """Drops each step's echo of its own script and environment."""
+    kept, inside = [], False
+    for line in lines:
+        inside = (inside or line.startswith("##[group]Run ")) and line != "##[endgroup]"
+        if not inside:
+            kept.append(line)
+    return kept
+
+
+def failed_builds(lines):
+    """Nix's own report of each build that failed itself, with its last log lines.
+    Builds that failed only because a dependency did carry no log and are left out."""
+    blocks = []
+    for start, line in enumerate(lines):
+        if not re.match(r"\s*error: Cannot build '", line):
+            continue
+        block = [line]
+        for text in lines[start + 1 :]:
+            if not text.startswith("  ") or "For full logs" in text:
+                break
+            block.append(text)
+        if any(re.match(r"\s+Last \d+ log lines:", text) for text in block) and block not in blocks:
+            blocks.append(block)
+    return blocks
+
+
+def excerpt(lines):
+    checks = [line for line in lines if re.match(r"FAIL \S+ \(exit \d+\)$", line)]
+    blocks = failed_builds(lines)
+    if blocks:
+        return checks + [line for block in blocks for line in block]
+    end = next((i for i, line in enumerate(lines) if line.startswith("##[error]")), len(lines))
+    tail = [line for line in without_commands(lines[:end]) if line and not line.startswith(("##[", "copying path '"))][-CONTEXT:]
+    return [check for check in checks if check not in tail] + tail
+
+
+def report(title, log):
+    print(f"## {title}")
+    found = {job: lines for job, lines in jobs(log).items() if job not in SKIP_JOBS}
+    if not found:
+        print("no failed job log (still running, passed, cancelled, or the log has expired)")
+    for job, lines in found.items():
+        print(f"\n### {job}")
+        print("\n".join(excerpt(lines)))
+    print()
+
+
+def run_ids(number):
+    """The number itself if it is a run, else the failed runs of that PR's head."""
+    if int(number) >= FIRST_RUN_ID:
+        return [number]
+    head = json.loads(gh("pr", "view", number, "--json", "headRefOid"))["headRefOid"]
+    runs = json.loads(gh("run", "list", "--commit", head, "--status", "failure", "--json", "databaseId"))
+    if not runs:
+        print(f"PR #{number}: no failed run on its latest commit {head[:8]}")
+    return [str(run["databaseId"]) for run in runs]
+
+
+def main(args):
+    if args[:1] == ["--log"] and args[1:]:
+        for path in args[1:]:
+            with open(path, encoding="utf-8", errors="replace") as log:
+                report(path, log.read())
+        return 0
+    if not args or not all(arg.isdecimal() for arg in args):
+        print(__doc__.strip(), file=sys.stderr)
+        return 2
+    try:
+        for number in args:
+            for run in run_ids(number):
+                report(f"run {run}", gh("run", "view", run, "--log-failed"))
+    except subprocess.CalledProcessError as error:
+        print(f"ci-failure: {error.stderr.strip()}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

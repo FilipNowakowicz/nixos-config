@@ -26,10 +26,11 @@ def windows():
     """Rectangles of the windows on visible desktops, for slurp to offer."""
     clients = json.loads(run("hyprctl", "-j", "clients").stdout or "[]")
     monitors = json.loads(run("hyprctl", "-j", "monitors").stdout or "[]")
-    shown = {m["activeWorkspace"]["id"] for m in monitors}
+    # By name: a special workspace, such as the minimized one, has no id.
+    shown = {m["activeWorkspace"]["name"] for m in monitors}
     boxes = []
     for client in clients:
-        if client["workspace"]["id"] in shown:
+        if client["workspace"]["name"] in shown:
             x, y = client["at"]
             w, h = client["size"]
             boxes.append(f"{x},{y} {w}x{h}")

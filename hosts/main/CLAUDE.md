@@ -29,6 +29,8 @@ anything is committed. Ask the user first: it is their screen.
   `hl.unbind("SUPER + M")` first to replace it.
 - `hyprctl eval` answers only `ok` or an error, never a value. To read one, have
   the Lua write it to a file (`io.open(path, "w")`).
+- In `hyprctl -j` output a special workspace (`special:minimized`, the scratch
+  space) has no `id`, in `workspaces` or in a client's `workspace`: match on `name`.
 - The API's types ship with Hyprland:
   `$(dirname $(readlink -f $(which Hyprland)))/../share/hypr/stubs/hl.meta.lua`.
   `hyprctl descriptions` lists every option with its default and allowed values,
