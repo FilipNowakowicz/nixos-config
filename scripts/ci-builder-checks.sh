@@ -45,11 +45,11 @@ if [[ ${PLAN_HOSTS:-false} == true ]]; then
   rows=$(jq -er '.include[] | .name' <<<"$PLAN_HOSTS_MATRIX")
   while IFS= read -r host; do
     case $host in
-    main-ci | main-size | installer | homeserver-gcp | gcp-builder)
+    main-ci | main-update | installer | homeserver-gcp | gcp-builder)
       add_check "host-$host" host "$host"
       # The installer builds an ISO package, not a nixosConfiguration, and
-      # main-size builds nothing.
-      [[ $host == installer || $host == main-size ]] || built_hosts+=("$host")
+      # main-update builds only parts of one.
+      [[ $host == installer || $host == main-update ]] || built_hosts+=("$host")
       ;;
     *)
       echo "Unexpected CI host: $host" >&2
