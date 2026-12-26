@@ -26,6 +26,7 @@
     ./hardware-configuration.nix
     ./networking.nix
     ./nix-remote-build.nix
+    ./panel-edid.nix
     ./power.nix
     ./services.nix
     ./tablet-streaming.nix

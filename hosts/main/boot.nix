@@ -126,7 +126,8 @@ in
   };
 
   # NixOS would add every firmware file i915 can use for any GPU, 4 MB that the
-  # machine's firmware reads and hashes on each boot. This GPU loads only one.
+  # machine's firmware reads and hashes on each boot. This GPU loads only one,
+  # and panel-edid.nix adds the panel's description.
   system.build.modulesClosure = lib.mkForce (
     pkgs.makeModulesClosure {
       rootModules = config.boot.initrd.availableKernelModules ++ config.boot.initrd.kernelModules;
@@ -134,6 +135,7 @@ in
       firmware = pkgs.runCommandLocal "initrd-firmware" { } ''
         mkdir -p $out/lib/firmware/i915
         cp -L ${config.hardware.firmware}/lib/firmware/i915/kbl_dmc_ver1_04.bin* $out/lib/firmware/i915/
+        cp -rL ${config.hardware.firmware}/lib/firmware/edid $out/lib/firmware/
       '';
       allowMissing = config.boot.initrd.allowMissingModules;
       inherit (config.boot.initrd) extraFirmwarePaths;
