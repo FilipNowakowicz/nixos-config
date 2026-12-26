@@ -91,6 +91,9 @@ in
         def logged_in():
             machine.wait_until_succeeds("pgrep -u user -f start-hyprland", timeout=timedelta(seconds=60))
             machine.wait_until_fails("pgrep -u greeter -f greeter.qml", timeout=timedelta(seconds=20))
+            # The login screen is killed: nothing of it may stay or start again.
+            machine.wait_until_fails("pgrep -u greeter '[Hh]yprland'", timeout=timedelta(seconds=20))
+            machine.fail("journalctl -b -t login-screen | grep 'exit not-cleanly'")
 
         def log_out():
             # As the shell's menu does it, once the desktop answers: a session
