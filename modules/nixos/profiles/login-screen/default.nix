@@ -50,6 +50,12 @@ let
 
   loginUi = pkgs.writeShellScript "login-ui" ''
     ${pkgs.quickshell}/bin/qs -p ${quietShell}/share/quiet-shell/greeter.qml
+    # Hyprland switches the panel off when it exits, a second of black with the
+    # backlight flashing. After a login the screen has already faded to black, so
+    # end it without that. Its launcher goes too, or it would start it again.
+    if [[ -e ${launchedFlag} ]]; then
+      exec ${pkgs.procps}/bin/pkill -KILL -u "$UID" '^[.]?(start-hyprland|Hyprland)'
+    fi
     exec ${pkgs.hyprland}/bin/hyprctl dispatch 'hl.dsp.exit()'
   '';
 
@@ -81,11 +87,16 @@ let
       export LOGIN_PASSWORD_FLAG=${passwordFlag}
       export LOGIN_LAUNCHED_FLAG=${launchedFlag}
       export LOGIN_FINGERPRINT=${if cfg.fingerprint then "1" else "0"}
-      systemd-cat -t login-screen start-hyprland -- -c ${./greeter.lua} || true
+      # Not a desktop session: without this, Hyprland starts everything that
+      # belongs to one (portals, Sunshine) while the screen is trying to draw.
+      export HYPRLAND_NO_SD_TARGET=1
+      # The shell would report on the tty that it was killed (loginUi).
+      { systemd-cat -t login-screen start-hyprland -- -c ${./greeter.lua} || true; } 2>/dev/null
 
       # Leaving without a login means the screen broke. greetd would give up for
       # good then, so ask for the password in text instead.
       [[ ! -e ${launchedFlag} ]] || exit 0
+      unset HYPRLAND_NO_SD_TARGET
       touch ${passwordFlag}
       exec tuigreet --time --remember --cmd ${startSession}
     '';

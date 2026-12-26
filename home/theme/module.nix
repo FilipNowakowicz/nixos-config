@@ -91,8 +91,8 @@ let
   runtimeStateFile = "${config.xdg.stateHome}/theme/active";
 
   # Shows the linked wallpaper through the running awww daemon, waiting up to
-  # five seconds for it to answer. $1 is the transition: "fade" for a theme
-  # switch, "none" when the unit starts. Also on PATH as `wallpaper-show`:
+  # five seconds for it to answer. $1 is the transition: "fade" for a login or a
+  # theme switch, "none" for a new screen. Also on PATH as `wallpaper-show`:
   # the daemon runs without a cache, so a screen that appears later (a dock,
   # a headless output) stays black until something shows the image again,
   # which the compositor's monitor hotplug hook does.
@@ -665,7 +665,7 @@ in
         # No cache: the image always comes from the theme's link, not from
         # whatever the daemon showed last time.
         ExecStart = "${pkgs.awww}/bin/awww-daemon --no-cache";
-        ExecStartPost = "${wallpaperShow} none";
+        ExecStartPost = "${wallpaperShow} fade";
         # A severed Wayland connection can end the daemon cleanly; come back anyway.
         Restart = "always";
         RestartSec = 2;

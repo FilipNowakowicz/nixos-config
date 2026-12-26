@@ -1,0 +1,77 @@
+--- a/src/plugins/renderers/drm/plugin.c
++++ b/src/plugins/renderers/drm/plugin.c
+@@ -697,6 +697,65 @@
+         }
+ }
+ 
++/* Compositors ask for 8 bits per color, the kernel's default is the connector's
++ * maximum, and changing it on a lit output always takes a full modeset. Ask for
++ * 8 here, so that the compositor that follows can take over without one.
++ */
++static void
++ply_renderer_head_limit_color_depth (ply_renderer_backend_t *backend,
++                                     ply_renderer_head_t    *head)
++{
++        uint32_t *connector_ids;
++        int number_of_connectors, i, j;
++        bool is_off = false;
++
++        connector_ids = (uint32_t *) ply_array_get_uint32_elements (head->connector_ids);
++        number_of_connectors = ply_array_get_size (head->connector_ids);
++
++        for (i = 0; i < number_of_connectors; i++) {
++                drmModeObjectProperties *props;
++
++                props = drmModeObjectGetProperties (backend->device_fd,
++                                                    connector_ids[i],
++                                                    DRM_MODE_OBJECT_CONNECTOR);
++                if (props == NULL)
++                        continue;
++
++                for (j = 0; j < (int) props->count_props; j++) {
++                        drmModePropertyPtr prop;
++                        bool is_max_bpc;
++                        int err;
++
++                        prop = drmModeGetProperty (backend->device_fd, props->props[j]);
++                        if (prop == NULL)
++                                continue;
++
++                        is_max_bpc = strcmp (prop->name, "max bpc") == 0;
++                        drmModeFreeProperty (prop);
++
++                        if (!is_max_bpc || props->prop_values[j] <= 8)
++                                continue;
++
++                        /* The mode set that follows turns the output on again,
++                         * so this costs one modeset in total, not two.
++                         */
++                        if (!is_off) {
++                                drmModeSetCrtc (backend->device_fd, head->controller_id,
++                                                0, 0, 0, NULL, 0, NULL);
++                                is_off = true;
++                        }
++
++                        err = drmModeObjectSetProperty (backend->device_fd,
++                                                        connector_ids[i],
++                                                        DRM_MODE_OBJECT_CONNECTOR,
++                                                        props->props[j], 8);
++                        ply_trace ("Limited connector %u to 8 bits per color, result %d",
++                                   connector_ids[i], err);
++                }
++                drmModeFreeObjectProperties (props);
++        }
++}
++
+ static bool
+ ply_renderer_head_set_scan_out_buffer (ply_renderer_backend_t *backend,
+                                        ply_renderer_head_t    *head,
+@@ -724,6 +783,8 @@
+                 head->gamma = NULL;
+         }
+ 
++        ply_renderer_head_limit_color_depth (backend, head);
++
+         /* Tell the controller to use the allocated scan out buffer on each connectors
+          */
+         if (drmModeSetCrtc (backend->device_fd, head->controller_id, buffer_id,
