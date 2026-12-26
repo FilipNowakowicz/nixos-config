@@ -402,7 +402,9 @@ suppress_prefixlength 0` rule (at whatever pref Mullvad chooses) finds these
    stay in the tunnel.
 
 Both `tailscaled.postStart` and `mullvad-daemon.postStart` also run the bypass
-script so routing is re-asserted whenever either daemon restarts.
+script so routing is re-asserted whenever either daemon restarts. Mullvad's
+skips it while `tailscale0` does not exist: at boot tailscaled starts only after
+Mullvad and runs the script itself.
 
 `mullvad-early-boot-blocking` puts Mullvad's firewall in its blocking state
 before the network comes up; the daemon replaces it when it starts. It is
