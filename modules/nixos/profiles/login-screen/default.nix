@@ -91,6 +91,38 @@ let
     '';
   };
 
+  # What the login screen reads from disk before it can draw: the binaries, the
+  # libraries they link, and the graphics driver they open at run time.
+  preloadFiles =
+    pkgs.runCommand "login-screen-preload"
+      {
+        nativeBuildInputs = [
+          pkgs.file
+          pkgs.glibc.bin
+        ];
+      }
+      ''
+        shopt -s nullglob
+        roots=(
+          ${pkgs.hyprland}/bin/{.,}*
+          ${pkgs.quickshell}/bin/{.,}*
+          ${pkgs.mesa}/lib/lib{gallium,EGL_mesa,GLX_mesa}*.so*
+          ${pkgs.mesa}/lib/gbm/*.so
+          ${pkgs.qt6.qtwayland}/lib/qt-6/plugins/*/*.so
+          ${pkgs.qt6.qtdeclarative}/lib/qt-6/qml/QtQuick/*.so
+        )
+        for root in "''${roots[@]}"; do
+          [[ -f $root ]] || continue
+          file=$(readlink -f "$root")
+          [[ $(file -b "$file") == ELF* ]] || continue
+          echo "$file"
+          ldd "$file" | grep -o '/nix/store/[^ ]*' | xargs -r readlink -f
+        done | sort -u > $out
+        # An empty or gutted list would silently bring the slow start back.
+        grep -q /libLLVM $out
+        grep -q /libQt6Quick $out
+      '';
+
   fingerprint = pkgs.writeShellApplication {
     name = "login-fingerprint";
     runtimeInputs = [
@@ -163,6 +195,25 @@ in
         # "idle" holds the login back for up to five seconds so that boot
         # messages cannot print over a text greeter.
         greetd.serviceConfig.Type = lib.mkForce "simple";
+
+        # Reads the login screen's files into memory while the disk is idle early
+        # in boot. Loading them only when it starts costs over half a second.
+        # Nothing waits for this.
+        login-screen-preload = {
+          description = "Read the login screen's files into memory";
+          wantedBy = [ "sysinit.target" ];
+          unitConfig = {
+            DefaultDependencies = false;
+            RequiresMountsFor = [ "/nix/store" ];
+          };
+          conflicts = [ "shutdown.target" ];
+          before = [ "shutdown.target" ];
+          serviceConfig = {
+            Type = "simple";
+            Nice = 10;
+          };
+          script = "xargs -a ${preloadFiles} cat > /dev/null";
+        };
 
         # Runs as the user: nothing privileged reads a file they control.
         login-theme = {
