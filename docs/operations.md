@@ -315,15 +315,19 @@ enabled since 2026-11-09. Relevant pushes to `main` and `workflow_dispatch`
    `BUILDER_CI_GCP_KEY`, `BUILDER_CI_SSH_KEY`, `TS_OAUTH_CLIENT_ID` and
    `TS_OAUTH_SECRET`. Run evaluation, light checks, the homeserver smoke test
    and the host closure build through `scripts/on-builder.sh` and the shared
-   `scripts/ci-builder-checks.sh` path. Builder unavailability fails the run;
+   `scripts/ci-builder-checks.sh` path. They run side by side, and all must
+   pass before a bundle is made. Builder unavailability fails the run;
    there is no GitHub-hosted build fallback for deployment.
-3. Build the deploy-rs activation wrapper and client on `gcp-builder`, export
-   their complete store closure, and transfer it with a one-day Actions artifact
-   tied to the commit. The builder's temporary GC roots protect the bundle
+3. Build the deploy-rs activation wrapper and client on `gcp-builder`. Split
+   their complete store closure in two: paths signed by `cache.nixos.org` are
+   only listed, and the rest is exported (about 60 MB instead of 2.3 GB).
+   Transfer both with a one-day Actions artifact tied to the commit. The builder's temporary GC roots protect the bundle
    during transfer; fetched bundles are removed, and leftovers expire on a
    subsequent build after one day. No deployment credentials reach the builder.
-4. A separate GitHub-hosted deploy job imports the finished store closure,
-   joins as `tag:ci`, and uses SSH to activate it. Tailnet DNS is disabled on
+4. A separate GitHub-hosted deploy job joins as `tag:ci` and compares the
+   built system with the running one. Only if they differ does it download the
+   listed paths from `cache.nixos.org`, import the export, and use SSH to
+   activate the result. Tailnet DNS is disabled on
    both runners; deploy SSH resolves the registry FQDN from the Tailscale peer
    map, so `tag:ci` only needs its existing SSH grant. Nix has `max-jobs = 0` and
    no builders on the runner; the exported deploy node has `remoteBuild = false`.

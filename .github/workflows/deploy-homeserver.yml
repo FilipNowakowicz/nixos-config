@@ -79,11 +79,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Reclaim runner disk space
-        run: |
-          sudo rm -rf /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
-          docker system prune -af || true
-
       - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
         with:
           credentials_json: ${{ secrets.BUILDER_CI_GCP_KEY }}
@@ -112,6 +107,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/deploy-bundle"
           scp -o BatchMode=yes -o StrictHostKeyChecking=accept-new -i "$BUILDER_SSH_KEY" \
             "$BUILDER_USER@$BUILDER_FQDN:$bundle/bundle.json" \
+            "$BUILDER_USER@$BUILDER_FQDN:$bundle/upstream-paths" \
             "$BUILDER_USER@$BUILDER_FQDN:$bundle/closure.nar.zst" "$RUNNER_TEMP/deploy-bundle/"
           ssh -o BatchMode=yes -i "$BUILDER_SSH_KEY" "$BUILDER_USER@$BUILDER_FQDN" "rm -rf '$bundle'"
 
@@ -149,10 +145,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Reclaim runner disk space
-        run: |
-          sudo rm -rf /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
-          docker system prune -af || true
       - uses: ./.github/actions/setup-nix
         with:
           extra-nix-config: |
@@ -162,8 +154,6 @@ jobs:
         with:
           name: homeserver-closure-${{ github.sha }}
           path: ${{ runner.temp }}/deploy-bundle
-      - name: Import prebuilt closure and deployment client
-        run: zstd -d --stdout "$RUNNER_TEMP/deploy-bundle/closure.nar.zst" | nix-store --import >/dev/null
       - uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4
         with:
           oauth-client-id: ${{ secrets.TS_OAUTH_DEPLOY_CLIENT_ID }}
@@ -172,13 +162,7 @@ jobs:
           args: --accept-dns=false
           hostname: deploy-homeserver-${{ github.run_id }}-${{ github.run_attempt }}
           log-mode: quiet
-      - name: Require PR merge-gate and current main again before activation
-        id: gate
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        with:
-          script: await require('./scripts/check-deploy-merge-gate.cjs')({github, context, core})
       - name: Configure deploy SSH
-        if: steps.gate.outputs.current == 'true'
         env:
           HOMESERVER_DEPLOY_SSH_KEY: ${{ secrets.HOMESERVER_DEPLOY_SSH_KEY }}
         run: |
@@ -192,6 +176,21 @@ jobs:
           [[ $address =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]
           printf 'Host homeserver-gcp*\n  HostName %s\n' "$address" >> "$HOME/.ssh/config"
           printf '%s\n' '  IdentityFile ~/.ssh/homeserver-deploy' '  IdentitiesOnly yes' '  BatchMode yes' '  StrictHostKeyChecking accept-new' >> "$HOME/.ssh/config"
+      # Many pushes leave this closure unchanged; those need no store paths here.
+      - name: Compare with the running system
+        id: compare
+        run: bash scripts/deploy-homeserver.sh --compare "$RUNNER_TEMP/deploy-bundle" >> "$GITHUB_OUTPUT"
+      - name: Fetch public paths and import the prebuilt closure
+        if: steps.compare.outputs.changed == 'true'
+        run: |
+          nix copy --from https://cache.nixos.org --stdin < "$RUNNER_TEMP/deploy-bundle/upstream-paths"
+          zstd -d --stdout "$RUNNER_TEMP/deploy-bundle/closure.nar.zst" | nix-store --import >/dev/null
+          df -h /
+      - name: Require PR merge-gate and current main again before activation
+        id: gate
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: await require('./scripts/check-deploy-merge-gate.cjs')({github, context, core})
       - name: Deploy changed closure and verify health
         if: steps.gate.outputs.current == 'true'
         run: bash scripts/deploy-homeserver.sh "$RUNNER_TEMP/deploy-bundle"
