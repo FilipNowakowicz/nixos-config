@@ -58,5 +58,27 @@ class StorageTests(unittest.TestCase):
     def test_custom_data_home(self):
         self.capture("missing", "data")
 
+    def test_window_boxes_skip_minimized(self):
+        """A special workspace has no id in Hyprland's answer."""
+        answers = {
+            "clients": [
+                {"workspace": {"id": 1, "name": "1"}, "at": [0, 40], "size": [800, 600]},
+                {"workspace": {"name": "special:minimized"}, "at": [5, 5], "size": [10, 10]},
+            ],
+            "monitors": [{"activeWorkspace": {"id": 1, "name": "1"}, "specialWorkspace": {"name": ""}}],
+        }
+
+        offered = []
+
+        def command(args, **kwargs):
+            if args[0] == "slurp":
+                offered.append(kwargs["input"])
+                return subprocess.CompletedProcess(args, 1, stdout="", stderr="")
+            return subprocess.CompletedProcess(args, 0, stdout=json.dumps(answers[args[-1]]), stderr="")
+
+        with patch.object(sys, "argv", [script, "window"]), patch("subprocess.run", side_effect=command), self.assertRaises(SystemExit):
+            runpy.run_path(script, run_name="__main__")
+        self.assertEqual(offered, ["0,40 800x600\n"])
+
 
 unittest.main()

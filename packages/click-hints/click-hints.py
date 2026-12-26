@@ -307,17 +307,18 @@ def surfaces(monitor, clients, layers):
         for layer in level
         if layer["namespace"] == SHELL
     ]
-    special = monitor["specialWorkspace"].get("id")
-    spaces = {monitor["activeWorkspace"]["id"], special}
+    # By name: a special workspace has no id. The name is empty when none is shown.
+    special = monitor["specialWorkspace"]["name"]
+    spaces = {monitor["activeWorkspace"]["name"], special}
     seen = [
         c
         for c in clients
-        if c["mapped"] and not c["hidden"] and c["workspace"]["id"] in spaces
+        if c["mapped"] and not c["hidden"] and c["workspace"]["name"] in spaces
     ]
     # A special workspace is over the others, and floating windows over tiled ones.
     seen.sort(
         key=lambda c: (
-            c["workspace"]["id"] != special,
+            c["workspace"]["name"] != special,
             not c["fullscreen"],
             not c["floating"],
             c["focusHistoryID"],

@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-26-quiet-shell-vm-test-timeouts
+date: 2026-12-26
+expires: 2027-03-26
+status: promoted
+agent: miner-claude
+scope: "repo"
+type: "repo-fix"
+route: "implement-fix"
+best_form: "test"
+dedupe_key: "quiet-shell-tests:vm-test-action-timeouts-in-ci"
+cost: "Log archaeology across 6 CI runs in one session."
+observation: "Quiet-shell VM tests fail in CI with per-action timeouts, both 'logout stops the desktop' (60 s) and 'the notification panel stays on screen and scrolls' (20 s). The agent had to search earlier runs to judge whether a failure came from its own change."
+proposed_upgrade: "Check the run history for these two tests, find what each wait is blocked on, and replace the fragile action or wait with a readiness condition, or scale the timeout for slow CI runners. Make timeout failures dump the state being waited for."
+evidence: ["4c7395e24b0c: run 51093401236 'Test \"logout stops the desktop\" failed with error: \"action timed out after 60.88 seconds (timeout=60.0)\"'","4c7395e24b0c: 'Test \"the notification panel stays on screen and scrolls\" failed with error: \"action timed out after 20.24 seconds (timeout=20.0)\"'"]
+targets: ["tests/quiet-shell/"]
+resolved: 2026-12-26
+resolution: "The two timeouts have different causes. The notification panel failures (runs 51820690641 and 51815539711) were a real bug, a panel reopened before it faded out kept its scroll position, fixed in #809, so a longer timeout would have hidden it. The logout failure appears once in the failed-run logs I could read (51093401236) and its cause is still unknown, because CI shows only the last 25 log lines. desktop-session.nix now puts the unit states, remaining compositor processes and queued jobs into the error itself. Checked with a run where logout was deliberately removed; the normal quiet-shell VM tests pass."

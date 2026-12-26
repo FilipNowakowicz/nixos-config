@@ -75,6 +75,8 @@ If the source item is still vague, use `issue-tdd` first.
    - Watch CI only when the user asks to merge/finish, when repairing a failing
      check, or when the touched surface makes the long check the meaningful
      proof.
+   - Read a failure with `.agents/scripts/ci-failure <run-id|pr>`: only the
+     failing builds, or the last lines before the error, of each failed job.
    - For dependent follow-up work, prefer a stacked branch/PR over waiting for
      each intermediate PR to finish long checks.
 10. Merge only when the requested gate is satisfied.

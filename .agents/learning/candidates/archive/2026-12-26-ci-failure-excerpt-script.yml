@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-26-ci-failure-excerpt-script
+date: 2026-12-26
+expires: 2027-03-26
+status: promoted
+agent: miner-claude
+scope: "repo"
+type: "tooling-wish"
+route: "implement-fix"
+best_form: "test"
+dedupe_key: "ci:failed-nix-job-log-hand-filtering"
+cost: "Repeated multi-step log filtering in at least 2 sessions."
+observation: "Agents find CI failures by hand-filtering `gh run view --log-failed` or raw job logs with sed and grep. Matching 'error' also hits store paths such as libgpg-error and libxcb-errors, ANSI codes need stripping, and comparing several runs means a hand-written loop."
+proposed_upgrade: "Add scripts/ci-failure.sh <run|pr> that prints, for each failed job, only the failing derivation or test name and its bounded log excerpt, with ANSI codes and timestamps stripped and store-path false positives excluded. Point the agent docs at it."
+evidence: ["4c7395e24b0c: `gh run view --job 160190499291 --log-failed | ... grep -iE \"error|assert|fa…` returned /nix/store/...-libgpg-error-1.61 and libxcb-errors paths","4c7395e24b0c: loop `for r in 51171033216 51093401236 50542076961 ...; do gh run view $r…` with several empty results","d865a5b3a7c1: `sed 's/\\x1b\\[[0-9;]*m//g' $S/job155952103031 | grep -B12 'SC2148'`"]
+targets: ["scripts/ci-failure.sh","CLAUDE.md"]
+resolved: 2026-12-26
+resolution: "Added .agents/scripts/ci-failure <run-id|pr>. For each failed job it prints only Nix's report of the builds that failed themselves, or the last lines before the error, without colour codes, timestamps, runner chatter or merge-gate repeats. Tried on saved logs of several real failed runs, including the SC2148 run cited in the evidence, and on one live run id. tests/home/ci-failure.py runs in the agent-scripts flake check. The issue-driven-development skill points to it, so CLAUDE.md does not grow for it."

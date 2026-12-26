@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-26-hyprctl-json-missing-id
+date: 2026-12-26
+expires: 2027-03-26
+status: promoted
+agent: miner-claude
+scope: "repo"
+type: "workflow-gotcha"
+route: "promote-doc"
+best_form: "doc"
+dedupe_key: "hyprland:hyprctl-json-workspace-id-keyerror"
+cost: "A failed call and retry in each of 2 sessions."
+observation: "Two sessions wrote Python over `hyprctl -j` output that assumed an 'id' key on workspaces (or on a client's workspace) and got KeyError: 'id'. The digest does not show the actual shape."
+proposed_upgrade: "Inspect the current `hyprctl -j clients` and `-j workspaces` output, then record the correct fields next to the existing Lua-dispatch guidance, ideally with a one-line jq command that lists windows by workspace."
+evidence: ["725bb4f07207: `c['workspace']['id']` -> \"KeyError: 'id'\"","4c7395e24b0c: `hyprctl -j workspaces | python3 ... w['id'] ...` -> \"KeyError: 'id'\""]
+targets: ["CLAUDE.md"]
+resolved: 2026-12-26
+resolution: "Reproduced on the live desktop: special workspaces, such as special:minimized, have no id in hyprctl -j output. Two shipped tools had the same bug: click-hints.py and quiet-shell's screenshot.py index workspace id for every window, so click hints and the window screenshot picker fail with KeyError while any app is minimised. Both now match on name. Tests use the real output shape, and the new screenshot test fails on the old script. One bullet added to hosts/main/CLAUDE.md. Not tried on the live desktop."
