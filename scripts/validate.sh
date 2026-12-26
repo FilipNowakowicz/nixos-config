@@ -89,6 +89,7 @@ Commands:
   flake-eval         Run flake evaluation only (no builds)
   light              Build every flake check except pre-commit
   host <name>        Build one host closure: main-ci, main, homeserver-gcp, gcp-builder, installer
+  host main-size     Check that main has nothing huge to compile (builds nothing)
   hosts              Build all host system closures used in CI
   package <name>     Build one package output used in CI, or package all
   profile-test <name>
@@ -124,6 +125,14 @@ build_host() {
     # scripts/check-ci-closure-targets.sh. `host main`/`host main-full` is
     # used for local deploys.
     build_attrs ".#nixosConfigurations.main.config.system.build.toplevel"
+    ;;
+  main-size)
+    # A flake.lock update: main downloads and builds it itself, so CI only
+    # refuses one that would compile something huge (a browser, a compiler)
+    # because the binary caches do not have it. A dry run: it builds nothing,
+    # so the displaylink blob is not needed.
+    NIX_BUILD_SIZE_MAX_REAL=1000000 NIX_BUILD_SIZE_TIMEOUT=900 \
+      bash scripts/nix-build-size.sh ".#nixosConfigurations.main.config.system.build.toplevel" >&2
     ;;
   homeserver-gcp)
     build_attrs ".#nixosConfigurations.homeserver-gcp.config.system.build.toplevel"

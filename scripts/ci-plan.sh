@@ -44,6 +44,7 @@ run_lint=false
 run_light=false
 run_packages=false
 main_ci=false
+main_size=false
 installer_build=false
 homeserver_build=false
 builder_build=false
@@ -135,6 +136,13 @@ if [[ -n $changed_files ]]; then
     run_packages=true
     select_all_hosts
     select_all_tests
+  fi
+
+  # The weekly update. main downloads and builds it itself (nixos-auto-update),
+  # so building main here too would only fetch it all twice.
+  if [[ $build_files == $'flake.lock\n' ]]; then
+    main_ci=false
+    main_size=true
   fi
 
   if grep -qE "${package_change}" <<<"$build_files"; then
@@ -231,6 +239,10 @@ hosts_matrix='{"include":['
 sep=""
 if [[ $main_ci == "true" ]]; then
   hosts_matrix+="${sep}"'{"name":"main-ci"}'
+  sep=","
+fi
+if [[ $main_size == "true" ]]; then
+  hosts_matrix+="${sep}"'{"name":"main-size"}'
   sep=","
 fi
 if [[ $installer_build == "true" ]]; then

@@ -74,6 +74,8 @@ let
       USER_UNITS=(${lib.escapeShellArgs cfg.userUnits})
       HEALTH_CHECKS=(${lib.escapeShellArgs checkNames})
       export NIX_BUILD_SIZE_TIMEOUT=900
+      # The number of builds does not make an update large, only a big one does.
+      export NIX_BUILD_SIZE_MAX_REAL=1000000
 
       # health_check NAME: one of profiles.autoUpdate.healthChecks.
       health_check() {
@@ -181,9 +183,10 @@ in
       type = with lib.types; nullOr str;
       default = null;
       description = ''
-        A `nix --builders` spec. When scripts/nix-build-size.sh calls a build
-        large, it runs there if the builder answers; otherwise the update
-        waits and says so.
+        A `nix --builders` spec. An update with a very big build in it (one
+        scripts/nix-build-size.sh says needs a big machine) runs there if the
+        builder answers; otherwise it waits and says so. Every other update is
+        built on this host.
       '';
     };
 
