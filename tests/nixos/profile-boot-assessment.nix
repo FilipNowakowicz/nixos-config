@@ -41,6 +41,8 @@ in
   {
     name = "profile-boot-assessment";
 
+    defaults.nixpkgs.overlays = [ (import ../lib/vm-disk-image-overlay.nix) ];
+
     nodes = {
       machine =
         { nodes, ... }:

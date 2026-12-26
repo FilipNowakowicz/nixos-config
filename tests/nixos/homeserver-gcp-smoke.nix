@@ -128,7 +128,9 @@ let
   phoneUsageChecks = ''
     server.succeed(
         "ip netns add phone",
-        "ip link add tailscale0 type veth peer name eth0 netns phone",
+        # With a fixed address: udev gives the link a new one otherwise, and when
+        # that lands after the ping below the phone keeps sending to the old one.
+        "ip link add tailscale0 address 02:00:00:00:00:01 type veth peer name eth0 netns phone",
         "ip addr add 100.64.0.1/24 dev tailscale0",
         "ip addr add 192.0.2.1/24 dev tailscale0",
         "ip link set tailscale0 up",
@@ -210,6 +212,9 @@ in
 }).runTest
   {
     name = "homeserver-gcp-smoke";
+
+    # python3 would bring its manual, which nixpkgs does not always have built.
+    defaults.documentation.doc.enable = false;
 
     nodes.server =
       { pkgs, lib, ... }:
