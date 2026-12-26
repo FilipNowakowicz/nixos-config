@@ -24,7 +24,9 @@ in
   # transaction offline from the generated unit directory. The sandbox has no
   # /run/systemd, so it runs as a user manager; cycle detection is the same.
   system.checks = [
-    (pkgs.runCommand "${config.networking.hostName}-boot-ordering-cycles" { } ''
+    # Quick, but it reads every unit and so needs the whole system: run it where
+    # the system is, not on a builder.
+    (pkgs.runCommandLocal "${config.networking.hostName}-boot-ordering-cycles" { } ''
       export HOME=$TMPDIR XDG_RUNTIME_DIR=$TMPDIR
       verify() {
         SYSTEMD_UNIT_PATH=$1 ${analyze} --user verify --man=no "$2" 2>&1 | grep -i "ordering cycle" || true

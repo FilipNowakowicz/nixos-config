@@ -149,13 +149,13 @@ done
 flake_lock_output="$(run_plan $'flake.lock')"
 assert_contains "$flake_lock_output" "run_packages=true"
 assert_contains "$flake_lock_output" "tests=true"
-# main builds a lock update itself: CI only checks that nothing huge compiles.
-assert_contains "$flake_lock_output" '{"name":"main-size"}'
+# main builds a lock update itself: CI builds only what main would compile.
+assert_contains "$flake_lock_output" '{"name":"main-update"}'
 assert_not_contains "$flake_lock_output" '{"name":"main-ci"}'
 assert_contains "$flake_lock_output" '{"name":"homeserver-gcp"}'
 lock_and_more_output="$(run_plan $'flake.lock\nflake.nix')"
 assert_contains "$lock_and_more_output" '{"name":"main-ci"}'
-assert_not_contains "$lock_and_more_output" '{"name":"main-size"}'
+assert_not_contains "$lock_and_more_output" '{"name":"main-update"}'
 
 assert_contains "$flake_lock_output" '{"name":"quiet-shell-smoke","command":"smoke-quiet-shell","target":""}'
 
