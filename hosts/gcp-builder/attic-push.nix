@@ -5,7 +5,7 @@
 # Paths signed by cache.nixos.org are skipped (the cache lists it upstream).
 #
 # The builder has no sops, so the push token is seeded by hand like the
-# prebuild notification URL (./CLAUDE.md, "Binary cache push"). Without the
+# Tailscale auth key (./CLAUDE.md, "Binary cache push"). Without the
 # file the watcher does not start; the path unit starts it once it appears.
 { hostRegistry, pkgs, ... }:
 let

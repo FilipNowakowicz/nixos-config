@@ -1,8 +1,8 @@
 # Show fleet notifications as desktop notifications (#630). Two subscriptions:
 #
 # - the self-hosted ntfy server on homeserver-gcp, over the tailnet with an
-#   access token. Homeserver alerts and failures, main's own failures, the
-#   builder's prebuild result, on-worker jobs and the phone backup check post
+#   access token. Homeserver alerts and failures, main's own failures,
+#   on-worker jobs and the phone backup check post
 #   there. Its cache keeps a week, which covers suspend and reboots.
 # - the public ntfy.sh fallback topic, for what can't go through that server:
 #   failures of its own path on homeserver-gcp (nginx, ntfy, tailscaled,

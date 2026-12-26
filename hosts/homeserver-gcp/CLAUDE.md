@@ -94,7 +94,7 @@ every notification that starts inside the tailnet, on one topic, `fleet`.
   are declarative, and the cache holds only delivered notifications.
 - **Senders and sources** — each message carries a `source-*` tag and an
   emoji tag (`lib/ntfy.nix`), which `main` maps to the app name and icon:
-  homeserver (Alertmanager, failed units), remote builder (`builder-prebuild`),
+  homeserver (Alertmanager, failed units),
   backups and system (`main`'s failed units), phone backup
   (`phone-backup-stale-check`), on-worker (jobs) and deploys (GitHub).
 - **Alerts** — the `fleet-alert` template turns the Alertmanager payload into

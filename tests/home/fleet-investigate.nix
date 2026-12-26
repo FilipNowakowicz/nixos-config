@@ -45,7 +45,6 @@ pkgs.runCommand "fleet-investigate-tests"
     offers homeserver-gcp homeserver 4 "[FIRING] BackupStale on the fleet"
     # Unit failures (high priority) name their host.
     offers main system 4 "restic-backups-local failed on main"
-    offers gcp-builder builder 4 "Prebuild failed"
     offers homeserver-gcp deploys 4 "Homeserver deploy failed"
     # "main" inside another word is not the host.
     offers homeserver-gcp homeserver 5 "[FIRING] Domain expiry on mainframe"

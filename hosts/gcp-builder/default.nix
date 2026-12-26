@@ -2,13 +2,11 @@
   config,
   hostMeta,
   inputs,
-  pkgs,
   ...
 }:
 {
   imports = [
     inputs.disko.nixosModules.disko
-    ./prebuilt.nix
     ./attic-push.nix
     ./disko.nix
     ../../modules/nixos/profiles/gce-server.nix
@@ -60,23 +58,13 @@
       path = [ config.nix.package ];
     };
 
-    # Its busy check (a running job keeps the VM up) merges with the one below.
+    # Its busy check keeps the VM up while a job runs.
     batchJobs.enable = true;
 
     gceOnDemand = {
       enable = true;
       name = "builder";
       tag = "builder";
-      # A boot prebuild has no SSH connection. Its systemd start timeout bounds
-      # this inhibition to three hours (plus termination grace).
-      busyCheck = ''
-        case "$(${pkgs.systemd}/bin/systemctl show builder-prebuild.service --property=ActiveState --value)" in
-          activating|active|deactivating)
-            mark_active
-            exit 0
-            ;;
-        esac
-      '';
     };
   };
 

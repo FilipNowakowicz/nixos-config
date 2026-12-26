@@ -98,8 +98,8 @@ neovim_output="$(run_plan $'home/neovim/packs/nix.nix')"
 assert_contains "$neovim_output" '{"name":"main-ci"}'
 assert_contains "$neovim_output" '{"name":"homeserver-gcp"}'
 
-prebuild_output="$(run_plan $'scripts/builder-prebuild.sh')"
-assert_contains "$prebuild_output" '{"name":"gcp-builder"}'
+builder_output="$(run_plan $'hosts/gcp-builder/default.nix')"
+assert_contains "$builder_output" '{"name":"gcp-builder"}'
 
 # Markdown under agents/ is deployed (agent instructions), not documentation,
 # and only main's user imports it.

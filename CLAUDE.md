@@ -76,7 +76,9 @@ shared profiles changed, build all affected hosts.
 
 ## CI
 
-- Weekly `flake.lock` updates (`flake-update.yml`) auto-merge if `merge-gate` passes.
+- Weekly `flake.lock` updates (`flake-update.yml`) auto-merge if `merge-gate`
+  passes. The homeserver then deploys from CI, and `main` downloads and builds
+  the update itself in the background (`nixos-auto-update`).
 - `merge-gate` consolidates flake evaluation, light checks, package builds,
   host builds, and selected smoke/profile tests into one required status for
   branch protection.

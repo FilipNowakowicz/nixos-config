@@ -10,9 +10,8 @@ usage() {
   cat <<'USAGE'
 usage: fleet <command> [args...]
 
-  rebuild [--remote|--prebuilt] [nh args]   switch this host (nh os switch),
-                                            build on gcp-builder, or activate
-                                            the builder's weekly closure
+  rebuild [--remote] [nh args]              switch this host (nh os switch), or
+                                            build on gcp-builder
   validate <command> [args]                 scripts/validate.sh (`fleet validate --help`)
   doctor                                    clean-clone sanity checks
   rotate-secret <command> [args]            newline-safe sops rotation (`fleet rotate-secret --help`)
@@ -58,7 +57,6 @@ case $command in
 rebuild)
   case ${1:-} in
   --remote) run rebuild-remote "${@:2}" ;;
-  --prebuilt) run rebuild-prebuilt "${@:2}" ;;
   *) exec nh os switch --hostname "$(hostname)" . "$@" ;;
   esac
   ;;
