@@ -59,127 +59,151 @@ let
     esac
   '';
   shotPath = lib.makeBinPath ([ fakeSlurp ] ++ quietShell.runtime) + ":/run/current-system/sw/bin";
+
+  # Every test boots the same machine and starts the shell first.
+  setup = ''
+    import json
+    from datetime import timedelta
+
+    def session(cmd):
+        if cmd.startswith("quiet-shell-ipc"):
+            # A call can find the shell momentarily busy under software
+            # rendering; one that keeps failing still fails the test.
+            try:
+                return machine.wait_until_succeeds(f"su user -c '${inSession} {cmd}'", timeout=timedelta(seconds=5))
+            except BaseException:
+                print("IPC failed:", machine.execute(f"su user -c '${inSession} {cmd}' 2>&1")[1])
+                print(machine.execute("tail -n 25 /tmp/shell.log")[1])
+                raise
+        return machine.succeed(f"su user -c '${inSession} {cmd}'")
+
+    def state():
+        return json.loads(session("quiet-shell-ipc state"))
+
+    def wait_for(check, what):
+        # Panels animate in, slowly under software rendering, before the picture.
+        retry(lambda _: check(state()), timeout=timedelta(seconds=20))
+        machine.sleep(timedelta(seconds=2))
+        machine.screenshot(what)
+
+    machine.wait_for_unit("multi-user.target")
+    status, _ = machine.execute("for _ in $(seq 60); do test -e ${runtime}/wayland-1 && exit 0; sleep 1; done; exit 1")
+    if status != 0:
+        print(machine.execute("cat /tmp/hyprland.log; tail -n 60 ${runtime}/hypr/*/hyprland.log")[1])
+        raise AssertionError("Hyprland did not start")
+
+    with subtest("the real Lua config loads without errors"):
+        machine.wait_until_succeeds("su user -c '${inSession} hyprctl monitors' | grep -q Monitor", timeout=timedelta(seconds=60))
+        errors = session("hyprctl configerrors").strip()
+        assert errors in ("", "no errors"), f"config errors: {errors}"
+        # A stalled VM can deliver a key's release late, and the letter then repeats.
+        session("hyprctl eval \"hl.config({ input = { repeat_rate = 0 } })\"")
+
+    def start_shell():
+        # Qt hides a window whose frame callback takes over 100 ms, then redraws it
+        # when the callback arrives. Software compositing on a slow VM takes longer
+        # than that every frame, so each redraw would cause the next one forever.
+        machine.succeed("su user -c '${inSession} env QT_WAYLAND_FRAME_CALLBACK_TIMEOUT=5000 QUIET_TOUCHPAD_EC=/tmp/ec QUIET_AGENTS=\"python3 ${./quiet-shell-agents/fake.py}\" setsid quiet-shell > /tmp/shell.log 2>&1 &'")
+        machine.wait_until_succeeds("su user -c '${inSession} quiet-shell-ipc state' | grep -q panel", timeout=timedelta(seconds=90))
+
+    with subtest("the shell starts and answers IPC"):
+        # The tray's registry runs first and apart, as its user unit does.
+        session("setsid ${quietShell.trayWatcher}/bin/quiet-tray-watcher > /tmp/watcher.log 2>&1 &")
+        machine.wait_until_succeeds("su user -c '${inSession} busctl --user status org.kde.StatusNotifierWatcher'", timeout=timedelta(seconds=30))
+        start_shell()
+        assert state()["theme"] == "mono-mesh"
+
+  '';
+  nothingFailedToLoad = ''
+
+    with subtest("nothing failed to load"):
+        machine.succeed("pgrep -u user -f quiet-shell")
+        # Panels load lazily, so read the log after every one has opened.
+        shell_log = machine.succeed("cat /tmp/shell.log")
+        assert "Configuration Loaded" in shell_log, shell_log
+        # QML errors name the file and line. The VM has no render node, so a
+        # dmabuf ERROR there is expected and harmless.
+        for bad in (".qml:", "is not a type", "is not installed", "ReferenceError", "TypeError"):
+            assert bad not in shell_log, f"shell log reports a failure ({bad}):\n{shell_log}"
+
+  '';
+  mkTest =
+    name: testScript:
+    (import "${nixpkgs}/nixos/lib/testing-python.nix" {
+      inherit system pkgs;
+    }).runTest
+      {
+        inherit name;
+
+        nodes.machine = {
+          virtualisation = {
+            memorySize = 2048;
+            qemu.options = [
+              "-vga none"
+              "-device virtio-gpu-pci"
+            ];
+          };
+          hardware.graphics.enable = true;
+          programs.hyprland.enable = true;
+          fonts.packages = [ pkgs.inter ];
+
+          users.users.user = {
+            isNormalUser = true;
+            inherit uid;
+          };
+          services.getty.autologinUser = "user";
+          # Lay out the files Home Manager would link on `main`, then start Hyprland
+          # the way the greeter does.
+          programs.bash.loginShellInit = ''
+            if [ "$(tty)" = /dev/tty1 ]; then
+              mkdir -p ~/.config/hypr ~/.config/quiet-shell
+              ln -sf ${../../home/files/hypr/hyprland.lua} ~/.config/hypr/hyprland.lua
+              ln -sf ${hyprColors} ~/.config/hypr/colors.lua
+              ln -sf ${shellColors} ~/.config/quiet-shell/colors.json
+              exec ${pkgs.hyprland}/bin/start-hyprland > /tmp/hyprland.log 2>&1
+            fi
+          '';
+          # Stands in for the password prompt: the test session has no polkit agent.
+          security.polkit.extraConfig = ''
+            polkit.addRule(function(action, subject) {
+              if (action.id == "org.freedesktop.timedate1.set-timezone" && subject.user == "user")
+                return polkit.Result.YES;
+            });
+          '';
+          services.pipewire = {
+            enable = true;
+            # The VM has no sound card; app streams need a sink to play into.
+            extraConfig.pipewire."10-null-sink"."context.objects" = [
+              {
+                factory = "adapter";
+                args = {
+                  "factory.name" = "support.null-audio-sink";
+                  "node.name" = "smoke-sink";
+                  "media.class" = "Audio/Sink";
+                  "audio.position" = "FL,FR";
+                };
+              }
+            ];
+          };
+          environment.systemPackages = [
+            pkgs.foot
+            # Its icon for the fake tray item, and with Neovim the notes window.
+            pkgs.kitty
+            pkgs.neovim
+            pkgs.libnotify
+            pkgs.wlrctl
+            quietShell
+            fakeMullvad
+          ];
+        };
+
+        testScript = setup + testScript;
+      };
 in
-(import "${nixpkgs}/nixos/lib/testing-python.nix" {
-  inherit system pkgs;
-}).runTest
-  {
-    name = "quiet-shell-smoke";
-
-    nodes.machine = {
-      virtualisation = {
-        memorySize = 2048;
-        qemu.options = [
-          "-vga none"
-          "-device virtio-gpu-pci"
-        ];
-      };
-      hardware.graphics.enable = true;
-      programs.hyprland.enable = true;
-      fonts.packages = [ pkgs.inter ];
-
-      users.users.user = {
-        isNormalUser = true;
-        inherit uid;
-      };
-      services.getty.autologinUser = "user";
-      # Lay out the files Home Manager would link on `main`, then start Hyprland
-      # the way the greeter does.
-      programs.bash.loginShellInit = ''
-        if [ "$(tty)" = /dev/tty1 ]; then
-          mkdir -p ~/.config/hypr ~/.config/quiet-shell
-          ln -sf ${../../home/files/hypr/hyprland.lua} ~/.config/hypr/hyprland.lua
-          ln -sf ${hyprColors} ~/.config/hypr/colors.lua
-          ln -sf ${shellColors} ~/.config/quiet-shell/colors.json
-          exec ${pkgs.hyprland}/bin/start-hyprland > /tmp/hyprland.log 2>&1
-        fi
-      '';
-      # Stands in for the password prompt: the test session has no polkit agent.
-      security.polkit.extraConfig = ''
-        polkit.addRule(function(action, subject) {
-          if (action.id == "org.freedesktop.timedate1.set-timezone" && subject.user == "user")
-            return polkit.Result.YES;
-        });
-      '';
-      services.pipewire = {
-        enable = true;
-        # The VM has no sound card; app streams need a sink to play into.
-        extraConfig.pipewire."10-null-sink"."context.objects" = [
-          {
-            factory = "adapter";
-            args = {
-              "factory.name" = "support.null-audio-sink";
-              "node.name" = "smoke-sink";
-              "media.class" = "Audio/Sink";
-              "audio.position" = "FL,FR";
-            };
-          }
-        ];
-      };
-      environment.systemPackages = [
-        pkgs.foot
-        # Its icon for the fake tray item, and with Neovim the notes window.
-        pkgs.kitty
-        pkgs.neovim
-        pkgs.libnotify
-        pkgs.wlrctl
-        quietShell
-        fakeMullvad
-      ];
-    };
-
-    testScript = ''
-      import json
-      from datetime import timedelta
-
-      def session(cmd):
-          if cmd.startswith("quiet-shell-ipc"):
-              # A call can find the shell momentarily busy under software
-              # rendering; one that keeps failing still fails the test.
-              try:
-                  return machine.wait_until_succeeds(f"su user -c '${inSession} {cmd}'", timeout=timedelta(seconds=5))
-              except BaseException:
-                  print("IPC failed:", machine.execute(f"su user -c '${inSession} {cmd}' 2>&1")[1])
-                  print(machine.execute("tail -n 25 /tmp/shell.log")[1])
-                  raise
-          return machine.succeed(f"su user -c '${inSession} {cmd}'")
-
-      def state():
-          return json.loads(session("quiet-shell-ipc state"))
-
-      def wait_for(check, what):
-          # Panels animate in, slowly under software rendering, before the picture.
-          retry(lambda _: check(state()), timeout=timedelta(seconds=20))
-          machine.sleep(timedelta(seconds=2))
-          machine.screenshot(what)
-
-      machine.wait_for_unit("multi-user.target")
-      status, _ = machine.execute("for _ in $(seq 60); do test -e ${runtime}/wayland-1 && exit 0; sleep 1; done; exit 1")
-      if status != 0:
-          print(machine.execute("cat /tmp/hyprland.log; tail -n 60 ${runtime}/hypr/*/hyprland.log")[1])
-          raise AssertionError("Hyprland did not start")
-
-      with subtest("the real Lua config loads without errors"):
-          machine.wait_until_succeeds("su user -c '${inSession} hyprctl monitors' | grep -q Monitor", timeout=timedelta(seconds=60))
-          errors = session("hyprctl configerrors").strip()
-          assert errors in ("", "no errors"), f"config errors: {errors}"
-          # A stalled VM can deliver a key's release late, and the letter then repeats.
-          session("hyprctl eval \"hl.config({ input = { repeat_rate = 0 } })\"")
-
-      def start_shell():
-          # Qt hides a window whose frame callback takes over 100 ms, then redraws it
-          # when the callback arrives. Software compositing on a slow VM takes longer
-          # than that every frame, so each redraw would cause the next one forever.
-          machine.succeed("su user -c '${inSession} env QT_WAYLAND_FRAME_CALLBACK_TIMEOUT=5000 QUIET_TOUCHPAD_EC=/tmp/ec QUIET_AGENTS=\"python3 ${./quiet-shell-agents/fake.py}\" setsid quiet-shell > /tmp/shell.log 2>&1 &'")
-          machine.wait_until_succeeds("su user -c '${inSession} quiet-shell-ipc state' | grep -q panel", timeout=timedelta(seconds=90))
-
-      with subtest("the shell starts and answers IPC"):
-          # The tray's registry runs first and apart, as its user unit does.
-          session("setsid ${quietShell.trayWatcher}/bin/quiet-tray-watcher > /tmp/watcher.log 2>&1 &")
-          machine.wait_until_succeeds("su user -c '${inSession} busctl --user status org.kde.StatusNotifierWatcher'", timeout=timedelta(seconds=30))
-          start_shell()
-          assert state()["theme"] == "mono-mesh"
-
+# One long run cut in two, so that they run side by side.
+{
+  quiet-shell-smoke = mkTest "quiet-shell-smoke" (
+    ''
       with subtest("each surface opens and closes"):
           for call, check in [
               ("spotlight", lambda s: s["spotlight"]),
@@ -320,6 +344,50 @@ in
           size = (int("".join(header[:4]), 16), int("".join(header[4:]), 16))
           assert size == (200, 100), f"the area came out {size}"
 
+      with subtest("window previews render a real window"):
+          session("setsid foot --title=preview-source sh -c \"seq 1 400 | column -c 180; sleep infinity\" >/dev/null 2>&1 &")
+          machine.wait_until_succeeds("su user -c '${inSession} hyprctl clients' | grep -q preview-source", timeout=timedelta(seconds=30))
+          session("quiet-shell-ipc overview")
+          wait_for(lambda s: s["overview"], "overview-window")
+          session("quiet-shell-ipc close")
+          # Let the previews finish fading out first. Closing a window while its
+          # preview is mid-capture can end the shell's Wayland connection with
+          # "invalid object": the compositor drops the capture frame itself.
+          retry(lambda _: not state()["overview"], timeout=timedelta(seconds=10))
+          machine.sleep(timedelta(seconds=2))
+          machine.succeed("pkill -u user -x foot")
+          machine.wait_until_fails("su user -c '${inSession} hyprctl clients' | grep -q preview-source", timeout=timedelta(seconds=10))
+    ''
+    + nothingFailedToLoad
+    + ''
+      with subtest("the power menu works from the keyboard"):
+          # Dvorak on QWERTY scancodes: r is the o key and o is s.
+          machine.send_key("meta_l-esc")
+          wait_for(lambda s: s["panel"] == "system", "power-menu")
+          machine.send_key("o")
+          wait_for(lambda s: s["confirm"] == "Restart", "power-confirm")
+          # Only Enter confirms: the letter again leaves the question open.
+          machine.send_key("o")
+          machine.sleep(timedelta(seconds=1))
+          assert state()["confirm"] == "Restart", "pressing R twice confirmed the restart"
+          machine.send_key("esc")
+          retry(lambda _: state()["confirm"] == "", timeout=timedelta(seconds=10))
+          # Log Out is the one action the VM survives: confirm it and the session ends.
+          hyprland = machine.succeed("pgrep -u user -x .Hyprland-wrapp || pgrep -u user -f 'Hyprland --watchdog'").split()[0]
+          machine.send_key("meta_l-esc")
+          retry(lambda _: state()["panel"] == "system", timeout=timedelta(seconds=10))
+          # The menu takes the keyboard a moment after it opens; slow under software
+          # rendering, so let it settle before typing.
+          machine.sleep(timedelta(seconds=1))
+          machine.send_key("s")
+          retry(lambda _: state()["confirm"] == "Log Out", timeout=timedelta(seconds=10))
+          machine.send_key("ret")
+          machine.wait_until_fails(f"kill -0 {hyprland}", timeout=timedelta(seconds=20))
+    ''
+  );
+
+  quiet-shell-controls = mkTest "quiet-shell-controls" (
+    ''
       with subtest("the control centre drives the player from the keyboard"):
           # A stand-in Spotify on MPRIS, which the shell watches instead of polling.
           session("setsid ${dbusPython}/bin/python3 ${../quiet-shell/fakes/player.py} /tmp/player.log >/dev/null 2>&1 &")
@@ -387,20 +455,6 @@ in
           assert len(found) >= 5, f"OCR read only {found} from the sheet: {text!r}"
           assert machine.succeed("cat /tmp/pasted.txt").strip() == text, "OCR text was not copied"
           session("quiet-shell-ipc close")
-
-      with subtest("window previews render a real window"):
-          session("setsid foot --title=preview-source sh -c \"seq 1 400 | column -c 180; sleep infinity\" >/dev/null 2>&1 &")
-          machine.wait_until_succeeds("su user -c '${inSession} hyprctl clients' | grep -q preview-source", timeout=timedelta(seconds=30))
-          session("quiet-shell-ipc overview")
-          wait_for(lambda s: s["overview"], "overview-window")
-          session("quiet-shell-ipc close")
-          # Let the previews finish fading out first. Closing a window while its
-          # preview is mid-capture can end the shell's Wayland connection with
-          # "invalid object": the compositor drops the capture frame itself.
-          retry(lambda _: not state()["overview"], timeout=timedelta(seconds=10))
-          machine.sleep(timedelta(seconds=2))
-          machine.succeed("pkill -u user -x foot")
-          machine.wait_until_fails("su user -c '${inSession} hyprctl clients' | grep -q preview-source", timeout=timedelta(seconds=10))
 
       with subtest("the calendar moves with Vim keys"):
           def screen_text():
@@ -637,39 +691,7 @@ in
           print(f"idle shell used {used} ticks in 10 seconds")
           # Measured: 33 with one hidden spinner running, 2 without.
           assert used < 15, f"idle shell used {used}/1000 ticks in 10 seconds"
-
-      with subtest("nothing failed to load"):
-          machine.succeed("pgrep -u user -f quiet-shell")
-          # Panels load lazily, so read the log after every one has opened.
-          shell_log = machine.succeed("cat /tmp/shell.log")
-          assert "Configuration Loaded" in shell_log, shell_log
-          # QML errors name the file and line. The VM has no render node, so a
-          # dmabuf ERROR there is expected and harmless.
-          for bad in (".qml:", "is not a type", "is not installed", "ReferenceError", "TypeError"):
-              assert bad not in shell_log, f"shell log reports a failure ({bad}):\n{shell_log}"
-
-      with subtest("the power menu works from the keyboard"):
-          # Dvorak on QWERTY scancodes: r is the o key and o is s.
-          machine.send_key("meta_l-esc")
-          wait_for(lambda s: s["panel"] == "system", "power-menu")
-          machine.send_key("o")
-          wait_for(lambda s: s["confirm"] == "Restart", "power-confirm")
-          # Only Enter confirms: the letter again leaves the question open.
-          machine.send_key("o")
-          machine.sleep(timedelta(seconds=1))
-          assert state()["confirm"] == "Restart", "pressing R twice confirmed the restart"
-          machine.send_key("esc")
-          retry(lambda _: state()["confirm"] == "", timeout=timedelta(seconds=10))
-          # Log Out is the one action the VM survives: confirm it and the session ends.
-          hyprland = machine.succeed("pgrep -u user -x .Hyprland-wrapp || pgrep -u user -f 'Hyprland --watchdog'").split()[0]
-          machine.send_key("meta_l-esc")
-          retry(lambda _: state()["panel"] == "system", timeout=timedelta(seconds=10))
-          # The menu takes the keyboard a moment after it opens; slow under software
-          # rendering, so let it settle before typing.
-          machine.sleep(timedelta(seconds=1))
-          machine.send_key("s")
-          retry(lambda _: state()["confirm"] == "Log Out", timeout=timedelta(seconds=10))
-          machine.send_key("ret")
-          machine.wait_until_fails(f"kill -0 {hyprland}", timeout=timedelta(seconds=20))
-    '';
-  }
+    ''
+    + nothingFailedToLoad
+  );
+}

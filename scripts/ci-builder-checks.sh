@@ -69,16 +69,19 @@ if [[ ${PLAN_TESTS:-false} == true ]]; then
   done <<<"$rows"
 fi
 
-# Rough seconds a check takes when nothing is cached (2026-12 nixpkgs updates).
-# Only the order matters: a slow check started last would run on alone.
+# Rough seconds a check takes when it has to run (2026-12). The first two are for
+# a nixpkgs update; they take far less otherwise. Only the order matters: a slow
+# check started last would run on alone.
 expected_seconds() {
   case $1 in
   host-main-ci | host-main-update) echo 480 ;;
-  quiet-shell-smoke) echo 440 ;;
   light) echo 410 ;;
-  profile-boot-assessment) echo 330 ;;
-  homeserver-gcp-smoke | profile-auto-update | packages | host-installer) echo 230 ;;
-  profile-boot-assessment-lanzaboote | profile-freeze-sampler) echo 170 ;;
+  quiet-shell-smoke) echo 320 ;;
+  profile-boot-assessment) echo 240 ;;
+  homeserver-gcp-smoke | profile-auto-update | packages) echo 175 ;;
+  profile-boot-assessment-lanzaboote) echo 125 ;;
+  profile-observability) echo 100 ;;
+  profile-freeze-sampler | host-installer) echo 70 ;;
   *) echo 30 ;;
   esac
 }
@@ -88,6 +91,22 @@ if [[ ${#names[@]} -gt 0 ]]; then
     printf '%s %s\n' "$(expected_seconds "${names[index]}")" "$index"
   done | sort -k1,1nr -k2,2n | cut -d' ' -f2)
 fi
+
+# Results are built with --no-link, so the builder's next garbage collection
+# (nix.settings.min-free, several times on a busy day) drops them, and the next
+# pull request repeats every VM test and image although nothing in them changed.
+# Keep the results themselves as GC roots: about 1 MB a test, and 1.5 GB for the
+# installer image, far less than what they are built from. Host systems are large
+# and mostly downloaded, so those are left out.
+results=${CI_BUILDER_RESULTS:-${XDG_STATE_HOME:-$HOME/.local/state}/ci-results}
+keep_results() {
+  local path
+  mkdir -p "$results"
+  while IFS= read -r path; do
+    [[ $path == /nix/store/* ]] || continue
+    nix-store --realise "$path" --add-root "$results/${path##*/}" >/dev/null
+  done <"$1"
+}
 
 declare -A running=()
 failed=0
@@ -99,10 +118,13 @@ wait_any() {
   unset "running[$pid]"
   if [[ $rc == 0 ]]; then
     echo "PASS ${names[index]} ($(cat "$log_dir/$index.seconds")s)"
+    # Only a cache: failing to keep a result does not fail the check.
+    [[ ${names[index]} == host-* ]] || keep_results "$log_dir/$index.paths" ||
+      echo "could not keep the results of ${names[index]}" >&2
   else
     echo "FAIL ${names[index]} (exit $rc)"
     echo "::group::${names[index]} failure log"
-    cat "$log_dir/$index.log"
+    cat "$log_dir/$index.log" "$log_dir/$index.paths"
     echo '::endgroup::'
     failed=1
   fi
@@ -118,7 +140,9 @@ for index in "${order[@]}"; do
     started=$SECONDS
     rc=0
     # Capture the command itself, not tee/cat's status. Every child is joined.
-    ON_BUILDER=1 bash scripts/validate.sh "${commands[index]}" "${targets[index]}" >"$log_dir/$index.log" 2>&1 || rc=$?
+    # With PRINT_PATHS, stdout has the store paths of what was built.
+    ON_BUILDER=1 PRINT_PATHS=1 bash scripts/validate.sh "${commands[index]}" "${targets[index]}" \
+      >"$log_dir/$index.paths" 2>"$log_dir/$index.log" || rc=$?
     echo "$((SECONDS - started))" >"$log_dir/$index.seconds"
     exit "$rc"
   ) &
@@ -127,5 +151,7 @@ done
 while ((${#running[@]} > 0)); do
   wait_any
 done
+# Results that no run has used for two weeks may go.
+[[ ! -d $results ]] || find "$results" -type l -mtime +14 -delete
 printf 'Builder finished %d planned checks; failed=%d\n' "${#names[@]}" "$failed"
 exit "$failed"

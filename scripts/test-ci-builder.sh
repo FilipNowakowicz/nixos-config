@@ -18,7 +18,17 @@ if [[ $1 == "${TEST_FAIL_COMMAND:-}" ]]; then
   echo 'intentional-check-failure'
   exit 42
 fi
+if [[ ${PRINT_PATHS:-} == 1 ]]; then echo "/nix/store/result-$1-${2:-all}"; fi
 STUB
+# Stands in for the store: --add-root makes the link.
+mkdir -p "$test_dir/store-bin"
+printf '#!%s\n' "$(command -v bash)" >"$test_dir/store-bin/nix-store"
+cat >>"$test_dir/store-bin/nix-store" <<'STUB'
+[[ $1 == --realise && $3 == --add-root && ${TEST_ROOT_FAIL:-} != 1 ]] || exit 1
+ln -sfn "$2" "$4"
+STUB
+chmod +x "$test_dir/store-bin/nix-store"
+export PATH="$test_dir/store-bin:$PATH" CI_BUILDER_RESULTS="$test_dir/results"
 cd "$test_dir/repo"
 export PLAN_LIGHT=true PLAN_PACKAGES=true PLAN_HOSTS=true PLAN_TESTS=true
 export PLAN_HOSTS_MATRIX='{"include":[{"name":"main-ci"},{"name":"installer"},{"name":"homeserver-gcp"},{"name":"gcp-builder"}]}'
@@ -35,6 +45,16 @@ awk -F: '/^start:/ { n++ } /^end:/ { exit n < 2 }' "$TEST_EVENTS"
 : >"$TEST_EVENTS"
 bash scripts/ci-builder-checks.sh >"$test_dir/pass.log"
 [[ $(wc -l <"$TEST_EVENTS") == 14 ]]
+# Results that passed are kept from garbage collection, except host systems. An
+# old one goes, and one that cannot be kept fails nothing.
+printf 'result-light-all\nresult-package-all\nresult-profile-test-profile-security\n' |
+  cmp - <(ls "$CI_BUILDER_RESULTS")
+touch -h -d '15 days ago' "$CI_BUILDER_RESULTS/result-light-all"
+ln -s /nix/store/old "$CI_BUILDER_RESULTS/old"
+touch -h -d '15 days ago' "$CI_BUILDER_RESULTS/old"
+bash scripts/ci-builder-checks.sh >/dev/null
+[[ -L $CI_BUILDER_RESULTS/result-light-all && ! -L $CI_BUILDER_RESULTS/old ]]
+TEST_ROOT_FAIL=1 bash scripts/ci-builder-checks.sh >/dev/null 2>&1
 # The slowest checks start first, whatever order the plan lists them in.
 grep '^START' "$test_dir/pass.log" | head -n 2 | cut -d: -f1 >"$test_dir/first"
 printf 'START host-main-ci\nSTART light\n' | cmp - "$test_dir/first"
