@@ -44,7 +44,7 @@ in
       # other way it can hang.
       services.fprintd = {
         after = [ "tudor-host-launcher.service" ];
-        serviceConfig.TimeoutStopSec = "5s";
+        serviceConfig.TimeoutStopSec = "2s";
       };
     };
   };

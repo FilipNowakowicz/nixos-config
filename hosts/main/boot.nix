@@ -70,6 +70,12 @@ in
     ];
 
     initrd = {
+      # The firmware reads and hashes the whole initrd before the kernel starts,
+      # so a smaller one boots faster. It unpacks as fast as the default -10.
+      compressorArgs = [
+        "-19"
+        "-T0"
+      ];
       systemd = {
         # Tear down all non-loopback interfaces before transitioning to stage 2.
         # Ensures port 2222 stops being reachable the moment stage 1 is done,
