@@ -23,6 +23,8 @@ in
   {
     name = "graphical-boot";
 
+    defaults.nixpkgs.overlays = [ (import ../lib/vm-disk-image-overlay.nix) ];
+
     nodes.machine = {
       imports = [
         ../../modules/nixos/profiles/login-screen
