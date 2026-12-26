@@ -47,7 +47,7 @@ pkgs.runCommand "agent-desktop-guard-tests"
     # Asks before an agent gets the screen, with its reason and minutes.
     expect ask '{"tool_name":"mcp__agent-desktop__desktop_request_host","tool_input":{"reason":"Open the router page","minutes":10}}'
     printf '%s' '{"tool_name":"mcp__agent-desktop__desktop_request_host","tool_input":{"reason":"Open the router page","minutes":10}}' \
-      | "$g" | jq -e '.hookSpecificOutput.permissionDecisionReason | contains("10 min: Open the router page")' >/dev/null
+      | "$g" | jq -e '.hookSpecificOutput.permissionDecisionReason | contains("10 min: Open the router page") and contains("ends its session")' >/dev/null
 
     # Nothing else Agent Desktop does needs approval.
     for tool in desktop_create desktop_screenshot desktop_click desktop_request_human desktop_browser; do
@@ -63,6 +63,16 @@ pkgs.runCommand "agent-desktop-guard-tests"
     expect ask '{"tool_name":"Bash","tool_input":{"command":"ls\nagent-desktop host approve"}}'
     expect ask '{"tool_name":"Bash","tool_input":{"command":"echo $(agent-desktop host start)"}}'
     expect "" '{"tool_name":"Bash","tool_input":{"command":"agent-desktop host status"}}'
+    # Options may come before the verb.
+    expect ask '{"tool_name":"Bash","tool_input":{"command":"agent-desktop host --minutes 5 start"}}'
+    expect ask '{"tool_name":"Bash","tool_input":{"command":"agent-desktop host --minutes=5 approve"}}'
+    expect deny '{"tool_name":"Bash","tool_input":{"command":"agent-desktop host --minutes 5 request x"}}'
+    expect "" '{"tool_name":"Bash","tool_input":{"command":"agent-desktop host --minutes 5 status"}}'
+    # The command that asks with a notification: Claude has a prompt of its own.
+    expect deny '{"tool_name":"Bash","tool_input":{"command":"agent-desktop host request \"Open the router page\""}}'
+    expect deny '{"tool_name":"Bash","tool_input":{"command":"uv run agent-desktop host request x > out.json"}}'
+    expect ask '{"tool_name":"Bash","tool_input":{"command":"agent-desktop host request x & agent-desktop host approve"}}'
+    expect "" '{"tool_name":"Bash","tool_input":{"command":"echo agent-desktop host request"}}'
     # Mentions of the command are not runs of it: no prompt for a commit
     # message, a PR body, a search or an echo.
     expect "" '{"tool_name":"Bash","tool_input":{"command":"git commit -m \"Explain agent-desktop host start\""}}'
@@ -88,7 +98,7 @@ pkgs.runCommand "agent-desktop-guard-tests"
     ${pkgs.lib.getExe merge} "$s" "$g" ${filter}
     ${pkgs.lib.getExe merge} "$s" "$g" ${filter}
     jq -e '
-      .env == {KEEP: "1", AGENT_DESKTOP_HOST_APPROVAL: "client"}
+      .env == {KEEP: "1", AGENT_DESKTOP_HOST_APPROVAL: "client-takeover"}
       and .model == "opus"
       and .hooks.Stop[0].hooks[0].command == "keep-awake stop"
       and ([.hooks.PreToolUse[] | select(.matcher == "Edit")] | length) == 1
@@ -103,7 +113,7 @@ pkgs.runCommand "agent-desktop-guard-tests"
 
     # A missing file is created; invalid JSON is left alone without failing.
     ${pkgs.lib.getExe merge} "$PWD/new/settings.json" "$g" ${filter}
-    jq -e '.env.AGENT_DESKTOP_HOST_APPROVAL == "client"' new/settings.json >/dev/null
+    jq -e '.env.AGENT_DESKTOP_HOST_APPROVAL == "client-takeover"' new/settings.json >/dev/null
     printf 'not json' >bad.json
     ${pkgs.lib.getExe merge} "$PWD/bad.json" "$g" ${filter} 2>/dev/null
     [ "$(cat bad.json)" = "not json" ]

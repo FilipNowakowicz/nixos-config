@@ -8,8 +8,8 @@
 }:
 let
   inherit (self)
-    mkResult
     require
+    requireAll
     formatList
     uniqueSorted
     activeSopsHostNames
@@ -91,30 +91,16 @@ in
       unreferencedKeys = lib.filter (
         host: builtins.elem host sopsHosts.keys && !(builtins.elem host sopsHosts.refs)
       ) expectedHosts;
-      violations = lib.filter (msg: msg != "") [
-        (lib.optionalString (
-          missingRules != [ ]
-        ) ".sops.yaml missing host secret rule(s): ${formatList missingRules}")
-        (lib.optionalString (
-          staleRules != [ ]
-        ) ".sops.yaml has stale host secret rule(s): ${formatList staleRules}")
-        (lib.optionalString (
-          missingKeys != [ ]
-        ) ".sops.yaml missing host recipient key(s): ${formatList missingKeys}")
-        (lib.optionalString (
-          staleKeys != [ ]
-        ) ".sops.yaml has stale host recipient key(s): ${formatList staleKeys}")
-        (lib.optionalString (
-          unreferencedKeys != [ ]
-        ) ".sops.yaml defines but never lists host recipient key(s): ${formatList unreferencedKeys}")
-      ];
     in
-    mkResult (violations == [ ]) (
-      if violations == [ ] then
-        "SOPS host recipients match active host registry"
-      else
-        lib.concatStringsSep "; " violations
-    );
+    requireAll [
+      (require (missingRules == [ ]) ".sops.yaml missing host secret rule(s): ${formatList missingRules}")
+      (require (staleRules == [ ]) ".sops.yaml has stale host secret rule(s): ${formatList staleRules}")
+      (require (missingKeys == [ ]) ".sops.yaml missing host recipient key(s): ${formatList missingKeys}")
+      (require (staleKeys == [ ]) ".sops.yaml has stale host recipient key(s): ${formatList staleKeys}")
+      (require (
+        unreferencedKeys == [ ]
+      ) ".sops.yaml defines but never lists host recipient key(s): ${formatList unreferencedKeys}")
+    ];
 
   checkDeployTargetsHaveTailnetAddresses =
     hostRegistry:
@@ -125,12 +111,9 @@ in
         ) hostRegistry
       );
     in
-    mkResult (offenders == [ ]) (
-      if offenders == [ ] then
-        "deploy targets have tailnet metadata"
-      else
-        "deploy target(s) missing tailnetFQDN or tailscale metadata: ${formatList offenders}"
-    );
+    require (
+      offenders == [ ]
+    ) "deploy target(s) missing tailnetFQDN or tailscale metadata: ${formatList offenders}";
 
   # AdGuard on the registry's `dnsServer` host is the tailnet-wide global DNS
   # nameserver, so any tailnet host whose tag is not admitted to it on port 53
@@ -163,12 +146,8 @@ in
         tag: !(builtins.elem tag adguardDnsGrantExemptTags) && !(tagGranted tag)
       ) declaredTags;
     in
-    mkResult (missing == [ ]) (
-      if missing == [ ] then
-        "every active tailnet tag is admitted to AdGuard DNS (port ${toString adguardDnsPort}) or explicitly exempt"
-      else
-        "tailnet tag(s) missing AdGuard DNS (port ${toString adguardDnsPort}) grant in ${dnsServerName}.tailscale.acceptFrom: ${formatList missing}"
-    );
+    require (missing == [ ])
+      "tailnet tag(s) missing AdGuard DNS (port ${toString adguardDnsPort}) grant in ${dnsServerName}.tailscale.acceptFrom: ${formatList missing}";
 
   # Fleet-wide registry policy, checked once by `invariants-registry-security`
   # rather than per host.
@@ -194,7 +173,7 @@ in
             byDay = lib.groupBy (name: backupCheck.dayFor backedUp.${name}) (builtins.attrNames backedUp);
             shared = lib.filterAttrs (_: names: builtins.length names > 1) byDay;
           in
-          mkResult (shared == { }) "hosts share a restic check day: ${builtins.toJSON shared}";
+          require (shared == { }) "hosts share a restic check day: ${builtins.toJSON shared}";
       }
       {
         name = "deploy targets have tailnet addresses";
@@ -209,7 +188,7 @@ in
               lib.filterAttrs (_: m: (m.deploy.sshUser or null) == "root") hostRegistry
             );
           in
-          mkResult (rootTargets == [ ]) "deploy.sshUser must not be root: ${builtins.toJSON rootTargets}";
+          require (rootTargets == [ ]) "deploy.sshUser must not be root: ${builtins.toJSON rootTargets}";
       }
       {
         # Reviewed tailnet grants (srcTag->dstTag:port), plus who may use an
@@ -287,7 +266,7 @@ in
               ]
             );
           in
-          mkResult (
+          require (
             actual == reviewed
           ) "tailnet grants differ from the reviewed set: ${builtins.toJSON actual}";
       }
@@ -303,7 +282,7 @@ in
               lib.filterAttrs (_: m: (m.tailscale or { }) ? exitNodeUse) hostRegistry
             );
           in
-          mkResult (
+          require (
             selecting == [ ]
           ) "tailscale.exitNodeUse is set on ${builtins.toJSON selecting}; exit nodes stay opt-in per device";
       }

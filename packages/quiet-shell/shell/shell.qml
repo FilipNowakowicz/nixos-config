@@ -103,7 +103,7 @@ ShellRoot {
         function testAuth(): void { testAuth.active = true; }
         function reloadTheme(): void { Theme.reload(); }
         function state(): string {
-            return JSON.stringify({ panel: Ui.panel, detail: Ui.detail, cursor: Ui.detailCursor, spotlight: Ui.spotlight, overview: Ui.overview, top: Ui.topShown, dock: Ui.dockRevealed, writes: Object.keys(Sys.writes), clipboard: Ui.clipboard, results: Ui.spotlightResults, query: Ui.spotlightQuery, noticeScroll: Ui.noticeScroll, place: Sys.place, clock: Sys.clock("HH:mm"), joining: Sys.joining, auth: Ui.auth ? Ui.auth.message : "", authFailed: !!Ui.auth && Ui.auth.failed, failed: Sys.failedCount, theme: Theme.name, monoIcons: Theme.monoIcons, notices: Notify.items.length, noticeList: Notify.items.map(i => [i.app, i.title]), banner: !!Notify.shown, bannerBody: Notify.shown ? Notify.shown.body : "", focus: Sys.focusMode, deskHud: Ui.deskHud, screenshot: Ui.screenshot, cheatSheet: Ui.cheatSheet, shortcuts: Ui.shortcuts.reduce((all, column) => all.concat(column), []).filter(r => r.length > 1).map(r => r[0]), weather: Sys.weather, agenda: Sys.agenda, confirm: Ui.confirm ? Ui.confirm.action : "", hud: Ui.hud, media: Sys.media, touchpadOn: Sys.touchpadOn, switcher: Ui.switcher ? Ui.switcherIndex : -1, active: Hyprland.activeToplevel ? Hyprland.activeToplevel.title : "", recent: Dockable.recentWindows.map(t => t.address), apps: Dockable.apps.map(a => ({ name: a.name, windows: a.windows.length, hidden: a.windows.filter(Dockable.isHidden).length })), tray: SystemTray.items.values.map(i => i.id), trayOpen: Ui.trayOpen, dockCursor: Ui.panel === "dock" ? Ui.dockCursor : -1, dockMenu: Ui.dockMenu ? Ui.dockMenu.app.name : "", screen: Ui.focusedScreen, sys: Sys.state, countries: Sys.countries.map(c => c.code), streams: Sys.appStreams.map(Sys.streamName), agentRequests: Agents.requests, agents: AgentStatus.all.map(s => [AgentStatus.title(s), s.state]), timers: Sys.timers.map(t => t.label), ringing: Sys.ringing.map(t => t.label) });
+            return JSON.stringify({ panel: Ui.panel, detail: Ui.detail, cursor: Ui.detailCursor, spotlight: Ui.spotlight, overview: Ui.overview, top: Ui.topShown, dock: Ui.dockRevealed, writes: Object.keys(Sys.writes), clipboard: Ui.clipboard, results: Ui.spotlightResults, query: Ui.spotlightQuery, noticeScroll: Ui.noticeScroll, place: Sys.place, clock: Sys.clock("HH:mm"), joining: Sys.joining, auth: Ui.auth ? Ui.auth.message : "", authFailed: !!Ui.auth && Ui.auth.failed, failed: Sys.failedCount, theme: Theme.name, monoIcons: Theme.monoIcons, notices: Notify.items.length, noticeList: Notify.items.map(i => [i.app, i.title]), banner: !!Notify.shown, bannerBody: Notify.shown ? Notify.shown.body : "", focus: Sys.focusMode, deskHud: Ui.deskHud, screenshot: Ui.screenshot, cheatSheet: Ui.cheatSheet, shortcuts: Ui.shortcuts.reduce((all, column) => all.concat(column), []).filter(r => r.length > 1).map(r => r[0]), weather: Sys.weather, agenda: Sys.agenda, confirm: Ui.confirm ? Ui.confirm.action : "", hud: Ui.hud, media: Sys.media, touchpadOn: Sys.touchpadOn, switcher: Ui.switcher ? Ui.switcherIndex : -1, active: Hyprland.activeToplevel ? Hyprland.activeToplevel.title : "", recent: Dockable.recentWindows.map(t => t.address), apps: Dockable.apps.map(a => ({ name: a.name, windows: a.windows.length, hidden: a.windows.filter(Dockable.isHidden).length })), tray: SystemTray.items.values.map(i => i.id), trayOpen: Ui.trayOpen, dockCursor: Ui.panel === "dock" ? Ui.dockCursor : -1, dockMenu: Ui.dockMenu ? Ui.dockMenu.app.name : "", screen: Ui.focusedScreen, sys: Sys.state, countries: Sys.countries.map(c => c.code), streams: Sys.appStreams.map(Sys.streamName), agentRequests: Agents.requests, caption: { phase: Caption.phase, title: Caption.title, words: Caption.words, doing: Caption.doing, collapsed: Caption.collapsed }, agents: AgentStatus.all.map(s => [AgentStatus.title(s), s.state]), timers: Sys.timers.map(t => t.label), ringing: Sys.ringing.map(t => t.label) });
         }
     }
 
@@ -167,6 +167,13 @@ ShellRoot {
     Variants {
         model: Quickshell.screens
         ShellWindow {
+            required property var modelData
+            screen: modelData
+        }
+    }
+    Variants {
+        model: Quickshell.screens
+        CaptionWindow {
             required property var modelData
             screen: modelData
         }

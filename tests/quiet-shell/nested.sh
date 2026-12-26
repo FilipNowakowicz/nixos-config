@@ -18,6 +18,9 @@ done
 # Agent Desktop's event stream, fed by tests through a file.
 ln -sf "$repo/tests/quiet-shell/fakes/agent_events.py" "$run/bin/agent-desktop"
 export QUIET_AGENT_EVENTS_FILE="$run/agent-events.jsonl"
+# The chat behind the caption, in place of scripts/caption.py: lines tests append.
+touch "$run/caption.jsonl"
+export QUIET_CAPTION="exec tail -n 1 -F '$run/caption.jsonl'"
 echo 64 >"$run/power/BAT0/capacity"
 echo Discharging >"$run/power/BAT0/status"
 echo "Standard [Long_Life]" >"$run/power/BAT0/charge_types"

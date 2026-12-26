@@ -3,13 +3,12 @@
 { lib, self, ... }:
 let
   inherit (self)
-    mkResult
     require
+    requireAll
     formatList
     formatIntList
     uniqueSorted
     firewallPorts
-    interfaceTCPExposureViolations
     checkHardenedFail2ban
     ;
 in
@@ -19,7 +18,7 @@ in
     (rules."allowed${protocol}Ports" or [ ])
     ++ lib.concatMap (r: lib.range r.from r.to) (rules."allowed${protocol}PortRanges" or [ ]);
 
-  interfaceTCPExposureViolations =
+  checkTCPPortsRestrictedToInterface =
     {
       interface,
       ports,
@@ -43,15 +42,13 @@ in
         "${name} (${formatIntList offending})"
       ) exposedElsewhere;
     in
-    lib.filter (msg: msg != "") [
-      (lib.optionalString (
-        globallyOpen != [ ]
-      ) "ports must not be globally open: ${formatIntList globallyOpen}")
-      (lib.optionalString (missingOnTarget != [ ])
+    requireAll [
+      (require (globallyOpen == [ ]) "ports must not be globally open: ${formatIntList globallyOpen}")
+      (require (missingOnTarget == [ ])
         "networking.firewall.interfaces.${interface}.allowedTCPPorts must include: ${formatIntList missingOnTarget}"
       )
-      (lib.optionalString (
-        elsewhereMessages != [ ]
+      (require (
+        elsewhereMessages == [ ]
       ) "ports must not be exposed on non-${interface} interfaces: ${formatList elsewhereMessages}")
     ];
 
@@ -70,21 +67,15 @@ in
       openedPorts = uniqueSorted ((firewallPorts "TCP" tsInterface) ++ (firewallPorts "UDP" tsInterface));
       missingFromFirewall = lib.filter (p: !(builtins.elem p openedPorts)) acceptFromPorts;
       missingFromAcceptFrom = lib.filter (p: !(builtins.elem p acceptFromPorts)) openedPorts;
-      violations = lib.filter (msg: msg != "") [
-        (lib.optionalString (missingFromFirewall != [ ])
-          "tailscale.acceptFrom admits port(s) not opened on tailscale0: ${formatIntList missingFromFirewall}"
-        )
-        (lib.optionalString (missingFromAcceptFrom != [ ])
-          "tailscale0 opens port(s) not admitted by tailscale.acceptFrom: ${formatIntList missingFromAcceptFrom}"
-        )
-      ];
     in
-    mkResult (violations == [ ]) (
-      if violations == [ ] then
-        "tailscale0 firewall ports match tailscale.acceptFrom"
-      else
-        lib.concatStringsSep "; " violations
-    );
+    requireAll [
+      (require (missingFromFirewall == [ ])
+        "tailscale.acceptFrom admits port(s) not opened on tailscale0: ${formatIntList missingFromFirewall}"
+      )
+      (require (missingFromAcceptFrom == [ ])
+        "tailscale0 opens port(s) not admitted by tailscale.acceptFrom: ${formatIntList missingFromAcceptFrom}"
+      )
+    ];
 
   # The ACL auto-approves `exitNodeCanProvide` hosts as exit nodes, so the
   # host side must match: an exit-node host advertises and forwards, every
@@ -104,53 +95,39 @@ in
         "server"
         "both"
       ];
-      violations = lib.filter (msg: msg != "") [
-        (lib.optionalString (
-          provides && !advertises
-        ) "exitNodeCanProvide needs --advertise-exit-node in services.tailscale.extraSetFlags")
-        (lib.optionalString (
-          provides && !forwards
-        ) "exitNodeCanProvide needs services.tailscale.useRoutingFeatures = \"server\" (IP forwarding)")
-        (lib.optionalString (
-          provides && (cfg.networking.firewall.filterForward or false)
-        ) "exitNodeCanProvide needs networking.firewall.filterForward off, or exit traffic is dropped")
-        (lib.optionalString (
-          !provides && advertises
-        ) "--advertise-exit-node needs tailscale.exitNodeCanProvide in lib/hosts.nix")
-        (lib.optionalString selectsExitNode "--exit-node must not be set: devices opt in from their client")
-      ];
     in
-    mkResult (violations == [ ]) (
-      if violations == [ ] then
-        "tailscale exit-node flags match the registry"
-      else
-        lib.concatStringsSep "; " violations
-    );
+    requireAll [
+      (require (
+        provides -> advertises
+      ) "exitNodeCanProvide needs --advertise-exit-node in services.tailscale.extraSetFlags")
+      (require (
+        provides -> forwards
+      ) "exitNodeCanProvide needs services.tailscale.useRoutingFeatures = \"server\" (IP forwarding)")
+      (require (
+        provides -> !(cfg.networking.firewall.filterForward or false)
+      ) "exitNodeCanProvide needs networking.firewall.filterForward off, or exit traffic is dropped")
+      (require (
+        advertises -> provides
+      ) "--advertise-exit-node needs tailscale.exitNodeCanProvide in lib/hosts.nix")
+      (require (!selectsExitNode) "--exit-node must not be set: devices opt in from their client")
+    ];
 
   checkHardenedFail2ban =
     cfg:
     let
       fail2ban = cfg.services.fail2ban or { };
       bantimeIncrement = fail2ban."bantime-increment" or { };
-      violations = lib.filter (msg: msg != "") [
-        (lib.optionalString (!(fail2ban.enable or false)) "services.fail2ban.enable must be true")
-        (lib.optionalString ((fail2ban.maxretry or 0) > 3) "services.fail2ban.maxretry must be <= 3")
-        (lib.optionalString (
-          (fail2ban.bantime or null) != "30m"
-        ) ''services.fail2ban.bantime must be "30m"'')
-        (lib.optionalString (
-          !(bantimeIncrement.enable or false)
-        ) "services.fail2ban.bantime-increment.enable must be true")
-        (lib.optionalString (
-          (bantimeIncrement.maxtime or null) == null
-        ) "services.fail2ban.bantime-increment.maxtime must be set")
-      ];
     in
-    {
-      passed = violations == [ ];
-      message =
-        if violations == [ ] then "fail2ban is hardened" else lib.concatStringsSep "; " violations;
-    };
+    requireAll [
+      (require (fail2ban.enable or false) "services.fail2ban.enable must be true")
+      (require ((fail2ban.maxretry or 0) <= 3) "services.fail2ban.maxretry must be <= 3")
+      (require ((fail2ban.bantime or null) == "30m") "services.fail2ban.bantime must be \"30m\"")
+      (require (bantimeIncrement.enable or false
+      ) "services.fail2ban.bantime-increment.enable must be true")
+      (require (
+        (bantimeIncrement.maxtime or null) != null
+      ) "services.fail2ban.bantime-increment.maxtime must be set")
+    ];
 
   # A host that joins the tailnet headlessly via an auth key runs `tailscale up`
   # at every boot through tailscaled-autoconnect. Without --reset, drifted
@@ -188,43 +165,10 @@ in
           lib.concatMap (p: p.directories or [ ]) (lib.attrValues (cfg.environment.persistence or { }))
         );
       in
-      mkResult (
+      require (
         !(cfg.profiles.impermanence.rollbackRoot.enable or false)
         || !cfg.services.tailscale.enable
         || builtins.elem "/var/lib/tailscale" dirs
       ) "/var/lib/tailscale must be persisted on impermanent hosts that run Tailscale";
   };
-
-  checkNoGlobalTCPPorts =
-    ports: cfg:
-    let
-      globalPorts = firewallPorts "TCP" cfg.networking.firewall;
-      globallyOpen = lib.filter (port: builtins.elem port globalPorts) ports;
-    in
-    {
-      passed = globallyOpen == [ ];
-      message =
-        if globallyOpen == [ ] then
-          "ports are not globally open"
-        else
-          "ports must not be globally open: ${formatIntList globallyOpen}";
-    };
-
-  checkTCPPortsRestrictedToInterface =
-    {
-      interface,
-      ports,
-    }:
-    cfg:
-    let
-      violations = interfaceTCPExposureViolations { inherit interface ports; } cfg;
-    in
-    {
-      passed = violations == [ ];
-      message =
-        if violations == [ ] then
-          "ports are restricted to ${interface}"
-        else
-          lib.concatStringsSep "; " violations;
-    };
 }

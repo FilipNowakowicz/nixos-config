@@ -8,30 +8,30 @@
 }:
 let
   inherit (self)
-    mkResult
+    require
     formatList
     normalizeCheckResult
     evaluateAssertions
     ;
 in
 {
-  mkResult = passed: message: {
-    inherit passed message;
-  };
+  # One requirement: a condition, and the message shown when it does not hold.
+  require = passed: message: { inherit passed message; };
 
-  require = condition: message: mkResult condition message;
+  # Several requirements as one result that reports every one that failed.
+  requireAll =
+    results:
+    let
+      failed = lib.filter (r: !r.passed) results;
+    in
+    require (failed == [ ]) (lib.concatMapStringsSep "; " (r: r.message) failed);
 
   requirePaths =
     actual: expected:
     let
-      missing = lib.filter (path: !(builtins.elem path actual)) expected;
+      missing = lib.subtractLists actual expected;
     in
-    mkResult (missing == [ ]) (
-      if missing == [ ] then
-        "all required paths present"
-      else
-        "missing expected path(s): ${lib.concatStringsSep ", " missing}"
-    );
+    require (missing == [ ]) "missing expected path(s): ${formatList missing}";
 
   formatList = values: lib.concatStringsSep ", " values;
 
@@ -49,7 +49,8 @@ in
     else if builtins.isAttrs result && result ? passed then
       {
         inherit (result) passed;
-        message = result.message or assertionName;
+        # A requirement's message says what is wrong, so a pass shows the name.
+        message = if result.passed then assertionName else result.message or assertionName;
       }
     else
       throw "Invariant '${assertionName}' must return a bool or { passed; message; }";

@@ -123,7 +123,7 @@ in
     # going through the Mullvad tunnel). Neither applies to packets going to tailscale0,
     # so we run our own chain at priority filter-1 (before Mullvad) to set both the
     # conntrack mark (0x00000f41, accepted by Mullvad's ct-mark rule) and the packet
-    # mark (0x6d6f6c65, accepted by Mullvad's policy routing bypass at rule 113).
+    # mark (0x6d6f6c65, accepted by Mullvad's policy routing bypass).
     # Setting the conntrack mark also propagates to return traffic via Mullvad's
     # prerouting chain, so inbound tailscale0 packets are accepted by Mullvad's input
     # chain under the same ct mark 0x00000f41 rule.

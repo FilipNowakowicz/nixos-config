@@ -3,8 +3,8 @@
 { lib, self, ... }:
 let
   inherit (self)
-    mkResult
     require
+    requireAll
     formatList
     uniqueSorted
     collectDiskoMountpoints
@@ -37,49 +37,18 @@ in
       diskoMountpoints = uniqueSorted (collectDiskoMountpoints (cfg.disko.devices or { }));
       missingRoots = lib.filter (root: !(builtins.elem root diskoMountpoints)) activeRoots;
     in
-    mkResult (missingRoots == [ ]) (
-      if missingRoots == [ ] then
-        "impermanent host persistence roots have matching disko mountpoints"
-      else
-        "environment.persistence root(s) missing matching disko mountpoint: ${formatList missingRoots}"
-    );
-
-  checkExpectedTrustedUsers =
-    expectedUsers: cfg:
-    let
-      actualUsers = cfg.nix.settings.trusted-users or [ ];
-      missingUsers = lib.filter (user: !(builtins.elem user actualUsers)) expectedUsers;
-      unexpectedUsers = lib.filter (user: !(builtins.elem user expectedUsers)) actualUsers;
-      violations = lib.filter (msg: msg != "") [
-        (lib.optionalString (missingUsers != [ ]) "missing trusted users: ${formatList missingUsers}")
-        (lib.optionalString (
-          unexpectedUsers != [ ]
-        ) "unexpected trusted users: ${formatList unexpectedUsers}")
-      ];
-    in
-    {
-      passed = violations == [ ];
-      message =
-        if violations == [ ] then
-          "trusted users match expected set"
-        else
-          lib.concatStringsSep "; " violations;
-    };
+    require (
+      missingRoots == [ ]
+    ) "environment.persistence root(s) missing matching disko mountpoint: ${formatList missingRoots}";
 
   # NixOS supplies a non-null release even when no module sets this option.
   stateVersionExplicitlySet = options: {
     name = "system.stateVersion is set explicitly";
     check =
       _:
-      let
-        explicit = options.system.stateVersion.highestPrio < (lib.mkOptionDefault { }).priority;
-      in
-      mkResult explicit (
-        if explicit then
-          "system.stateVersion has an explicit definition"
-        else
-          "system.stateVersion falls back to the nixpkgs default; set it in the host config"
-      );
+      require (
+        options.system.stateVersion.highestPrio < (lib.mkOptionDefault { }).priority
+      ) "system.stateVersion falls back to the nixpkgs default; set it in the host config";
   };
 
   observabilityStaysMinimal = {
@@ -94,7 +63,7 @@ in
         ];
         enabled = lib.filter (name: cfg.services.${name}.enable or false) removed;
       in
-      mkResult (enabled == [ ])
+      require (enabled == [ ])
         "Removed observability services enabled: ${formatList enabled}. See docs/observability-stack.md#decision-minimal-personal-server-stack; revisiting requires a new reason.";
   };
 
@@ -157,7 +126,7 @@ in
           isNetworkUnit unit svc && !(hasProbe svc) && (svc.serviceConfig.Restart or "no") != "on-failure"
         ) (lib.mapAttrsToList unitFor persistentTimers);
       in
-      mkResult (!waitOnlineDisabled || unprotected == [ ]) (
+      require (!waitOnlineDisabled || unprotected == [ ]) (
         "Persistent-timer network unit(s) with no leading *-wait-* ExecStartPre or Restart=on-failure "
         + "(network-online.target is a no-op here): ${formatList unprotected}"
       );
@@ -173,19 +142,18 @@ in
         registry = cfg.nix.registry.nixpkgs or { };
         actual = builtins.toString (registry.flake or "");
         actualTarget = builtins.toString (registry.to.path or "");
-        violations = lib.filter (msg: msg != "") [
-          (lib.optionalString (
-            actual != expected
-          ) "nix.registry.nixpkgs.flake must point at the flake input (${expected}), got ${actual}")
-          (lib.optionalString (
-            actualTarget != expected
-          ) "nix.registry.nixpkgs.to.path must resolve to the flake input (${expected}), got ${actualTarget}")
-          (lib.optionalString (
-            (cfg.nix.nixPath or [ ]) != [ "nixpkgs=flake:nixpkgs" ]
-          ) "nix.nixPath must be [ \"nixpkgs=flake:nixpkgs\" ]")
-        ];
       in
-      mkResult (violations == [ ]) (lib.concatStringsSep "; " violations);
+      requireAll [
+        (require (
+          actual == expected
+        ) "nix.registry.nixpkgs.flake must point at the flake input (${expected}), got ${actual}")
+        (require (
+          actualTarget == expected
+        ) "nix.registry.nixpkgs.to.path must resolve to the flake input (${expected}), got ${actualTarget}")
+        (require (
+          (cfg.nix.nixPath or [ ]) == [ "nixpkgs=flake:nixpkgs" ]
+        ) "nix.nixPath must be [ \"nixpkgs=flake:nixpkgs\" ]")
+      ];
   };
 
   rollbackRootInitrdToolsAvailable = {
@@ -202,7 +170,7 @@ in
         ];
         missingTools = lib.filter (tool: !(builtins.elem tool initrdBinNames)) requiredTools;
       in
-      mkResult (
+      require (
         !rollbackEnabled || missingTools == [ ]
       ) "rollback-root.service needs initrdBin package(s): ${lib.concatStringsSep ", " missingTools}";
   };
@@ -252,7 +220,7 @@ in
           ) services
         );
       in
-      mkResult (
+      require (
         violations == [ ]
       ) "Give the writer its own directory outside the owner's managed one: ${formatList violations}";
   };
@@ -295,7 +263,7 @@ in
         ) (cfg.home-manager.users or { });
         violations = lib.flatten (system ++ user);
       in
-      mkResult (violations == [ ])
+      require (violations == [ ])
         "Set StartLimitIntervalSec = 0 on these path-triggered units, or a burst of path events leaves them and their path unit failed: ${formatList violations}";
   };
 }
