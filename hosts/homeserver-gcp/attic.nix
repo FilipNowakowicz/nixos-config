@@ -29,6 +29,26 @@ let
   # parses the whole file, so it gets the server's own settings.
   adminConfig = (pkgs.formats.toml { }).generate "atticd-admin.toml" config.services.atticd.settings;
 
+  # SQLite answers attic's lookup of each uploaded chunk with
+  # idx-chunk-state-holders, so it scans every valid chunk and an upload takes a
+  # full core (zhaofengli/attic#377). Garbage collection likewise scans object
+  # once per NAR (zhaofengli/attic#385). Migrations run first so that the tables
+  # also exist on a new database.
+  indexScript = pkgs.writeShellApplication {
+    name = "atticd-indexes";
+    runtimeInputs = [
+      config.services.atticd.package
+      pkgs.sqlite
+    ];
+    text = ''
+      atticd -f ${adminConfig} --mode db-migrations
+      sqlite3 -bail -cmd '.timeout 30000' /var/lib/atticd/server.db <<'SQL'
+      CREATE INDEX IF NOT EXISTS "fleet-chunk-hash-state" ON "chunk" ("chunk_hash", "state");
+      CREATE INDEX IF NOT EXISTS "fleet-object-nar-id" ON "object" ("nar_id");
+      SQL
+    '';
+  };
+
   # Idempotent: creates the cache on first run, then re-asserts its keypair,
   # visibility, priority and retention on every run, and fails if the cache
   # does not sign with the key the fleet trusts.
@@ -215,6 +235,8 @@ in
         # the cache down but must never starve the services next to it
         # (Memory-heavy gotcha in ./CLAUDE.md).
         serviceConfig = {
+          # "-": without the indexes the cache is slow, not broken.
+          ExecStartPre = "-${lib.getExe indexScript}";
           MemoryHigh = "384M";
           MemoryMax = "640M";
           MemorySwapMax = "256M";

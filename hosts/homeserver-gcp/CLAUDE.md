@@ -156,6 +156,9 @@ off.
   has no versioning or soft delete and aborts multipart uploads after a day.
   Local state is only the sqlite database at `/var/lib/private/atticd`.
   `atticd` runs at `MemoryHigh=384M`/`MemoryMax=640M`, low CPU and IO weight.
+- **Extra indexes** — `atticd-indexes` (`ExecStartPre` of `atticd`) adds two
+  indexes attic lacks. Without them every upload scans the whole chunk table
+  and lookups take seconds. A failure only shows in `journalctl -u atticd`.
 - **Bootstrap** — `atticd-init` (timer: 30 s after boot or switch, then
   every 12 h) creates the cache with the sops signing key and re-asserts its
   settings. It fails if the cache signs with anything but
