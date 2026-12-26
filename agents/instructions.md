@@ -60,10 +60,25 @@ minute.
 - `on-worker run -n NAME -- CMD...` syncs the current Git checkout (tracked plus
   untracked, non-ignored files) and starts CMD detached there. Use `-i PATH`
   for gitignored inputs. Python projects use `uv run` there as here.
-- `on-worker logs -f NAME` follows a job and exits with its status;
+- `on-worker wait NAME` follows a job and exits with its status;
   `on-worker status` lists jobs; `on-worker pull PATH...` copies results back.
 - A finished job sends an ntfy notification. The VM powers itself off when
   idle, so never leave a shell open on it to keep it alive.
+
+## Waiting for CI, builds and jobs
+
+Do not guess with `sleep N` and look again. Use one command that exits when the work
+does: `gh pr checks N --watch --fail-fast`, `gh run watch ID --exit-status` or
+`on-worker wait NAME`; for anything else, an `until` loop with a time limit that also
+ends on failure.
+
+- Run it in the background and do whatever does not depend on the result. Do not poll a
+  background task that reports its own completion. With nothing else to do, just wait.
+- In a one-shot run (`claude -p`, `codex exec`), or when nothing will wake you, collect
+  the result before you end your turn.
+- Waiting this way never replaces the check. Before merging, deploying or reporting
+  success, read the final state (`gh pr checks N`) and see every required check passed:
+  a watch can end before a later check, such as a merge gate, has been registered.
 
 ## Handing over a URL
 
