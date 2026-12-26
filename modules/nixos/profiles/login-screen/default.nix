@@ -81,11 +81,15 @@ let
       export LOGIN_PASSWORD_FLAG=${passwordFlag}
       export LOGIN_LAUNCHED_FLAG=${launchedFlag}
       export LOGIN_FINGERPRINT=${if cfg.fingerprint then "1" else "0"}
+      # Not a desktop session: without this, Hyprland starts everything that
+      # belongs to one (portals, Sunshine) while the screen is trying to draw.
+      export HYPRLAND_NO_SD_TARGET=1
       systemd-cat -t login-screen start-hyprland -- -c ${./greeter.lua} || true
 
       # Leaving without a login means the screen broke. greetd would give up for
       # good then, so ask for the password in text instead.
       [[ ! -e ${launchedFlag} ]] || exit 0
+      unset HYPRLAND_NO_SD_TARGET
       touch ${passwordFlag}
       exec tuigreet --time --remember --cmd ${startSession}
     '';

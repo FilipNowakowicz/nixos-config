@@ -72,7 +72,7 @@ in
 
   # The login screen draws on it, and starts early enough to beat the driver.
   # The splash waits too, so that it covers the driver's mode switch.
-  systemd.services = lib.genAttrs [ "greetd" "plymouth-quit" ] (_: {
+  systemd.services = lib.genAttrs [ "greetd" "plymouth-release" "plymouth-quit" ] (_: {
     wants = [ intelGpuDevice ];
     after = [ intelGpuDevice ];
   });

@@ -119,6 +119,11 @@ in
         with subtest("the login screen comes up"):
             greeter_ready()
             machine.screenshot("login")
+            machine.succeed("systemctl is-active plymouth-release")
+            machine.fail("plymouth --ping")
+            # Nothing that belongs to a desktop runs before anyone logs in.
+            machine.succeed("systemctl --user -M greeter@ is-active default.target")
+            machine.fail("systemctl --user -M greeter@ is-active graphical-session.target")
 
         with subtest("a finger that does not match says so and keeps waiting"):
             machine.succeed("echo no-match > /tmp/finger")

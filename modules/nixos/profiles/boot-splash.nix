@@ -7,6 +7,8 @@
   ...
 }:
 let
+  plymouth = lib.getExe' config.boot.plymouth.package "plymouth";
+
   # Plymouth's own spinner theme (its password dialog and shutdown modes
   # included) with the snowflake above it.
   theme = pkgs.runCommandLocal "plymouth-theme-quiet" { } ''
@@ -53,10 +55,28 @@ in
   };
 
   systemd.services = {
-    # Leave the last frame up until the login screen draws over it.
+    # Close the splash while the rest of the boot is still starting. Upstream
+    # only does it once logins are allowed, and it can take half a second there
+    # because the sound driver is using the GPU: the login screen would wait for
+    # that. The last frame stays up until the login screen draws over it.
+    plymouth-release = {
+      description = "Close the boot splash and leave its last frame up";
+      wantedBy = [ "multi-user.target" ];
+      after = [
+        "plymouth-start.service"
+        "plymouth-read-write.service"
+      ];
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        ExecStart = "-${plymouth} quit --retain-splash";
+        TimeoutStartSec = 20;
+      };
+    };
+    # Upstream's own unit, for a boot where the one above did not run.
     plymouth-quit.serviceConfig.ExecStart = [
       ""
-      "-${lib.getExe' config.boot.plymouth.package "plymouth"} quit --retain-splash"
+      "-${plymouth} quit --retain-splash"
     ];
     # Started by a path unit for every password question, however many there are.
     systemd-ask-password-plymouth.unitConfig.StartLimitIntervalSec = 0;
