@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-26-builder-memory-admission
+date: 2026-12-26
+expires: 2027-03-26
+status: promoted
+agent: miner-claude
+scope: "repo"
+type: "repo-fix"
+route: "implement-fix"
+best_form: "invariant"
+dedupe_key: "builder:concurrent-checks-exhaust-worker-memory"
+cost: "Stalled validation and a diagnostic detour; risk of OOM-killed builds shared with fleet Nix work."
+observation: "During parallel unattended work, gcp-builder was nearly out of both RAM and swap (31591 of 32088 MB RAM, 15720 of 16043 MB swap used) while a multi-check `nix build` was running. The agent had launched validation for several worktrees at once."
+proposed_upgrade: "Confirm what consumed the memory, then bound it on the builder: limit max-jobs or concurrent VM tests to fit 32 GB, or have validate.sh/on-builder.sh queue behind a lock when another check run is active or free memory is low."
+evidence: ["a736d4c0188e: `ssh ... gcp-builder... 'free -m ...'` -> \"Mem: 32088 31591 372 ... Swap: 16043 15720 323\" with `nix build .#checks.x86_64-linux.agent-desktop-guard .#checks.x86_64-linux.agent-scripts ...`","a736d4c0188e: results loop over worker-notify-disk-full, grafana-backup-empty, triage-sweep-gave-up, auto-update-fetch-notice run together"]
+targets: ["scripts/validate.sh","scripts/on-builder.sh","hosts/"]
+resolved: 2026-12-26
+resolution: "Measured on the live builder: about 26 GB stayed available in every sample while light, the quiet-shell VM tests, a main-ci build and an extra VM test overlapped, so those checks were not what filled memory. attic-watch-store was: 19 minutes after boot it was at its 1 GB MemoryMax with 6 GB more in swap (5.9 of the 6 GB swap in use, all zram, which takes RAM). hosts/gcp-builder/attic-push.nix now also sets MemorySwapMax = 3G. The gcp-builder closure builds and light passes. Not proven: that attic caused all of the original 31.6 GB reading. Not tested: the kill and restart at the limit. Takes effect only after gcp-builder is deployed. No lock or lower max-jobs was added, since the measurements did not support one."

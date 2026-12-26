@@ -106,7 +106,13 @@ in
           machine.succeed("touch /tmp/hold")
           machine.succeed(user(f"HYPRLAND_INSTANCE_SIGNATURE={first} hyprctl dispatch \"hl.dsp.exit()\""))
           for unit in units:
-              machine.wait_until_fails(user(f"systemctl --user is-active {unit}"), timeout=60)
+              try:
+                  machine.wait_until_fails(user(f"systemctl --user is-active {unit}"), timeout=60)
+              except Exception as error:
+                  # CI shows only the last 25 log lines, so the state goes in the error:
+                  # each unit in order, compositor processes still running, queued jobs.
+                  left = machine.execute(user(f"systemctl --user is-active {' '.join(units)}; pgrep -il hyprland; systemctl --user list-jobs --no-pager --no-legend"))[1]
+                  raise AssertionError(f"{unit} is still active after logout: {left.split(chr(10))}") from error
 
       with subtest("logging in again starts it with a fresh environment"):
           machine.succeed("rm /tmp/hold")

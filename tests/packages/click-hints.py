@@ -66,12 +66,14 @@ check("a tag on a tile", hints.tag((100, 100, 120, 200)), (147, 190, 26, 20))
 check("a tag on an icon", hints.tag((100, 100, 16, 16)), (100, 100, 16, 16))
 
 # Which surfaces are read, topmost first.
-monitor = {"name": "A", "activeWorkspace": {"id": 1}, "specialWorkspace": {}}
+monitor = {"name": "A", "activeWorkspace": {"id": 1, "name": "1"}, "specialWorkspace": {"name": ""}}
 layers = {"A": {"levels": {"0": [{"namespace": "wallpaper", "x": 0, "y": 0, "w": 800, "h": 600, "pid": 1}], "3": [{"namespace": "quiet-shell", "x": 0, "y": 0, "w": 800, "h": 600, "pid": 2}]}}}
 
 
-def client(name, space=1, floating=False, focus=0, **more):
-    return {"class": name, "workspace": {"id": space}, "floating": floating, "focusHistoryID": focus, "mapped": True, "hidden": False, "fullscreen": 0, **more}
+def client(name, space="1", floating=False, focus=0, **more):
+    # As Hyprland answers: only a normal workspace has an id.
+    where = {"name": space} if space.startswith("special:") else {"id": int(space), "name": space}
+    return {"class": name, "workspace": where, "floating": floating, "focusHistoryID": focus, "mapped": True, "hidden": False, "fullscreen": 0, **more}
 
 
 def order(*clients, **changes):
@@ -79,11 +81,12 @@ def order(*clients, **changes):
 
 
 check("an empty desktop has the shell and no wallpaper", order(), ["quiet-shell"])
-check("another workspace", order(client("far", 2)), ["quiet-shell"])
+check("another workspace", order(client("far", "2")), ["quiet-shell"])
 check("floating over tiled", order(client("tiled"), client("float", floating=True, focus=1)), ["quiet-shell", "float", "tiled"])
 check("the last used first", order(client("old", focus=1), client("new")), ["quiet-shell", "new", "old"])
-special = {"specialWorkspace": {"id": -98}}
-check("the scratchpad over a floating window", order(client("float", floating=True), client("scratch", -98, focus=1), **special), ["quiet-shell", "scratch", "float"])
+check("a minimised window", order(client("here"), client("minimised", "special:minimized")), ["quiet-shell", "here"])
+special = {"specialWorkspace": {"name": "special:scratch"}}
+check("the scratchpad over a floating window", order(client("float", floating=True), client("scratch", "special:scratch", focus=1), **special), ["quiet-shell", "scratch", "float"])
 
 check("a control under a window", hints.uncovered(BUTTON, [(0, 0, 60, 60)]), False)
 check("a control beside a window", hints.uncovered(BUTTON, [(60, 0, 60, 60)]), True)

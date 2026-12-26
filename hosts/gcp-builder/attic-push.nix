@@ -54,6 +54,11 @@ in
         IOWeight = 10;
         Nice = 15;
         MemoryMax = "1G";
+        # The watcher keeps growing with what it uploads. With only MemoryMax it went
+        # on into swap (6 GB in 19 minutes on 2026-12-26), which is zram and so takes
+        # the builds' memory. At this limit it is killed and starts again; paths still
+        # queued are then only missing from the cache.
+        MemorySwapMax = "3G";
         ProtectSystem = "strict";
         ProtectHome = true;
         PrivateTmp = true;
