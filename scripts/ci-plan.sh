@@ -20,8 +20,7 @@ meta_change='^(\.agents/|\.claude/|\.codex/|\.gemini/)'
 package_change='^packages/'
 main_change='^hosts/main/'
 homeserver_change='^hosts/homeserver-gcp/'
-# prebuilt.nix embeds builder-prebuild.sh in the builder's own closure.
-builder_change='^(hosts/gcp-builder/|scripts/builder-prebuild\.sh)'
+builder_change='^hosts/gcp-builder/'
 installer_change='^hosts/installer/'
 module_all_hosts='^modules/nixos/(default\.nix|services/|profiles/(base|backup|boot-assessment|security|sops-base|user)\.nix|profiles/observability/)'
 module_desktop_hosts='^modules/nixos/(profiles/(desktop|boot-splash|freeze-sampler|observability-client)\.nix|profiles/auto-update/|profiles/login-screen/|hardware/nvidia-prime\.nix)'
@@ -44,6 +43,7 @@ run_lint=false
 run_light=false
 run_packages=false
 main_ci=false
+main_update=false
 installer_build=false
 homeserver_build=false
 builder_build=false
@@ -135,6 +135,13 @@ if [[ -n $changed_files ]]; then
     run_packages=true
     select_all_hosts
     select_all_tests
+  fi
+
+  # The weekly update. main downloads and builds it itself (nixos-auto-update),
+  # so CI builds only the parts main would have to compile, not all of main.
+  if [[ $build_files == $'flake.lock\n' ]]; then
+    main_ci=false
+    main_update=true
   fi
 
   if grep -qE "${package_change}" <<<"$build_files"; then
@@ -231,6 +238,10 @@ hosts_matrix='{"include":['
 sep=""
 if [[ $main_ci == "true" ]]; then
   hosts_matrix+="${sep}"'{"name":"main-ci"}'
+  sep=","
+fi
+if [[ $main_update == "true" ]]; then
+  hosts_matrix+="${sep}"'{"name":"main-update"}'
   sep=","
 fi
 if [[ $installer_build == "true" ]]; then

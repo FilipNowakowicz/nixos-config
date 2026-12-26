@@ -50,30 +50,6 @@ removed {
   }
 }
 
-# Friday lock updates start at 18:00 UTC; build whatever reached main by 20:00.
-data "google_project" "builder_schedule" {
-  project_id = var.gcp_project
-}
-
-# GCE instance schedules act through the Compute Engine service agent.
-resource "google_project_iam_member" "builder_schedule" {
-  project = var.gcp_project
-  role    = "roles/compute.instanceAdmin.v1"
-  member  = "serviceAccount:service-${data.google_project.builder_schedule.number}@compute-system.iam.gserviceaccount.com"
-}
-
-resource "google_compute_resource_policy" "builder_weekly_prebuild" {
-  name   = "gcp-builder-weekly-prebuild"
-  region = var.region
-  instance_schedule_policy {
-    time_zone = "Etc/UTC"
-    vm_start_schedule {
-      schedule = "0 20 * * 5"
-    }
-  }
-  depends_on = [google_project_iam_member.builder_schedule]
-}
-
 # GitHub CI wakes the builder with this account. Its key is created outside
 # Terraform so it never enters state, and its only role is on this one VM.
 #
@@ -102,7 +78,6 @@ locals {
     "projects/${var.gcp_project}/global/snapshots/${local.builder_name}-move",
     "projects/${var.gcp_project}/global/networks/default",
     "projects/${var.gcp_project}/regions/${var.region}/subnetworks/default",
-    "projects/${var.gcp_project}/regions/${var.region}/resourcePolicies/${google_compute_resource_policy.builder_weekly_prebuild.name}",
   ]
   ci_builder_condition = join(" || ", concat(
     ["(resource.name.startsWith('projects/${var.gcp_project}/zones/${var.region}-') && (${join(" || ", [for suffix in local.ci_builder_zonal_suffixes : "resource.name.endsWith('${suffix}')"])}))"],
@@ -129,11 +104,9 @@ resource "google_project_iam_custom_role" "ci_builder_move" {
     "compute.instances.setScheduling",
     "compute.instances.setTags",
     "compute.instances.start",
-    "compute.instances.addResourcePolicies",
     "compute.instances.updateShieldedInstanceConfig",
     "compute.networks.use",
     "compute.networks.useExternalIp",
-    "compute.resourcePolicies.use",
     "compute.snapshots.create",
     "compute.snapshots.delete",
     "compute.snapshots.get",

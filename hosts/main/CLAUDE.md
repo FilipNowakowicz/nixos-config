@@ -206,9 +206,9 @@ btrbk/Restic, `bootctl`, `efibootmgr -b XXXX -B`, `nix-gc-14d` and
 resume for runs missed asleep) keeps `main` on `origin/main`
 (`hosts/main/auto-update.nix`, module `modules/nixos/profiles/auto-update`).
 It fetches into the root-owned mirror `/var/lib/nixos-auto-update/mirror.git`
-(never `~/nix`), builds there (on `gcp-builder` when
-`scripts/nix-build-size.sh` calls the build large and the builder answers;
-otherwise a large build waits and says so), and activates through the same
+(never `~/nix`), builds here at low priority (an update with more than 20 real
+builds waits for AC; one with a very big build, such as a browser, goes to
+`gcp-builder`, or waits and says so when that is off), and activates through the same
 `nixos-activate` helper and lock as `nixos-switch-main`. It adds no sudo rule.
 
 - **Switch or boot.** Live only on AC with the user away: the activity log's

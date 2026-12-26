@@ -98,8 +98,8 @@ neovim_output="$(run_plan $'home/neovim/packs/nix.nix')"
 assert_contains "$neovim_output" '{"name":"main-ci"}'
 assert_contains "$neovim_output" '{"name":"homeserver-gcp"}'
 
-prebuild_output="$(run_plan $'scripts/builder-prebuild.sh')"
-assert_contains "$prebuild_output" '{"name":"gcp-builder"}'
+builder_output="$(run_plan $'hosts/gcp-builder/default.nix')"
+assert_contains "$builder_output" '{"name":"gcp-builder"}'
 
 # Markdown under agents/ is deployed (agent instructions), not documentation,
 # and only main's user imports it.
@@ -149,7 +149,13 @@ done
 flake_lock_output="$(run_plan $'flake.lock')"
 assert_contains "$flake_lock_output" "run_packages=true"
 assert_contains "$flake_lock_output" "tests=true"
-assert_contains "$flake_lock_output" '{"name":"main-ci"}'
+# main builds a lock update itself: CI builds only what main would compile.
+assert_contains "$flake_lock_output" '{"name":"main-update"}'
+assert_not_contains "$flake_lock_output" '{"name":"main-ci"}'
+assert_contains "$flake_lock_output" '{"name":"homeserver-gcp"}'
+lock_and_more_output="$(run_plan $'flake.lock\nflake.nix')"
+assert_contains "$lock_and_more_output" '{"name":"main-ci"}'
+assert_not_contains "$lock_and_more_output" '{"name":"main-update"}'
 
 assert_contains "$flake_lock_output" '{"name":"quiet-shell-smoke","command":"smoke-quiet-shell","target":""}'
 

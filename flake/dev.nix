@@ -214,9 +214,6 @@ in
       lib-doctor = import ../tests/lib/doctor.nix {
         inherit nixpkgs system;
       };
-      lib-prebuilt = import ../tests/lib/prebuilt.nix {
-        inherit nixpkgs system;
-      };
       lib-deploy-homeserver = import ../tests/lib/deploy-homeserver.nix {
         inherit nixpkgs system;
       };

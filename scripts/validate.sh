@@ -89,6 +89,7 @@ Commands:
   flake-eval         Run flake evaluation only (no builds)
   light              Build every flake check except pre-commit
   host <name>        Build one host closure: main-ci, main, homeserver-gcp, gcp-builder, installer
+  host main-update   Build only what main itself would have to compile; fail if any is huge
   hosts              Build all host system closures used in CI
   package <name>     Build one package output used in CI, or package all
   profile-test <name>
@@ -125,6 +126,19 @@ build_host() {
     # used for local deploys.
     build_attrs ".#nixosConfigurations.main.config.system.build.toplevel"
     ;;
+  main-update)
+    # A flake.lock update: main downloads and builds it itself. Refuse one that
+    # would compile something huge (a browser, a compiler) because the binary
+    # caches do not have it, then build whatever else they do not have. That
+    # covers what main-ci leaves out, and skips the many GB main only downloads.
+    local list compiled
+    list=$(mktemp)
+    NIX_BUILD_SIZE_MAX_REAL=1000000 NIX_BUILD_SIZE_TIMEOUT=900 NIX_BUILD_SIZE_LIST=$list \
+      bash scripts/nix-build-size.sh ".#nixosConfigurations.main.config.system.build.toplevel" >&2
+    mapfile -t compiled <"$list"
+    rm -f "$list"
+    ((${#compiled[@]} == 0)) || build_attrs --keep-going "${compiled[@]/%/^*}"
+    ;;
   homeserver-gcp)
     build_attrs ".#nixosConfigurations.homeserver-gcp.config.system.build.toplevel"
     ;;
@@ -149,13 +163,21 @@ build_profile_test() {
   build_attrs ".#legacyPackages.${system}.ciTests.$1"
 }
 
+# main compiles this itself and main-ci leaves it out, so without this check a
+# flake.lock update that breaks it would only fail on the laptop.
+fingerprint_driver=".#nixosConfigurations.main.config.services.fprintd.tod.driver"
+
 build_package() {
   case "$1" in
   all)
     build_attrs \
       ".#packages.${system}.inventory-data" \
       ".#packages.${system}.tailscale-acl" \
-      ".#packages.${system}.installer-iso"
+      ".#packages.${system}.installer-iso" \
+      "$fingerprint_driver"
+    ;;
+  fingerprint-driver)
+    build_attrs "$fingerprint_driver"
     ;;
   inventory-data)
     build_attrs ".#packages.${system}.inventory-data"

@@ -9,6 +9,9 @@ in
   {
     name = "profile-hardening-sandbox-score";
 
+    # python3 would bring its manual, which nixpkgs does not always have built.
+    defaults.documentation.doc.enable = false;
+
     nodes.machine =
       { ... }:
       {

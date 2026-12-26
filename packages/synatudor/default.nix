@@ -68,7 +68,7 @@ stdenv.mkDerivation {
     pkg-config
     meson
     ninja
-    innoextract
+    (innoextract.override { withGog = false; }) # GOG support pulls in GNUstep
   ];
 
   buildInputs = [

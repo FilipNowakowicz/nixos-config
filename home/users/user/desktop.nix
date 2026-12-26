@@ -75,8 +75,7 @@ in
     zsh = {
       shellAliases = {
         theme = "theme-switch";
-        # `rebuild --remote` builds on gcp-builder, `rebuild --prebuilt`
-        # activates its weekly closure (packages/fleet/fleet.sh).
+        # `rebuild --remote` builds on gcp-builder (packages/fleet/fleet.sh).
         rebuild = "fleet rebuild";
       };
 

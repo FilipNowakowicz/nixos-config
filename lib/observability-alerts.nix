@@ -8,7 +8,8 @@
 #   SystemdUnitFailed — any unit in failed state for > 2 min
 #   ResticBackupStale — backup older than 26 h (daily + 2 h buffer), for 45 m
 #                       so a post-suspend catch-up run (lock wait included) can finish first
-#   ResticCheckStale  — integrity check older than 8 d (weekly + 1 d buffer)
+#   ResticCheckStale  — integrity check older than 8 d (weekly + 1 d buffer), for 3 h
+#                       so a catch-up run (up to 2 h random delay) can finish first
 #   ResticRestoreCanaryStale — restore canary older than 2 d
 #   RestoreDrillStale — full-service restore drill older than ~100 d (quarterly + buffer)
 #   HeartbeatPingStale — external heartbeat ping older than 15 min
@@ -114,7 +115,11 @@ in
           {
             alert = "ResticCheckStale";
             expr = "(time() - ${metrics.check}) / 86400 > 8";
-            for = "0m";
+            # Grace for the catch-up run after main was off or suspended through
+            # its weekly slot. That run starts up to 2 h after boot
+            # (RandomizedDelaySec in profiles/backup.nix), then may wait for a
+            # running backup, the network probe and the repository lock (30 m).
+            for = "3h";
             labels.severity = "warning";
             annotations = {
               summary = "Restic integrity check stale on {{ $labels.instance }}";
