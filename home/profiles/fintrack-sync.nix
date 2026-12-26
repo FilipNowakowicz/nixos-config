@@ -26,7 +26,9 @@
 # A second timer checks the bank consents once a day (09:00). `eb sessions
 # --warn-days 14` only looks sessions up, so it spends none of the call budget
 # and needs no gate; it exits 1 when a session is not AUTHORIZED or ends within
-# 14 days, and the alert says the consent needs renewing.
+# 14 days. A run while offline fails too, so it is tried four times over 30
+# minutes before it alerts: a catch-up at boot can run before the network is up,
+# and on 2026-12-25 that reported valid consents as ending.
 #
 # No ordering on network-online.target: a user unit cannot order against the
 # system manager, so a run while offline fails visibly instead.
@@ -51,8 +53,8 @@ in
   # Instance drop-in: the generic "unit failed" alert would not say what to do.
   xdg.configFile."systemd/user/notify-failure@fintrack-consent.service.d/message.conf".text = ''
     [Service]
-    Environment="NOTIFY_TITLE=fintrack: bank consent needs renewing"
-    Environment="NOTIFY_DETAIL=A bank session is expired or ends within 14 days. Re-link with `fintrack eb`."
+    Environment="NOTIFY_TITLE=fintrack: bank consent check failed"
+    Environment="NOTIFY_DETAIL=A bank session is expired or ends within 14 days, or the check stayed offline for 30 minutes. If the journal shows a session ending, re-link with `fintrack eb`."
   '';
 
   xdg.configFile."systemd/user/notify-failure@fintrack-publish.service.d/message.conf".text = ''
@@ -114,12 +116,18 @@ in
         Unit = {
           Description = "fintrack: check bank consents are valid for 14 more days";
           OnFailure = config.fleet.failureNotify.onFailure;
+          StartLimitIntervalSec = "1h";
+          StartLimitBurst = 4;
         };
         Service = {
           Type = "oneshot";
           WorkingDirectory = "%h/finance-tracking";
           ExecStart = "${lib.getExe pkgs.uv} run --frozen fintrack eb sessions --warn-days 14";
           TimeoutStartSec = "2min";
+          Restart = "on-failure";
+          RestartSec = "10min";
+          # As for fintrack-publish: OnFailure= fires once, after the last try.
+          RestartMode = "direct";
           Nice = 10;
         };
       };

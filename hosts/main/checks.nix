@@ -525,6 +525,10 @@ let
               alerts services.fintrack-sync && alerts services.fintrack-consent
             ) "sync and consent check must start notify-failure@%N.service on failure")
             (require (
+              (services.fintrack-consent.Service.Restart or null) == "on-failure"
+              && (services.fintrack-consent.Service.RestartMode or null) == "direct"
+            ) "consent check must retry before it alerts, or an offline boot reports valid consents as ending")
+            (require (
               hm.xdg.configFile ? "systemd/user/notify-failure@fintrack-consent.service.d/message.conf"
             ) "the consent alert's message must be a drop-in for the notifier instance OnFailure starts")
             (require (
