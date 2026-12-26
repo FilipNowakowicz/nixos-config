@@ -9,7 +9,7 @@
 # libfprint has no open driver for this sensor. fprintd runs it through the
 # synaTudor TOD driver, whose host process lives outside fprintd's sandbox and
 # is started on demand over D-Bus. Gated off in CI like displaylink.nix, so
-# `main-ci` never builds the driver.
+# `main-ci` never builds the driver; `validate.sh package all` does.
 #
 # PAM wiring (which login paths use the fingerprint) stays with the host.
 let

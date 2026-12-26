@@ -158,13 +158,21 @@ build_profile_test() {
   build_attrs ".#legacyPackages.${system}.ciTests.$1"
 }
 
+# main compiles this itself and main-ci leaves it out, so without this check a
+# flake.lock update that breaks it would only fail on the laptop.
+fingerprint_driver=".#nixosConfigurations.main.config.services.fprintd.tod.driver"
+
 build_package() {
   case "$1" in
   all)
     build_attrs \
       ".#packages.${system}.inventory-data" \
       ".#packages.${system}.tailscale-acl" \
-      ".#packages.${system}.installer-iso"
+      ".#packages.${system}.installer-iso" \
+      "$fingerprint_driver"
+    ;;
+  fingerprint-driver)
+    build_attrs "$fingerprint_driver"
     ;;
   inventory-data)
     build_attrs ".#packages.${system}.inventory-data"
