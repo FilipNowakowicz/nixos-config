@@ -30,6 +30,14 @@ grep -qF '.remoteBuild = false' scripts/deploy-homeserver-build.sh
 grep -qF '.profiles.system.drvPath =' scripts/deploy-homeserver-build.sh
 grep -q 'nix-store -qR .*derivation' scripts/deploy-homeserver-build.sh
 grep -qF 'path = builtins.appendContext profile.path' scripts/deploy-homeserver.sh
+# The build's parallel parts must all be joined before a bundle is made.
+[[ $(grep -c '^start ' scripts/deploy-homeserver-build.sh) == 4 ]]
+grep -qxF 'for name in flake-eval checks host node; do' scripts/deploy-homeserver-build.sh
+# The last merge-gate check comes after the slow import, right before activation.
+grep -A7 -F -- '- name: Require PR merge-gate and current main again before activation' "$workflow" |
+  grep -qF -- '- name: Deploy changed closure and verify health'
+grep -A1 -F -- '- name: Fetch public paths and import the prebuilt closure' "$workflow" |
+  grep -qF "if: steps.compare.outputs.changed == 'true'"
 node scripts/test-deploy-merge-gate.cjs
 
 tmp=$(mktemp -d)
@@ -53,6 +61,38 @@ PATH="$tmp/bin:$PATH" bash scripts/deploy-homeserver.sh "$tmp/bundle" >"$tmp/res
 grep -q 'no activation required' "$tmp/result"
 [[ $(wc -l <"$TEST_SSH_CALLS") == 1 ]]
 [[ ! -f $tmp/bundle/flake.nix ]]
+# --compare reports a difference and activates nothing.
+[[ $(PATH="$tmp/bin:$PATH" bash scripts/deploy-homeserver.sh --compare "$tmp/bundle") == changed=false ]]
+other=/nix/store/11111111111111111111111111111111-system
+[[ $(PATH="$tmp/bin:$PATH" TEST_SYSTEM=$other bash scripts/deploy-homeserver.sh --compare "$tmp/bundle") == changed=true ]]
+if PATH="$tmp/bin:$PATH" TEST_SYSTEM='' bash scripts/deploy-homeserver.sh --compare "$tmp/bundle"; then
+  echo '--compare accepted an unreadable system path' >&2
+  exit 1
+fi
+[[ ! -f $tmp/bundle/flake.nix ]]
+# Any failing part of the parallel build stops it before a bundle exists.
+mkdir -p "$tmp/build/scripts" "$tmp/build-bin" "$tmp/build-home"
+cp scripts/deploy-homeserver-build.sh "$tmp/build/scripts/"
+# shellcheck disable=SC2016 # the stub expands these
+printf 'echo "ran validate $*"; [[ $FAIL_PART != "$1" ]]\n' >"$tmp/build/scripts/validate.sh"
+# shellcheck disable=SC2016 # the stub expands these
+printf 'echo "ran checks"; [[ $FAIL_PART != checks ]]\n' >"$tmp/build/scripts/ci-builder-checks.sh"
+printf '#!%s\n' "$(command -v bash)" | tee "$tmp/build-bin/git" "$tmp/build-bin/nix-store" >"$tmp/build-bin/nix"
+cat >>"$tmp/build-bin/nix" <<'STUB'
+[[ $FAIL_PART != node ]] || exit 1
+[[ $1 != eval ]] || echo '{"derivation": "/nix/store/a.drv", "clientDrv": "/nix/store/b.drv"}'
+STUB
+chmod +x "$tmp"/build-bin/*
+for part in flake-eval checks host node; do
+  if (cd "$tmp/build" && HOME="$tmp/build-home" PATH="$tmp/build-bin:$PATH" ON_BUILDER=1 FAIL_PART=$part \
+    bash scripts/deploy-homeserver-build.sh) >"$tmp/build-result" 2>&1; then
+    echo "The build went on after $part failed" >&2
+    exit 1
+  fi
+  grep -qF "FAIL $part (exit 1)" "$tmp/build-result"
+  [[ $(grep -c '^PASS ' "$tmp/build-result") == 3 ]]
+  [[ ! -e $tmp/build-home/deploy-bundles ]]
+done
 # ss prints link-scoped listeners as addr%interface. tailscaled's random ports use
 # that form, while a real extra listener must still be reported as drift.
 mkdir "$tmp/drift-bin"

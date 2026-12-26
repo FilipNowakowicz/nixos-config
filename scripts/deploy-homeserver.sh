@@ -1,7 +1,13 @@
 #!/usr/bin/env bash
 # Use an imported, finished closure; never evaluate the repository during activation.
 set -euo pipefail
-bundle=${1:?Usage: deploy-homeserver.sh <bundle directory>}
+# --compare only prints changed=true or changed=false, before anything is imported.
+compare=false
+if [[ ${1:-} == --compare ]]; then
+  compare=true
+  shift
+fi
+bundle=${1:?Usage: deploy-homeserver.sh [--compare] <bundle directory>}
 bundle=$(realpath "$bundle")
 node=$(jq -cer '.deploy.nodes["homeserver-gcp"]' "$bundle/bundle.json")
 host=$(jq -er '.hostname' <<<"$node")
@@ -14,6 +20,11 @@ jq -e '.remoteBuild == false and .magicRollback == true and .autoRollback == tru
 ssh_opts=(-o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new)
 target="$user@$host"
 current=$(ssh "${ssh_opts[@]}" "$target" 'readlink -f /run/current-system')
+if [[ $compare == true ]]; then
+  [[ $current =~ ^/nix/store/[a-z0-9]{32}-[^/]+$ ]]
+  if [[ $current == "$system" ]]; then echo changed=false; else echo changed=true; fi
+  exit 0
+fi
 if [[ $current == "$system" ]]; then
   echo 'Homeserver closure unchanged; no activation required.'
   exit 0
