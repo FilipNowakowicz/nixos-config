@@ -29,6 +29,13 @@ in
   boot = {
     plymouth = {
       enable = true;
+      # Without the patch the panel switches off and on, a second of black, when
+      # the login screen takes over from the splash.
+      package =
+        (pkgs.plymouth.override { systemd = config.boot.initrd.systemd.package; }).overrideAttrs
+          (old: {
+            patches = old.patches ++ [ ./plymouth-color-depth.patch ];
+          });
       theme = "quiet";
       themePackages = [ theme ];
       # Draw on the firmware's framebuffer straight away. The default waits up
