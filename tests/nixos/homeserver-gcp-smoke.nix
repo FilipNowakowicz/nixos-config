@@ -211,6 +211,9 @@ in
   {
     name = "homeserver-gcp-smoke";
 
+    # python3 would bring its manual, which nixpkgs does not always have built.
+    defaults.documentation.doc.enable = false;
+
     nodes.server =
       { pkgs, lib, ... }:
       {
