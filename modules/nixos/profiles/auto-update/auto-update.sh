@@ -27,6 +27,8 @@ fetch_failures_file=$STATE_DIR/fetch-failures
 fetch_failures_before_notice=24
 # A failed build is retried after this long, or at once for a newer commit.
 retry_failed_after=$((6 * 3600))
+# On battery, an update with more builds than this waits for AC power.
+battery_max_builds=20
 
 # To stderr: build() runs in a command substitution, which would swallow what
 # it logs on stdout, a failed build included.
@@ -190,7 +192,7 @@ builder_up() {
 
 # Prints the built system for a commit of the branch.
 build() {
-  local commit=$1 ref toplevel line failed_at size args=()
+  local commit=$1 ref toplevel line failed_at size args=(--max-jobs 4 --cores 4)
   while read -r line; do
     toplevel=${line#* }
     [[ ${line%% *} == "$commit" && -e $toplevel ]] && {
@@ -208,7 +210,15 @@ build() {
   if [[ -n $BUILD_COMMAND ]]; then
     toplevel=$("$BUILD_COMMAND" "$mirror" "$commit" 2>"$STATE_DIR/build.log")
   else
-    if [[ -n $REMOTE_BUILDERS ]] && ! size=$("$BUILD_SIZE" "$ref#$ATTRIBUTE" 2>&1) && [[ $size == large* ]]; then
+    # Sent to the builder, every small file of the system is built there and
+    # copied back, which is slower than building here. So only something with a
+    # single very big build (a browser, say) goes there.
+    size=$("$BUILD_SIZE" "$ref#$ATTRIBUTE" 2>&1) || true
+    if [[ $size =~ ^small:\ ([0-9]+)\ of ]] && ((BASH_REMATCH[1] > battery_max_builds)) && ! on_ac; then
+      log "$(short "$commit") has ${BASH_REMATCH[1]} builds; waiting for AC power"
+      return 1
+    fi
+    if [[ -n $REMOTE_BUILDERS && $size == large* ]]; then
       if builder_up; then
         args=(--max-jobs 0 --builders "$REMOTE_BUILDERS")
       else
