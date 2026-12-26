@@ -120,58 +120,19 @@ jobs:
     outputs:
       available: ${{ steps.probe.outputs.available || 'false' }}
       completed: ${{ steps.checks.outputs.completed || 'false' }}
-      closure_report: ${{ steps.report.outputs.closure_report }}
-    env:
-      # tag:ci-builder cannot query the tailnet DNS resolver.
-      BUILDER_FQDN: 100.106.144.121
-      # The runner has no Nix to read deploy.sshUser from the registry.
-      BUILDER_USER: user
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - id: auth
-        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
-        continue-on-error: true
-        with:
-          credentials_json: ${{ secrets.BUILDER_CI_GCP_KEY }}
-
-      - id: gcloud
-        if: steps.auth.outcome == 'success'
-        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3
-        continue-on-error: true
-
-      - id: tailnet
-        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4
-        continue-on-error: true
-        with:
-          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
-          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
-          tags: tag:ci-builder
-          args: --accept-dns=false
-          hostname: ci-builder-${{ github.run_id }}-${{ github.run_attempt }}
-          retry: "2"
-          log-mode: quiet
-
-      - name: Start builder and probe SSH
+      - name: Connect to the builder
         id: probe
-        env:
-          BUILDER_CI_SSH_KEY: ${{ secrets.BUILDER_CI_SSH_KEY }}
-          CLOUD_OUTCOME: ${{ steps.gcloud.outcome }}
-          TAILNET_OUTCOME: ${{ steps.tailnet.outcome }}
-        run: |
-          export BUILDER_SSH_KEY="$RUNNER_TEMP/builder-ci-key"
-          echo "BUILDER_SSH_KEY=$BUILDER_SSH_KEY" >> "$GITHUB_ENV"
-          umask 077
-          printf '%s\n' "$BUILDER_CI_SSH_KEY" > "$BUILDER_SSH_KEY"
-          source scripts/lib/builder.sh
-          if [[ "$CLOUD_OUTCOME" == success && "$TAILNET_OUTCOME" == success ]] && start_builder; then
-            echo 'available=true' >> "$GITHUB_OUTPUT"
-          else
-            echo 'Builder unavailable before checks; using GitHub-hosted fallback jobs.'
-            echo 'available=false' >> "$GITHUB_OUTPUT"
-          fi
+        uses: ./.github/actions/connect-builder
+        with:
+          gcp-key: ${{ secrets.BUILDER_CI_GCP_KEY }}
+          ssh-key: ${{ secrets.BUILDER_CI_SSH_KEY }}
+          tailscale-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          tailscale-secret: ${{ secrets.TS_OAUTH_SECRET }}
 
       - name: Run planned checks on builder
         id: checks
@@ -184,29 +145,13 @@ jobs:
           PLAN_TESTS: ${{ needs.changes.outputs.tests }}
           PLAN_HOSTS_MATRIX: ${{ needs.changes.outputs.hosts_matrix }}
           PLAN_TESTS_MATRIX: ${{ needs.changes.outputs.tests_matrix }}
-          # Each built host is diffed against this commit (ci-builder-checks.sh).
-          BASE_REV: ${{ github.event.pull_request.base.sha }}
-          REPO: ${{ github.repository }}
         run: |
           bash scripts/on-builder.sh env \
             "PLAN_LIGHT=$PLAN_LIGHT" "PLAN_PACKAGES=$PLAN_PACKAGES" \
             "PLAN_HOSTS=$PLAN_HOSTS" "PLAN_TESTS=$PLAN_TESTS" \
             "PLAN_HOSTS_MATRIX=$PLAN_HOSTS_MATRIX" "PLAN_TESTS_MATRIX=$PLAN_TESTS_MATRIX" \
-            "BASE_REV=$BASE_REV" "REPO=$REPO" \
-            nix shell --inputs-from . nixpkgs#git nixpkgs#jq -c bash scripts/ci-builder-checks.sh |
-            tee "$RUNNER_TEMP/builder-checks.log"
+            nix shell --inputs-from . nixpkgs#git nixpkgs#jq -c bash scripts/ci-builder-checks.sh
           echo 'completed=true' >> "$GITHUB_OUTPUT"
-
-      - name: Extract closure report
-        id: report
-        if: steps.checks.outcome == 'success'
-        run: |
-          # Extract, then truncate: head closing a pipe would SIGPIPE sed.
-          sed -n '/^----- closure report begin -----$/,/^----- closure report end -----$/{//!p}' \
-            "$RUNNER_TEMP/builder-checks.log" > "$RUNNER_TEMP/closure-report.md"
-          report=$(head -c 60000 "$RUNNER_TEMP/closure-report.md")
-          delimiter="EOF_$(openssl rand -hex 8)"
-          printf 'closure_report<<%s\n%s\n%s\n' "$delimiter" "$report" "$delimiter" >> "$GITHUB_OUTPUT"
 
       - name: Remove temporary SSH key
         if: always()
@@ -450,8 +395,9 @@ jobs:
         run: bash scripts/write-cache-summary.sh "$CACHE_LABEL" "$RESTORED_BYTES" "$CACHE_HIT"
 
   closure-diff-comment:
-    # The builder builds every planned host and diffs it against the base; the
-    # GitHub-hosted fallback builds hosts without a diff.
+    # Diffs every host the builder built against the base. Not in merge-gate:
+    # building the base can take ten minutes, so the comment may arrive after an
+    # auto-merge. The GitHub-hosted fallback builds hosts without a diff.
     if: |
       !cancelled()
       && github.event_name == 'pull_request'
@@ -459,15 +405,55 @@ jobs:
       && needs.changes.outputs.hosts == 'true'
     needs: [changes, builder]
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     permissions:
       contents: read
       issues: write
       # Commenting on a pull request needs this too; issues: write alone is 403.
       pull-requests: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Connect to the builder
+        id: probe
+        if: needs.builder.outputs.completed == 'true'
+        uses: ./.github/actions/connect-builder
+        with:
+          gcp-key: ${{ secrets.BUILDER_CI_GCP_KEY }}
+          ssh-key: ${{ secrets.BUILDER_CI_SSH_KEY }}
+          tailscale-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          tailscale-secret: ${{ secrets.TS_OAUTH_SECRET }}
+
+      - name: Diff the closures on the builder
+        id: report
+        if: steps.probe.outputs.available == 'true'
+        continue-on-error: true
+        env:
+          BUILDER_READY: "1"
+          PLAN_HOSTS_MATRIX: ${{ needs.changes.outputs.hosts_matrix }}
+          BASE_REV: ${{ github.event.pull_request.base.sha }}
+          REPO: ${{ github.repository }}
+        run: |
+          bash scripts/on-builder.sh env \
+            "PLAN_HOSTS_MATRIX=$PLAN_HOSTS_MATRIX" "BASE_REV=$BASE_REV" "REPO=$REPO" \
+            nix shell --inputs-from . nixpkgs#git nixpkgs#jq -c bash scripts/ci-closure-report.sh |
+            tee "$RUNNER_TEMP/closure-report.log"
+          # Extract, then truncate: head closing a pipe would SIGPIPE sed.
+          sed -n '/^----- closure report begin -----$/,/^----- closure report end -----$/{//!p}' \
+            "$RUNNER_TEMP/closure-report.log" > "$RUNNER_TEMP/closure-report.md"
+          report=$(head -c 60000 "$RUNNER_TEMP/closure-report.md")
+          delimiter="EOF_$(openssl rand -hex 8)"
+          printf 'closure_report<<%s\n%s\n%s\n' "$delimiter" "$report" "$delimiter" >> "$GITHUB_OUTPUT"
+
+      - name: Remove temporary SSH key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/builder-ci-key"
+
       - name: Upsert closure diff comment
         env:
-          REPORT: ${{ needs.builder.outputs.closure_report }}
+          REPORT: ${{ steps.report.outputs.closure_report }}
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |

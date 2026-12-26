@@ -128,24 +128,51 @@ async function run(overrides = {}, options = {}) {
     conclusion: "success",
     path: ".github/workflows/nix.yml",
   };
+  const passedGate = [
+    { name: "merge-gate", status: "completed", conclusion: "success" },
+  ];
   const inProgress = { ...done, status: "in_progress", conclusion: null };
+  const gateRunning = [
+    { name: "merge-gate", status: "in_progress", conclusion: null },
+  ];
   let polls = 0;
   let sleeps = 0;
   await run(
-    { runs: () => (polls++ < 2 ? [inProgress] : [done]) },
+    {
+      runs: () => (polls++ < 2 ? [inProgress] : [done]),
+      jobs: () => (polls <= 2 ? gateRunning : passedGate),
+    },
     { sleep: async () => sleeps++ },
   );
   assert.equal(sleeps, 2);
+  // A passed gate is enough while the closure diff is still being built.
+  sleeps = 0;
+  assert.equal(
+    await run({ runs: [inProgress] }, { sleep: async () => sleeps++ }),
+    true,
+  );
+  assert.equal(sleeps, 0);
+  // A finished run whose gate failed is refused.
+  await assert.rejects(
+    run({
+      runs: [{ ...done, conclusion: "failure" }],
+      jobs: [
+        { name: "merge-gate", status: "completed", conclusion: "failure" },
+      ],
+    }),
+    /Cannot establish/,
+  );
 
   // ...but only until the timeout, and a newer main commit still wins.
   await assert.rejects(
-    run({ runs: [inProgress] }, { timeoutMs: 5 }),
+    run({ runs: [inProgress], jobs: gateRunning }, { timeoutMs: 5 }),
     /Timed out/,
   );
   let branchReads = 0;
   assert.equal(
     await run({
       runs: [inProgress],
+      jobs: gateRunning,
       latest: () => (branchReads++ < 1 ? "merged" : "newer"),
     }),
     false,

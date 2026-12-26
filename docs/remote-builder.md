@@ -154,21 +154,23 @@ and docs-only plans do not authenticate, join the tailnet or start the VM.
 The `skip-builder` PR label opts out; adding/removing it triggers a fresh run.
 Draft PRs never get the builder either (fleet triage opens its fixes as
 drafts with the label); marking one ready for review triggers a run.
-When every planned check passes, the builder also diffs each host it built
-against the PR's base commit (`nix store diff-closures`, plus closure sizes),
-and `closure-diff-comment` posts that as one PR comment. The GitHub-hosted
-fallback builds hosts without a diff.
+When every planned check passes, `closure-diff-comment` runs
+`scripts/ci-closure-report.sh` on the builder, which diffs each host against the
+PR's base commit (`nix store diff-closures`, plus closure sizes), and posts that
+as one PR comment. Building the base can take ten minutes, so `merge-gate` does
+not wait for it: on an auto-merged PR the comment arrives after the merge. The
+GitHub-hosted fallback builds hosts without a diff.
 Push and merge-group events retain the existing GitHub-hosted jobs.
 Evaluation and lint always retain their existing GitHub-hosted jobs.
 
-The job uses existing repository secrets `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_SECRET`,
+Both jobs connect through `.github/actions/connect-builder`, which uses the existing repository secrets `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_SECRET`,
 `BUILDER_CI_SSH_KEY` and `BUILDER_CI_GCP_KEY`. The SHA-pinned Tailscale action
 joins with `tag:ci-builder` and `--accept-dns=false`: this tag reaches only the
 builder's SSH port and cannot reach the tailnet resolver. `BUILDER_FQDN` is
 therefore set to the builder's tailnet IP, `gcp-builder.tailscale.ip4` in
 `lib/hosts.nix`, and `BUILDER_USER` to its `deploy.sshUser`: the runner has no
-Nix to read them. `invariants-gcp-builder` fails if either workflow
-(`nix.yml`, `deploy-homeserver.yml`) drifts from the registry, so a reprovisioned
+Nix to read them. `invariants-gcp-builder` fails if either file that sets them
+(`connect-builder/action.yml`, `deploy-homeserver.yml`) drifts from the registry, so a reprovisioned
 builder's new IP is changed in all three places together. The existing
 GCP service account can manage only that VM. The shared startup/SSH probe in
 `scripts/lib/builder.sh` is reused, with `BUILDER_SSH_KEY` pointing to a mode-0600
@@ -184,7 +186,8 @@ lets Git-dependent preflight checks inspect the transferred snapshot. It has
 no remote and no push credentials.
 
 Only planned light checks, packages, hosts and VM tests run, with up to four
-commands in flight across those families. Each command calls
+commands in flight across those families. The slowest start first (a rough list
+in `ci-builder-checks.sh`), and a free slot is refilled at once. Each command calls
 `scripts/validate.sh` with `ON_BUILDER=1`, writes a separate temporary log and
 has its exact exit status joined. Failed logs are printed; successful commands
 print their name and duration. Every planned command is attempted even when
