@@ -6,6 +6,7 @@
 { nixpkgs, system }:
 let
   pkgs = import nixpkgs { inherit system; };
+  inherit (nixpkgs) lib;
 
   base =
     { pkgs, ... }:
@@ -19,6 +20,8 @@ let
       boot.loader = {
         systemd-boot.enable = true;
         efi.canTouchEfiVariables = true;
+        # Four boots, with nobody at the menu.
+        timeout = 0;
       };
       system.switch.enable = true;
       nix.enable = true;
@@ -43,42 +46,48 @@ in
 
     defaults.nixpkgs.overlays = [ (import ../lib/vm-disk-image-overlay.nix) ];
 
-    nodes = {
-      machine =
-        { nodes, ... }:
-        {
-          imports = [ base ];
-          system.extraDependencies = [
-            nodes.bad.system.build.toplevel
-            nodes.good.system.build.toplevel
+    # The bad and good generations are variants of the one machine, not nodes of
+    # their own: the driver would build an unused 2 GB boot disk for each.
+    nodes.machine =
+      { config, extendModules, ... }:
+      let
+        generation =
+          module:
+          (extendModules {
+            modules = [
+              module
+              { system.extraDependencies = lib.mkForce [ ]; }
+            ];
+          }).config.system.build.toplevel;
+      in
+      {
+        imports = [ base ];
+        system = {
+          build = {
+            # A unit the health check requires fails, so this boot is never good.
+            bad = generation {
+              systemd.services.broken = {
+                wantedBy = [ "multi-user.target" ];
+                script = "exit 1";
+                serviceConfig.Type = "oneshot";
+              };
+              profiles.bootAssessment.units = [ "broken.service" ];
+            };
+            good = generation { environment.systemPackages = [ pkgs.hello ]; };
+          };
+          extraDependencies = [
+            config.system.build.bad
+            config.system.build.good
           ];
         };
-
-      # A unit the health check requires fails, so this boot is never good.
-      bad = {
-        imports = [ base ];
-        systemd.services.broken = {
-          wantedBy = [ "multi-user.target" ];
-          script = "exit 1";
-          serviceConfig.Type = "oneshot";
-        };
-        profiles.bootAssessment.units = [ "broken.service" ];
       };
-
-      good =
-        { pkgs, ... }:
-        {
-          imports = [ base ];
-          environment.systemPackages = [ pkgs.hello ];
-        };
-    };
 
     testScript =
       { nodes, ... }:
       ''
         orig = "${nodes.machine.system.build.toplevel}"
-        bad = "${nodes.bad.system.build.toplevel}"
-        good = "${nodes.good.system.build.toplevel}"
+        bad = "${nodes.machine.system.build.bad}"
+        good = "${nodes.machine.system.build.good}"
         record = "/nix/var/nix/gcroots/boot-assessment"
 
         def check_current_system(path):

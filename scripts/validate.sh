@@ -96,7 +96,7 @@ Commands:
                      Build one profile test (ciTests.profile-*, e.g. profile-hardening)
   smoke-homeserver-gcp
                      Build the homeserver-gcp endpoint smoke test
-  smoke-quiet-shell  Build the quiet-shell smoke, desktop session and graphical boot tests
+  smoke-quiet-shell  Build the quiet-shell, desktop session and graphical boot tests
   profile-tests      Build all profile NixOS tests
   heavy              Build every CI test (all of ciTests)
   cve-reports        Run vulnix CVE scan for each host (requires vulnix in PATH)
@@ -240,14 +240,15 @@ flake-eval)
   ;;
 
 light)
-  bash .agents/learning/promotions/persistent-network-timer-probe.sh
-  bash .agents/learning/promotions/bluetooth-boot-trigger.sh
-  bash .agents/learning/promotions/mullvad-cli-package-unit.sh
   # Every flake check except pre-commit, which is intentionally excluded from
   # CI: its hooks (statix, deadnix, treefmt, shellcheck, secrets-directory) are
   # already covered by the lint job and the secrets-directory check. The
   # plaintext-secrets scan unique to pre-commit runs in the lint job.
-  flake_names ".#checks.${system}" | grep -vx pre-commit | build_names ".#checks.${system}"
+  checks=$(flake_names ".#checks.${system}" | grep -vx pre-commit)
+  LIGHT_CHECKS=$checks bash .agents/learning/promotions/persistent-network-timer-probe.sh
+  LIGHT_CHECKS=$checks bash .agents/learning/promotions/bluetooth-boot-trigger.sh
+  bash .agents/learning/promotions/mullvad-cli-package-unit.sh
+  build_names ".#checks.${system}" <<<"$checks"
   ;;
 
 host)
@@ -281,6 +282,7 @@ smoke-quiet-shell)
   fi
   build_attrs \
     ".#legacyPackages.${system}.ciTests.quiet-shell-smoke" \
+    ".#legacyPackages.${system}.ciTests.quiet-shell-controls" \
     ".#legacyPackages.${system}.ciTests.desktop-session" \
     ".#legacyPackages.${system}.ciTests.graphical-boot"
   ;;
