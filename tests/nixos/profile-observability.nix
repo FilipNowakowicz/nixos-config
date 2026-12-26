@@ -15,6 +15,9 @@ in
   {
     name = "profile-observability";
 
+    # python3 would bring its manual, which nixpkgs does not always have built.
+    defaults.documentation.doc.enable = false;
+
     nodes = {
       # Local log stack — Alloy ships journal logs to Loki.
       obs =

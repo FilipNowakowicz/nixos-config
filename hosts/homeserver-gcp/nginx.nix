@@ -151,14 +151,15 @@ in
           # Grafana 13.x auth proxy sessions carry no persistent user_auth_token,
           # so the rotate endpoint always returns 401 ("user token not found").
           # The SPA treats that as an expired session and reloads immediately,
-          # creating an infinite loop. Auth is still enforced by auth_request;
-          # returning 200 here is safe because the proxy re-validates identity
-          # on every upstream request anyway — there is nothing real to rotate.
+          # creating an infinite loop. This constant answer needs no auth, and
+          # could have none: nginx runs `return` before auth_request. The proxy
+          # validates identity on every request that reaches Grafana, and there
+          # is nothing real to rotate.
           "= /grafana/api/user/auth-tokens/rotate" = lib.mkIf (cfg.grafanaAuthRequestUrl != null) {
             extraConfig = ''
-              auth_request /_grafana_auth;
               ${securityHeaders}
-              add_header Content-Type "application/json" always;
+              types { }
+              default_type application/json;
               return 200 '{}';
             '';
           };
