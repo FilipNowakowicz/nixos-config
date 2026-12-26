@@ -2,7 +2,9 @@
 //
 // A PR merged before its nix.yml run finishes (e.g. an admin merge) would
 // otherwise race this check. While a matching PR run is still pending, poll
-// until it completes or the timeout passes; with nothing pending, fail at once.
+// until its merge-gate passes or the timeout does; with nothing pending, fail at
+// once. Only that job counts: the run itself goes on after an auto-merge, to
+// build the closure diff comment.
 //
 // A newer main commit is not a failure when that push starts its own deploy,
 // which carries this commit's changes too. The check sets output `current` to
@@ -150,11 +152,6 @@ const checkDeployMergeGate = async ({
           run.path !== ".github/workflows/nix.yml"
         )
           continue;
-        if (PENDING.has(run.status)) {
-          pending = true;
-          continue;
-        }
-        if (run.conclusion !== "success") continue;
         const jobs = await github.paginate(
           github.rest.actions.listJobsForWorkflowRunAttempt,
           {
@@ -177,6 +174,7 @@ const checkDeployMergeGate = async ({
           core.setOutput("current", "true");
           return true;
         }
+        if (PENDING.has(run.status)) pending = true;
       }
     }
     if (!pending)

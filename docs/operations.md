@@ -304,7 +304,7 @@ enabled since 2026-11-09. Relevant pushes to `main` and `workflow_dispatch`
 (confirmation `homeserver-gcp`, from `main` only) use the same fail-closed path:
 
 1. A separate `gate` job requires this exact main commit to be a merged PR
-   whose head passed the `nix.yml` PR workflow and its `merge-gate` job.
+   whose head passed the `merge-gate` job of the `nix.yml` PR workflow.
    Missing API evidence or a direct push fails the run. A superseded commit
    (main moved on) skips the rest with a notice and ends green, since the newer
    push deploys it too. A newer commit without a deploy run of its own (a

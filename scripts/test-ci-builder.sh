@@ -5,14 +5,14 @@ repo_root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 test_dir=$(mktemp -d)
 trap 'rm -rf "$test_dir"' EXIT
 mkdir -p "$test_dir/repo/scripts"
-cp "$repo_root/scripts/ci-builder-checks.sh" "$test_dir/repo/scripts/"
+cp "$repo_root"/scripts/ci-{builder-checks,closure-report}.sh "$test_dir/repo/scripts/"
 export TEST_EVENTS="$test_dir/events"
 cat >"$test_dir/repo/scripts/validate.sh" <<'STUB'
 #!/usr/bin/env bash
 set -euo pipefail
 [[ $ON_BUILDER == 1 ]]
 printf 'start:%s:%s\n' "$1" "$2" >> "$TEST_EVENTS"
-sleep 0.1
+sleep "$([[ $1 == "${TEST_SLOW_COMMAND:-}" ]] && echo 2 || echo 0.1)"
 printf 'end:%s:%s\n' "$1" "$2" >> "$TEST_EVENTS"
 if [[ $1 == "${TEST_FAIL_COMMAND:-}" ]]; then
   echo 'intentional-check-failure'
@@ -35,6 +35,15 @@ awk -F: '/^start:/ { n++ } /^end:/ { exit n < 2 }' "$TEST_EVENTS"
 : >"$TEST_EVENTS"
 bash scripts/ci-builder-checks.sh >"$test_dir/pass.log"
 [[ $(wc -l <"$TEST_EVENTS") == 14 ]]
+# The slowest checks start first, whatever order the plan lists them in.
+grep '^START' "$test_dir/pass.log" | head -n 2 | cut -d: -f1 >"$test_dir/first"
+printf 'START host-main-ci\nSTART light\n' | cmp - "$test_dir/first"
+# One slow check holds one slot; the others run on past it.
+: >"$TEST_EVENTS"
+CI_BUILDER_JOBS=2 TEST_SLOW_COMMAND=light bash scripts/ci-builder-checks.sh >/dev/null
+[[ $(tail -n 1 "$TEST_EVENTS") == end:light: ]]
+# Never more at once than allowed.
+awk -F: '/^start:/ { if (++n > 2) exit 1 } /^end:/ { n-- }' "$TEST_EVENTS"
 
 # Closure report: every built host is diffed against BASE_REV, between markers.
 mkdir -p "$test_dir/bin"
@@ -56,7 +65,7 @@ STUB
 chmod +x "$test_dir/bin/nix"
 base=0123456789abcdef0123456789abcdef01234567
 PATH="$test_dir/bin:$PATH" BASE_REV=$base REPO=owner/repo \
-  bash scripts/ci-builder-checks.sh >"$test_dir/report.log"
+  bash scripts/ci-closure-report.sh >"$test_dir/report.log"
 report=$(sed -n '/^----- closure report begin -----$/,/^----- closure report end -----$/p' "$test_dir/report.log")
 for host in main-ci homeserver-gcp gcp-builder; do
   grep -qx "### $host" <<<"$report"
@@ -67,16 +76,17 @@ grep -q 'hello: 1.0 → 1.1' <<<"$report"
 grep -q 'Closure size: 1.0MiB → 1.0MiB' <<<"$report"
 # A base closure that does not build still ends the report and passes.
 PATH="$test_dir/bin:$PATH" BASE_REV=$base REPO=owner/repo TEST_BASE_FAIL=1 \
-  bash scripts/ci-builder-checks.sh >"$test_dir/report-base.log"
+  bash scripts/ci-closure-report.sh >"$test_dir/report-base.log"
 grep -qx -- '----- closure report end -----' "$test_dir/report-base.log"
 [[ $(grep -c '^No diff: ' "$test_dir/report-base.log") == 3 ]]
-# A failed check, or a malformed base revision, produces no report.
-PATH="$test_dir/bin:$PATH" BASE_REV=$base REPO=owner/repo TEST_FAIL_COMMAND=host \
-  bash scripts/ci-builder-checks.sh >"$test_dir/report-fail.log" 2>&1 || true
-if grep -q 'closure report begin' "$test_dir/report-fail.log"; then exit 1; fi
+# A plan with nothing to diff gives an empty report; a malformed base fails.
+PATH="$test_dir/bin:$PATH" BASE_REV=$base REPO=owner/repo \
+  PLAN_HOSTS_MATRIX='{"include":[{"name":"main-update"}]}' \
+  bash scripts/ci-closure-report.sh >"$test_dir/report-none.log"
+[[ $(wc -l <"$test_dir/report-none.log") == 2 ]]
 rc=0
 PATH="$test_dir/bin:$PATH" BASE_REV='main;rm' REPO=owner/repo \
-  bash scripts/ci-builder-checks.sh >/dev/null 2>&1 || rc=$?
+  bash scripts/ci-closure-report.sh >/dev/null 2>&1 || rc=$?
 [[ $rc == 2 ]]
 
 # Docs-only: the same planned selectors launch no remote work.
@@ -126,7 +136,9 @@ cd "$repo_root"
 workflow=.github/workflows/nix.yml
 grep -q "github.event.pull_request.head.repo.full_name == github.repository" "$workflow"
 grep -q "!contains(github.event.pull_request.labels.\*.name, 'skip-builder')" "$workflow"
-grep -q 'args: --accept-dns=false' "$workflow"
+grep -q 'args: --accept-dns=false' .github/actions/connect-builder/action.yml
+# The closure report must not hold up a merge.
+if sed -n '/^  merge-gate:/,/^    if:/p' "$workflow" | grep -q closure; then exit 1; fi
 [[ $(grep -c 'needs: \[push-policy, changes, builder\]' "$workflow") == 4 ]]
 # test-ci-plan.sh runs as its own step in the plan job (and in doctor.sh), so
 # it isn't repeated here.

@@ -202,7 +202,7 @@ meta_plus_host_output="$(run_plan $'.agents/scripts/check-agent-sync.sh\nhosts/m
 assert_contains "$meta_plus_host_output" "run_light=true"
 assert_contains "$meta_plus_host_output" '{"name":"main-ci"}'
 
-for path in scripts/ci-builder-checks.sh scripts/ci-merge-gate.sh scripts/test-ci-builder.sh scripts/lib/builder.sh scripts/on-builder.sh; do
+for path in .github/actions/connect-builder/action.yml scripts/ci-builder-checks.sh scripts/ci-closure-report.sh scripts/ci-merge-gate.sh scripts/test-ci-builder.sh scripts/lib/builder.sh scripts/on-builder.sh; do
   builder_output="$(run_plan "$path")"
   assert_contains "$builder_output" "run_packages=true"
   assert_contains "$builder_output" "hosts=true"

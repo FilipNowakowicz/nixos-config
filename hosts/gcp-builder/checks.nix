@@ -13,8 +13,8 @@ let
   builderMeta = hostRegistry.gcp-builder;
 
   # CI runners (tag:ci-builder) have no tailnet DNS and no Nix, so the
-  # workflows pin the builder's address and login as env values. Every
-  # workflow that reaches the builder must set both, to the registry's values.
+  # workflows pin the builder's address and login as env values. Every file
+  # that connects to the builder must set both, to the registry's values.
   ciWorkflowsMatchRegistry = {
     name = "CI workflows address gcp-builder by its registry IP and login";
     check =
@@ -25,8 +25,8 @@ let
           BUILDER_USER = builderMeta.deploy.sshUser;
         };
         workflows = [
-          "nix.yml"
-          "deploy-homeserver.yml"
+          "actions/connect-builder/action.yml"
+          "workflows/deploy-homeserver.yml"
         ];
         envValues =
           file: key:
@@ -36,7 +36,7 @@ let
               m = builtins.match "[[:space:]]*${key}:[[:space:]]*([^[:space:]#]+).*" line;
             in
             lib.optional (m != null) (builtins.head m)
-          ) (lib.splitString "\n" (builtins.readFile (../../.github/workflows + "/${file}")));
+          ) (lib.splitString "\n" (builtins.readFile (../../.github + "/${file}")));
         violations = lib.concatMap (
           file:
           lib.concatMap (
