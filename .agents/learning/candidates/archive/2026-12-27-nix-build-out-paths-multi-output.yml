@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-27-nix-build-out-paths-multi-output
+date: 2026-12-27
+expires: 2027-03-27
+status: superseded
+agent: miner-claude
+scope: "global"
+type: "workflow-gotcha"
+route: "promote-doc"
+best_form: "doc"
+dedupe_key: "nix:print-out-paths-head-picks-man-output"
+cost: "1 failed call during a boot-order check, where the command went on with an empty result"
+observation: "`nix build --print-out-paths nixpkgs#<pkg> | head -1` can return the man output of a multi-output package, so the expected binary path does not exist. The same idiom was used for other packages in another session."
+proposed_upgrade: "Add one line to the global instructions: to run a tool that is not installed, use `nix shell nixpkgs#<pkg> -c <cmd>`. If a store path is needed, select the output explicitly (`nixpkgs#<pkg>^out` or `^bin`) and never take `head -1` of --print-out-paths."
+evidence: ["70e06f820a44: `e=$(nix build --no-link --print-out-paths nixpkgs#efibootmgr | head -1)/bin/efibootmgr` -> `no such file or directory: /nix/store/...-efibootmgr-18-man/bin/efibootmgr`","d65e637ac35c: `SW=$(nix build --no-link --print-out-paths nixpkgs#sway-unwrapped 2>/dev/null | head -1)` uses the same idiom"]
+targets: ["agents/instructions.md"]
+resolved: 2026-12-27
+resolution: "The pitfall is real: a dry run lists efibootmgr's outputs as man, then out, so `head -1` picks the man path. But only one call failed, loudly, and in this repo, whose CLAUDE.md already prescribes `nix shell nixpkgs#<pkg> -c <cmd>` for one-off tools. The second cited case was harmless because sway-unwrapped has a single output. Not worth a permanent line in the global file."

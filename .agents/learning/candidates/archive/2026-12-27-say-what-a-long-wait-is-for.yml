@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-27-say-what-a-long-wait-is-for
+date: 2026-12-27
+expires: 2027-03-27
+status: promoted
+agent: miner-claude
+scope: "global"
+type: "behavior-upgrade"
+route: "promote-doc"
+best_form: "doc"
+dedupe_key: "communication:long-waits-without-status-or-eta"
+cost: "At least 4 user interruptions across 2 sessions"
+observation: "During long CI, build and switch waits the user had to ask repeatedly what was happening, why it was slow and how long was left."
+proposed_upgrade: "Add to the global instructions: before waiting more than a few minutes on CI, a build or a deploy, say what is running, what it blocks, the expected duration (taken from recent run times, or say it is unknown) and whether the user can reboot or leave. Report again when the stage changes or the estimate is overrun."
+evidence: ["df0222d32419 user: \"how long till switch\"","df0222d32419 user: \"whats the status why is it taking so long\"","df0222d32419 user: \"are we only waiting for the ci now?\"","70e06f820a44 user: \"whats the status\""]
+targets: ["agents/instructions.md"]
+resolved: 2026-12-27
+resolution: "The session transcripts confirm it: during CI waits on 2026-12-26 the user asked whether they could reboot, how long until the switch, why it was taking so long, and whether only CI was left. One of those waits was a build stalled on a full builder disk, found only after the user asked. The waiting section added in #822 covers how agents wait, not what they tell the user. Added one 3-line bullet there in agents/instructions.md."

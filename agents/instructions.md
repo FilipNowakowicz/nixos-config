@@ -79,6 +79,9 @@ ends on failure.
 - Waiting this way never replaces the check. Before merging, deploying or reporting
   success, read the final state (`gh pr checks N`) and see every required check passed:
   a watch can end before a later check, such as a merge gate, has been registered.
+- When the user is waiting on something that takes more than a few minutes, tell them what is
+  running, what follows it, roughly how long (from recent runs, or say you don't know) and
+  whether they can reboot meanwhile. If it overruns, check that it is not stuck and update them.
 
 ## Handing over a URL
 
