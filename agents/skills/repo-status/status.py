@@ -1,6 +1,7 @@
 """Compact status of the user's git repos, for an agent to read.
 
 usage: python3 status.py [--fetch] [--stale-days N] [REPO...]
+       python3 status.py --outside
 
 Repos are the given paths, else those in $REPO_STATUS_REPOS (separated by
 colons or whitespace), else every git checkout at most two levels under the
@@ -13,6 +14,9 @@ learning inbox.
 
 Read-only: it never deletes, prunes or checks anything out. --fetch runs
 `git fetch --prune` first so "merged" and "behind" are current.
+
+--outside prints something else: the user's open pull requests in other
+people's repos, one line each, those waiting on the user first.
 """
 
 import argparse
@@ -24,6 +28,7 @@ import shutil
 import subprocess
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 
 HOME = Path(os.path.expanduser("~"))
@@ -253,6 +258,109 @@ def report(repo, fetch, stale_days):
     return lines
 
 
+OUTSIDE_QUERY = """query($after: String) {
+  viewer { login }
+  search(query: "is:pr is:open archived:false author:@me -user:@me", type: ISSUE, first: 50, after: $after) {
+    pageInfo { hasNextPage endCursor }
+    nodes { ... on PullRequest {
+      number title createdAt isDraft mergeable reviewDecision
+      repository { nameWithOwner }
+      comments(last: 20) { nodes { at: createdAt author { login __typename } } }
+      reviews(last: 20) { nodes { at: submittedAt author { login __typename } } }
+      commits(last: 10) { nodes { commit { at: committedDate author { user { login } } } } }
+      head: commits(last: 1) { nodes { commit {
+        statusCheckRollup { contexts(first: 100) { nodes {
+          ... on CheckRun { status conclusion }
+          ... on StatusContext { state }
+        } } }
+        checkSuites(first: 50) { nodes { conclusion checkRuns { totalCount } } }
+      } } }
+    } }
+  }
+}"""
+
+
+def is_bot(author):
+    # Some bots are ordinary accounts, known only by their name.
+    return author["__typename"] == "Bot" or bool(re.search(r"(^|[-_])bot([-_]|$)|robot$", author["login"], re.I))
+
+
+def outside_ci(commit):
+    states = [c.get("conclusion") or c.get("state") or "PENDING"
+              for c in (commit.get("statusCheckRollup") or {"contexts": {"nodes": []}})["contexts"]["nodes"]]
+    # A workflow held for a maintainer's approval, or one that could not start,
+    # has a suite but no check runs, so the rollup leaves it out.
+    states += [s["conclusion"] for s in commit["checkSuites"]["nodes"]
+               if s["conclusion"] in ("ACTION_REQUIRED", "STARTUP_FAILURE") and not s["checkRuns"]["totalCount"]]
+    counts = {"failed": 0, "running": 0, "awaiting approval": 0, "passed": 0}
+    for state in states:
+        if state == "ACTION_REQUIRED":
+            counts["awaiting approval"] += 1
+        elif state in ("SUCCESS", "NEUTRAL", "SKIPPED"):
+            counts["passed"] += 1
+        elif state in ("PENDING", "EXPECTED"):
+            counts["running"] += 1
+        else:
+            counts["failed"] += 1
+    return ", ".join(f"{n} {what}" for what, n in counts.items() if n) or "none"
+
+
+def outside():
+    """The user's open PRs in other people's repos. A PR waits on the user when
+    a person's comment or review is newer than the user's last one or commit."""
+    prs, after = [], None
+    while True:
+        page = gh_json(HOME, "api", "graphql", "-f", f"query={OUTSIDE_QUERY}", *(["-f", f"after={after}"] if after else []))
+        if page is None:
+            return None
+        me, search = page["data"]["viewer"]["login"], page["data"]["search"]
+        prs += search["nodes"]
+        if not search["pageInfo"]["hasNextPage"]:
+            break
+        after = search["pageInfo"]["endCursor"]
+
+    def when(stamp):
+        return datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp()
+
+    def days(stamp):
+        return f"{int((time.time() - when(stamp)) / 86400)}d"
+
+    waiting, rest = [], []
+    for p in sorted(prs, key=lambda p: when(p["createdAt"])):
+        ours, others = [p["createdAt"]], []
+        for c in p["commits"]["nodes"]:
+            # An unlinked commit email has no user; a known other login is a maintainer's push.
+            user = c["commit"]["author"]["user"]
+            if not user or user["login"] == me:
+                ours.append(c["commit"]["at"])
+        for c in p["comments"]["nodes"] + p["reviews"]["nodes"]:
+            author = c["author"] or {"login": "ghost", "__typename": "User"}
+            if not c["at"]:  # a review not submitted yet
+                continue
+            if author["login"] == me:
+                ours.append(c["at"])
+            else:
+                others.append((c["at"], author))
+        # GitHub's UTC stamps sort as text.
+        new = [(at, a) for at, a in others if at > max(ours)]
+        people = sorted((at, a["login"]) for at, a in new if not is_bot(a))
+        bots = sum(is_bot(a) for _, a in new)
+        bits = [f"{p['repository']['nameWithOwner']}#{p['number']}", clip(p["title"], 50), f"open {days(p['createdAt'])}"]
+        if people:
+            bits.insert(0, "WAITS ON US")
+            bits.append(f"{people[-1][1]} wrote {days(people[-1][0])} ago")
+        if p["isDraft"]:
+            bits.append("draft")
+        if p["mergeable"] != "MERGEABLE":
+            bits.append("CONFLICT" if p["mergeable"] == "CONFLICTING" else "conflict unknown")
+        bits.append((p["reviewDecision"] or "no review decision").lower().replace("_", " "))
+        bits.append("ci " + outside_ci(p["head"]["nodes"][0]["commit"]))
+        if bots:
+            bits.append(f"{bots} new from bots")
+        (waiting if people else rest).append("  ".join(bits))
+    return waiting + rest + [f"{len(prs)} open outside, {len(waiting)} waiting on us"]
+
+
 def inbox():
     state = Path(os.environ.get("XDG_STATE_HOME") or HOME / ".local/state") / "agent-learning"
     box = Path(os.environ.get("AGENT_LEARNING_INBOX") or state / "inbox")
@@ -270,7 +378,15 @@ def main():
     ap.add_argument("repos", nargs="*")
     ap.add_argument("--fetch", action="store_true", help="git fetch --prune each repo first")
     ap.add_argument("--stale-days", type=int, default=14)
+    ap.add_argument("--outside", action="store_true", help="only list the user's open PRs in other people's repos")
     args = ap.parse_args()
+
+    if args.outside:
+        lines = outside()
+        if lines is None:
+            return "outside PRs: unknown (gh missing, offline or refused)"
+        print("\n".join(lines))
+        return 0
 
     given = args.repos or re.split(r"[:\s]+", os.environ.get("REPO_STATUS_REPOS", "").strip())
     repos = [Path(os.path.expanduser(r)).resolve() for r in given if r] or discover()

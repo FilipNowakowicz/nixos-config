@@ -1,5 +1,6 @@
 """The repo-status skill's script finds the repos, and reports dirty files,
-worktrees, merged branches (squash merges too) and PRs with their CI state.
+worktrees, merged branches (squash merges too) and PRs with their CI state;
+--outside sorts the PRs in other people's repos by who has to act.
 
 usage: python3 repo-status.py PATH/TO/status.py
 """
@@ -9,6 +10,7 @@ import os
 import subprocess
 import sys
 import tempfile
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 STATUS = os.path.abspath(sys.argv[1])
@@ -38,6 +40,7 @@ with tempfile.TemporaryDirectory() as tmp:
     (bin_ / "gh").write_text(f"""#!/bin/sh
 name=$(basename "$PWD")
 case "$*" in
+  "api graphql"*) cat "{tmp}/gh-outside" ;;
   *"--state open"*) cat "{tmp}/gh-open-$name" 2>/dev/null || echo '[]' ;;
   *"--state merged"*) cat "{tmp}/gh-merged-$name" 2>/dev/null || echo '[]' ;;
 esac
@@ -146,6 +149,52 @@ esac
     check("agents:" not in report, "CLAUDE.md importing AGENTS.md")
     git(algebra, "checkout", "-q", "--", "CLAUDE.md")
     (algebra / "AGENTS.md").unlink()
+
+    def ago(days):
+        return (datetime.now(timezone.utc) - timedelta(days=days, hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    def said(login, days, kind="User"):
+        return {"at": ago(days), "author": {"login": login, "__typename": kind}}
+
+    def outside_pr(number, comments=(), reviews=(), checks=(), suites=(), committer="me", **extra):
+        return {
+            "number": number, "title": "T", "createdAt": ago(9), "isDraft": False, "mergeable": "MERGEABLE",
+            "reviewDecision": None, "repository": {"nameWithOwner": "them/x"},
+            "comments": {"nodes": list(comments)}, "reviews": {"nodes": list(reviews)},
+            "commits": {"nodes": [{"commit": {"at": ago(5), "author": {"user": {"login": committer}}}}]},
+            "head": {"nodes": [{"commit": {
+                "statusCheckRollup": {"contexts": {"nodes": list(checks)}} if checks else None,
+                "checkSuites": {"nodes": [{"conclusion": c, "checkRuns": {"totalCount": n}} for c, n in suites]},
+            }}]},
+            **extra,
+        }
+
+    def done(conclusion):
+        return {"status": "COMPLETED", "conclusion": conclusion}
+
+    Path(tmp, "gh-outside").write_text(json.dumps({"data": {"viewer": {"login": "me"}, "search": {
+        "pageInfo": {"hasNextPage": False, "endCursor": None},
+        "nodes": [
+            # Answered by a commit; held workflows have a suite but no runs.
+            outside_pr(1, comments=[said("ann", 6)], suites=[("ACTION_REQUIRED", 0), ("SUCCESS", 3)]),
+            outside_pr(2, comments=[said("helper", 1, "Bot"), said("k8s-ci-robot", 1)],
+                       checks=[done("SUCCESS"), done("SKIPPED"), done("FAILURE"), done("ACTION_REQUIRED"),
+                               {"status": "IN_PROGRESS", "conclusion": None}, {"state": "PENDING"}]),
+            outside_pr(3, comments=[said("me", 4)], reviews=[said("bob", 2)],
+                       mergeable="CONFLICTING", reviewDecision="CHANGES_REQUESTED"),
+            # A maintainer's push is not our answer.
+            outside_pr(4, comments=[said("cat", 6)], committer="cat"),
+            outside_pr(5, comments=[said("dan", 3), said("me", 2)]),
+        ]}}}))
+    report = run("--outside")
+    check(report.splitlines() == [
+        "WAITS ON US  them/x#3  T  open 9d  bob wrote 2d ago  CONFLICT  changes requested  ci none",
+        "WAITS ON US  them/x#4  T  open 9d  cat wrote 6d ago  no review decision  ci none",
+        "them/x#1  T  open 9d  no review decision  ci 1 awaiting approval",
+        "them/x#2  T  open 9d  no review decision  ci 1 failed, 2 running, 1 awaiting approval, 2 passed  2 new from bots",
+        "them/x#5  T  open 9d  no review decision  ci none",
+        "5 open outside, 2 waiting on us",
+    ], "PRs in other people's repos")
 
     report = run(REPO_STATUS_REPOS=str(home / "academic" / "algebra3"))
     check(report.startswith("academic/algebra3  main  ") and "nix" not in report, "override list")

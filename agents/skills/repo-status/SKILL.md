@@ -1,6 +1,6 @@
 ---
 name: repo-status
-description: Use when the user asks where things stand, what is open across their projects, or for the status of their repos; prints one compact report of every git repo under the home folder (dirty files, branch, worktrees, merged-but-undeleted branches, open PRs with CI state, instructions or skills only one agent can see) plus the learning inbox count.
+description: Use when the user asks where things stand, what is open across their projects, or for the status of their repos; prints one compact report of every git repo under the home folder (dirty files, branch, worktrees, merged-but-undeleted branches, open PRs with CI state, instructions or skills only one agent can see) plus the learning inbox count. With --outside, lists the user's open pull requests in other people's repos and which wait on the user.
 ---
 
 # Repo Status
@@ -14,6 +14,7 @@ One read-only report across the user's repos, instead of running `git status`,
 python3 <this skill's directory>/status.py            # every repo under ~
 python3 <this skill's directory>/status.py --fetch    # fetch first, for current merge state
 python3 <this skill's directory>/status.py ~/nix ~/trading
+python3 <this skill's directory>/status.py --outside  # open PRs in other people's repos
 ```
 
 The skill directory is `~/.claude/skills/repo-status` for Claude Code and
@@ -48,9 +49,19 @@ learning inbox: 8 open candidates, 2 notes for other repos
   `ci no checks`, then draft and review state.
 - Without `--fetch` merge state is as of the last fetch.
 
+`--outside` prints one line per PR: age, conflict, review state and CI.
+
+- `WAITS ON US` (listed first): a person's comment or review is newer than the
+  user's last comment, review or commit. That may be an approval that needs no
+  answer, so read it before saying so. Bots are only counted
+  (`2 new from bots`); a bot under an ordinary account name counts as a person.
+- `awaiting approval`: checks a maintainer has to allow; nothing for the user to
+  fix. `running` can also be a check that never reports.
+
 ## Rules
 
-- Report; do not act. Removing a worktree, deleting a branch or merging a PR
+- Report; do not act. Never comment on, close or merge an outside PR from
+  here. Removing a worktree, deleting a branch or merging a PR
   is a separate step the user asks for, following that repo's own rules (some
   repos say never to remove a worktree another session uses, or one with
   changes you did not make).
