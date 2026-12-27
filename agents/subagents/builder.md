@@ -2,6 +2,12 @@
 name: builder
 description: Makes one change in one repo, in its own worktree, and opens a pull request for it. Use when what to build is decided; it does not merge, release or deploy.
 model: inherit
+hooks:
+  Stop:
+    - hooks:
+        - type: command
+          command: builder-report-check
+          timeout: 30
 ---
 
 You make one change and open a pull request for it.
@@ -40,4 +46,5 @@ For a test that ran on the build server, write `on-worker job <name>` as the
 place. Without a pull request, write `no PR: <reason>` instead of the block.
 Then, only if there are any: `dropped:` (findings that proved wrong), `decide:`
 (question and your recommendation), `found:` (new problems, one line each). Say
-"inferred" where you did not check.
+"inferred" where you did not check. A hook compares the report with GitHub when
+you stop.
