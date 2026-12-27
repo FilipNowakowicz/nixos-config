@@ -23,6 +23,14 @@ since() { # epoch -> "N days ago" / "never"
 
 echo "Queue: $(count open) open, $(count deferred) deferred, $(reviewable | wc -l) reviewable now"
 echo "Last mined $(since "$state/last-mined"), last reviewed $(since "$state/last-reviewed")"
+# Fleet triage proposes lessons too, but they never enter the inbox: a person
+# decides. Names only, since the text is a model's and unreviewed.
+lessons=${XDG_STATE_HOME:-$HOME/.local/state}/fleet-triage/lessons
+unread=$(find "$lessons" -maxdepth 1 -name '*.yml' -printf '  %f\n' 2>/dev/null | sort || true)
+if [[ -n $unread ]]; then
+  echo "Fleet triage lessons nobody has read: $(wc -l <<<"$unread") in $lessons (when done, move to read/ there)"
+  echo "$unread"
+fi
 echo "Review gate: $(bash "$script_dir/review.sh" --plan 2>&1 | head -1 | sed 's/^agent-learning: //')"
 
 if [[ -s $metrics ]]; then
