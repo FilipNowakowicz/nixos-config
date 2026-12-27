@@ -185,6 +185,10 @@ A minimal pinned-input Nix shell supplies Git and jq; a fresh local Git index
 lets Git-dependent preflight checks inspect the transferred snapshot. It has
 no remote and no push credentials.
 
+Before the first check, and before a deploy build, `builder-free-space.sh` looks
+at the disk: under 25 GiB free it collects garbage up to that, and if less than
+10 GiB is free even then, the run stops as `FAIL disk-space`.
+
 Only planned light checks, packages, hosts and VM tests run, with up to four
 commands in flight across those families. The slowest start first (a rough list
 in `ci-builder-checks.sh`), and a free slot is refilled at once. Each command calls

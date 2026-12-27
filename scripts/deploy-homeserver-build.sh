@@ -4,6 +4,7 @@ set -euo pipefail
 [[ ${ON_BUILDER:-0} == 1 ]]
 git init -q
 git add .
+bash scripts/builder-free-space.sh
 
 # Evaluation, the checks and the build do not depend on each other, so they run
 # side by side. Every one must pass: each is joined, and a failure prints its log.
@@ -22,7 +23,7 @@ start() {
 }
 flake_eval() { bash scripts/validate.sh flake-eval; }
 checks() {
-  PLAN_LIGHT=true PLAN_TESTS=true \
+  BUILDER_SPACE_CHECKED=1 PLAN_LIGHT=true PLAN_TESTS=true \
     PLAN_TESTS_MATRIX='{"include":[{"name":"homeserver-gcp-smoke","command":"smoke-homeserver-gcp","target":""}]}' \
     bash scripts/ci-builder-checks.sh
 }

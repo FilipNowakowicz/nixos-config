@@ -73,6 +73,7 @@ fi
 # Any failing part of the parallel build stops it before a bundle exists.
 mkdir -p "$tmp/build/scripts" "$tmp/build-bin" "$tmp/build-home"
 cp scripts/deploy-homeserver-build.sh "$tmp/build/scripts/"
+echo 'echo "made room"' >"$tmp/build/scripts/builder-free-space.sh"
 # shellcheck disable=SC2016 # the stub expands these
 printf 'echo "ran validate $*"; [[ $FAIL_PART != "$1" ]]\n' >"$tmp/build/scripts/validate.sh"
 # shellcheck disable=SC2016 # the stub expands these
@@ -89,6 +90,7 @@ for part in flake-eval checks host node; do
     echo "The build went on after $part failed" >&2
     exit 1
   fi
+  [[ $(head -n 1 "$tmp/build-result") == 'made room' ]]
   grep -qF "FAIL $part (exit 1)" "$tmp/build-result"
   [[ $(grep -c '^PASS ' "$tmp/build-result") == 3 ]]
   [[ ! -e $tmp/build-home/deploy-bundles ]]

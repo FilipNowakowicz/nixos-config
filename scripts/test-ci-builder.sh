@@ -5,7 +5,7 @@ repo_root="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 test_dir=$(mktemp -d)
 trap 'rm -rf "$test_dir"' EXIT
 mkdir -p "$test_dir/repo/scripts"
-cp "$repo_root"/scripts/ci-{builder-checks,closure-report}.sh "$test_dir/repo/scripts/"
+cp "$repo_root"/scripts/{ci-builder-checks,ci-closure-report,builder-free-space}.sh "$test_dir/repo/scripts/"
 export TEST_EVENTS="$test_dir/events"
 cat >"$test_dir/repo/scripts/validate.sh" <<'STUB'
 #!/usr/bin/env bash
@@ -27,7 +27,19 @@ cat >>"$test_dir/store-bin/nix-store" <<'STUB'
 [[ $1 == --realise && $3 == --add-root && ${TEST_ROOT_FAIL:-} != 1 ]] || exit 1
 ln -sfn "$2" "$4"
 STUB
-chmod +x "$test_dir/store-bin/nix-store"
+# The builder's disk: `nix store gc` frees $TEST_GC_FREES GiB of it.
+echo 40 >"$test_dir/free"
+export TEST_FREE="$test_dir/free" TEST_GC="$test_dir/gc"
+printf '#!%s\n' "$(command -v bash)" | tee "$test_dir/store-bin/df" >"$test_dir/store-bin/nix"
+cat >>"$test_dir/store-bin/df" <<'STUB'
+printf 'Avail\n%5s\n' "$(<"$TEST_FREE")"
+STUB
+cat >>"$test_dir/store-bin/nix" <<'STUB'
+[[ "$1 $2 $3" == 'store gc --max' ]] || exit 9
+echo "$4" >>"$TEST_GC"
+echo $(($(<"$TEST_FREE") + ${TEST_GC_FREES:-0})) >"$TEST_FREE"
+STUB
+chmod +x "$test_dir"/store-bin/*
 export PATH="$test_dir/store-bin:$PATH" CI_BUILDER_RESULTS="$test_dir/results"
 cd "$test_dir/repo"
 export PLAN_LIGHT=true PLAN_PACKAGES=true PLAN_HOSTS=true PLAN_TESTS=true
@@ -55,6 +67,30 @@ touch -h -d '15 days ago' "$CI_BUILDER_RESULTS/old"
 bash scripts/ci-builder-checks.sh >/dev/null
 [[ -L $CI_BUILDER_RESULTS/result-light-all && ! -L $CI_BUILDER_RESULTS/old ]]
 TEST_ROOT_FAIL=1 bash scripts/ci-builder-checks.sh >/dev/null 2>&1
+# With 40 GiB free nothing was collected. Short of 25, the builder makes room
+# before any check starts; when that is not enough, no check starts at all.
+[[ ! -e $TEST_GC ]]
+echo 12 >"$TEST_FREE"
+TEST_GC_FREES=13 bash scripts/ci-builder-checks.sh >"$test_dir/space.log"
+[[ $(<"$TEST_GC") == $((13 * 1024 * 1024 * 1024)) ]]
+awk '/^builder disk: 25 GiB free/ { ok = 1 } /^START/ { exit !ok }' "$test_dir/space.log"
+echo 3 >"$TEST_FREE"
+: >"$TEST_EVENTS"
+rc=0
+TEST_GC_FREES=2 bash scripts/ci-builder-checks.sh >"$test_dir/space.log" 2>&1 || rc=$?
+[[ $rc == 1 && ! -s $TEST_EVENTS ]]
+[[ $(bash "$repo_root/scripts/failed-checks.sh" "$test_dir/space.log") == 'disk-space (disk full)' ]]
+echo 40 >"$TEST_FREE"
+# The failure message names the checks, once each, and nothing else of the log.
+[[ $(bash "$repo_root/scripts/failed-checks.sh" "$test_dir/fail.log") == light ]]
+# shellcheck disable=SC2016 # not a command to run
+printf '%s\n' 'FAIL checks (exit 1)' 'FAIL light (exit 1)' 'FAIL $(id) (exit 1)' \
+  'x.sh: echo: write error: No space left on device' 'FAIL light (exit 1)' 'FAIL host (exit 2)' >"$test_dir/names.log"
+[[ $(bash "$repo_root/scripts/failed-checks.sh" "$test_dir/names.log") == 'light, host (disk full)' ]]
+echo 'FAIL checks (exit 1)' >"$test_dir/names.log"
+[[ $(bash "$repo_root/scripts/failed-checks.sh" "$test_dir/names.log") == checks ]]
+echo 'connection lost' >"$test_dir/names.log"
+[[ -z $(bash "$repo_root/scripts/failed-checks.sh" "$test_dir/names.log") ]]
 # The slowest checks start first, whatever order the plan lists them in.
 grep '^START' "$test_dir/pass.log" | head -n 2 | cut -d: -f1 >"$test_dir/first"
 printf 'START host-main-ci\nSTART light\n' | cmp - "$test_dir/first"

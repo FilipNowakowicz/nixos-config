@@ -74,6 +74,7 @@ jobs:
       BUILDER_USER: user
     outputs:
       current: ${{ steps.recheck.outputs.current }}
+      failed: ${{ steps.failed.outputs.checks }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -110,6 +111,13 @@ jobs:
             "$BUILDER_USER@$BUILDER_FQDN:$bundle/upstream-paths" \
             "$BUILDER_USER@$BUILDER_FQDN:$bundle/closure.nar.zst" "$RUNNER_TEMP/deploy-bundle/"
           ssh -o BatchMode=yes -i "$BUILDER_SSH_KEY" "$BUILDER_USER@$BUILDER_FQDN" "rm -rf '$bundle'"
+
+      - name: Name the failed checks
+        id: failed
+        if: failure()
+        run: |
+          [[ -f $RUNNER_TEMP/builder.log ]] || exit 0
+          echo "checks=$(bash scripts/failed-checks.sh "$RUNNER_TEMP/builder.log")" >> "$GITHUB_OUTPUT"
 
       # The build takes long enough for main to move on; re-check so a
       # superseded run skips the deploy job (and its environment) entirely.
@@ -212,11 +220,13 @@ jobs:
           NTFY_TOPIC_URL: ${{ secrets.NTFY_TOPIC_URL }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           SHORT_SHA: ${{ github.sha }}
+          FAILED_CHECKS: ${{ needs.builder.outputs.failed }}
+          RESULTS: gate ${{ needs.gate.result }}, builder ${{ needs.builder.result }}, deploy ${{ needs.deploy.result }}
         run: |
           # A missing secret stays quiet rather than turning the run red twice.
           [[ -n $NTFY_TOPIC_URL ]] || exit 0
           curl --fail --silent --show-error --max-time 10 --retry 2 --retry-delay 2 \
             -H "Title: Homeserver deploy failed" -H "Priority: high" -H "Click: $RUN_URL" \
             -H "Tags: source-deploys,rocket" \
-            --data-binary "Deploy of ${SHORT_SHA:0:7} failed: $RUN_URL" \
+            --data-binary "Deploy of ${SHORT_SHA:0:7} failed: ${FAILED_CHECKS:-$RESULTS}. $RUN_URL" \
             "$NTFY_TOPIC_URL" >/dev/null || echo "could not send the failure notification" >&2
