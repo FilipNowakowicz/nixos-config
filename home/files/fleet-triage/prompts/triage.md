@@ -34,7 +34,7 @@ summary of it may appear in a public pull request.
   through `fleet-triage-query` (read-only, bounded; durations up to `7d`):
 
   ```
-  fleet-triage-query loki '{host="homeserver-gcp", priority=~"err|crit|warning"}' --since 24h --limit 200
+  fleet-triage-query loki '{host="homeserver-gcp", priority=~"emerg|alert|crit|error|warning"}' --since 24h --limit 200
   fleet-triage-query loki-labels [LABEL]
   fleet-triage-query prom 'up'
   fleet-triage-query prom-range 'node_load1' --since 6h --step 5m

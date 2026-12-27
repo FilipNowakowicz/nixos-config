@@ -104,7 +104,9 @@ daily timer -----------(sweep)-------> queue/pending        |
   let it run (`ready_for_review` and `unlabeled` both trigger CI).
 - **Lessons** the agent proposes are quarantined: written to
   `~/.local/state/fleet-triage/lessons/` and shown on the private incident for
-  a human to promote. They never enter the shared learning inbox.
+  a human to promote. They never enter the shared learning inbox;
+  `agent-learning status` lists the unread ones until they are moved to `read/`
+  in that directory.
 - **Never:** merge, deploy, switch, restart or SSH. Merged fixes reach `main`
   and the homeserver through their usual rollout.
 

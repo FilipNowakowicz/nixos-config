@@ -995,7 +995,7 @@ status() {
   for d in pending running publish dead; do printf ' %s %s' "$(find "$q/$d" -name '*.json' | wc -l)" "$d"; done
   echo
   echo "Today: $(runs_today) of $max_runs runs, \$$(spend_today | jq '. * 100 | round / 100') of \$$max_spend spent or reserved; replays \$$(spend_today replay | jq '. * 100 | round / 100')"
-  echo "Incidents tracked: $(find "$incidents" -name '*.json' | wc -l); lessons quarantined: $(find "$lessons" -name '*.yml' | wc -l) ($lessons)"
+  echo "Incidents tracked: $(find "$incidents" -name '*.json' | wc -l); lessons quarantined: $(find "$lessons" -maxdepth 1 -name '*.yml' | wc -l) ($lessons)"
   if [[ -s $metrics ]]; then
     echo
     echo "Recent runs (newest last):"

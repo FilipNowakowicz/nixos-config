@@ -8,7 +8,7 @@ Start with these, then follow what you find:
 
 - Failed units now and in the last day, on every host: `/evidence/state.txt`
   and the journal warnings in `/evidence/`, and Loki
-  `{priority=~"err|crit|alert|emerg"}` counted by `host` and `unit`.
+  `{priority=~"error|crit|alert|emerg"}` counted by `host` and `unit`.
 - Failed switches and deploys: Loki for `nixos-switch-main`,
   `home-manager-*` and `switch-to-configuration` errors on every host.
 - Known anomaly logs on `main`, exported to `/evidence/`:
