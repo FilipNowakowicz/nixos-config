@@ -18,6 +18,8 @@ hold_file=$STATE_DIR/hold
 built_file=$STATE_DIR/built
 failed_file=$STATE_DIR/failed
 notified_file=$STATE_DIR/notified
+# A hold that lasts is posted again this often, or it is forgotten.
+remind_held_after=$((3 * 86400))
 # The newest message ntfy could not take: priority, title, then the text.
 unsent_file=$STATE_DIR/unsent
 # Fetches that failed in a row, or "told" once that has been posted.
@@ -52,13 +54,15 @@ post() {
 
 # notify KEY PRIORITY TITLE MESSAGE. A non-empty KEY is posted once: the same
 # key again (held for the same reason, the same system staged) stays quiet
-# until another message replaces it. Every message also goes to the journal.
+# until another message replaces it, except that a hold is posted again every
+# few days. Every message also goes to the journal.
 # One that cannot be posted is kept for the next run (post_unsent): most
 # callers do not come back to the same message.
 notify() {
   local key=$1 priority=$2 title=$3 message=$4
   log "$title: $message"
-  if [[ -n $key && $(read_file "$notified_file") == "$key" ]]; then
+  if [[ -n $key && $(read_file "$notified_file") == "$key" ]] &&
+    ! { [[ $key == held:* ]] && (($(date +%s) - $(stat -c %Y "$notified_file") >= remind_held_after)); }; then
     return 0
   fi
   if post "$priority" "$title" "$message"; then
@@ -145,6 +149,19 @@ boot_time() {
   echo $(($(date +%s) - ${up%.*}))
 }
 
+# Was the running system installed by a switch made after the update was staged
+# ($1: when)? Then that switch replaced the update, which was never meant to
+# boot. Not after a fallback or a pick in the boot menu, which leave the system
+# profile alone, nor after switching back to a system this tool had live.
+replaced_staged() {
+  local staged_at=$1 current=$2 profiles=/nix/var/nix/profiles
+  [[ $(readlink -f "$profiles/system") == "$current" ]] &&
+    # The profile's own link, system-N-link, is as old as that generation.
+    (($(stat -c %Y "$profiles/$(readlink "$profiles/system")") > staged_at)) &&
+    [[ $current != "$(read_file "$live_file")" ]] &&
+    ! grep -qsxF "$current" "$history_file"
+}
+
 # Prints why updates are held, or nothing (status 1) when they may go ahead.
 held() {
   local current rev commit staged staged_at booted
@@ -156,7 +173,7 @@ held() {
   booted=$(readlink -f /run/booted-system)
   read -r staged staged_at < <(read_file "$staged_file" && echo) || true
   if [[ -n ${staged:-} && $current != "$staged" && $booted != "$staged" ]] &&
-    ((staged_at < $(boot_time))); then
+    ((staged_at < $(boot_time))) && ! replaced_staged "$staged_at" "$current"; then
     printf 'the update staged for boot (%s) did not boot: an older generation was chosen' \
       "$(revision_of "$staged")"
     return 0

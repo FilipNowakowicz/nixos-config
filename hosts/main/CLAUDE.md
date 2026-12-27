@@ -228,11 +228,13 @@ builds waits for AC; one with a very big build, such as a browser, goes to
   PR), a build of uncommitted changes, or an earlier generation picked by hand.
   A rollback or `sudo nixos-auto-update hold [REASON]` holds until
   `sudo nixos-auto-update release`, which also waives the check for the
-  running system. A staged update that did not boot holds too.
+  running system. A staged update that did not boot holds too, unless a later
+  switch by hand replaced it.
 - **Messages.** Every action posts once to ntfy as **Updates** (updated, staged
   for boot, held, rolled back, failed to build, needs the builder) and logs to
-  the journal. So do 24 failed fetches in a row (about six hours switched on),
-  unless ntfy cannot be reached either.
+  the journal. So do 24 failed fetches in a row (about six hours
+  switched on), unless ntfy cannot be reached either. A hold is posted again
+  every three days.
 
 ```bash
 nixos-auto-update status                    # running, origin/main, staged, held
