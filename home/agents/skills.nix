@@ -10,11 +10,12 @@
 #
 # Claude Code also gets the subagent definitions in agents/subagents/ (scout,
 # builder, reviewer), linked one by one for the same reason. Codex has its own
-# format for these, so it does not get them.
+# format for these, so it does not get them. builder.md runs
+# builder-report-check as its Stop hook, by name, so it is installed here too.
 #
 # Project-specific skills stay in their own repository (.claude/skills or
 # .agents/skills there), next to the code they drive.
-{ lib, ... }:
+{ lib, pkgs, ... }:
 let
   skillsDir = ../../agents/skills;
   skillNames = builtins.attrNames (
@@ -27,6 +28,19 @@ let
   ];
 in
 {
+  home.packages = [
+    (pkgs.writeShellApplication {
+      name = "builder-report-check";
+      # on-worker comes from the user profile on PATH.
+      runtimeInputs = with pkgs; [
+        coreutils
+        gh
+        python3
+      ];
+      text = "exec python3 ${../../agents/hooks/builder-report-check.py}";
+    })
+  ];
+
   home.file =
     lib.listToAttrs (
       lib.concatMap (
