@@ -6,7 +6,8 @@
 # 07:00 and 19:00 keep to mBank's ~4 unattended calls a day at 2 per sync, so
 # there is no jitter and no retry: a catch-up after the laptop was off runs
 # once, when the user manager starts (`Persistent`), and the gate skips it when
-# a sync succeeded in the last 6 hours (a 06:30 catch-up before the 07:00 slot). fintrack exits 1
+# a sync imported something in the last 6 hours (a 06:30 catch-up before the
+# 07:00 slot), going by the file fintrack keeps for that. fintrack exits 1
 # when a session expired, a fetch failed or a bank was unreachable twice in a row
 # (once is 75, which counts as success), and that alerts through
 # user-failure-notify.nix. It also logs "consent ends in N days" to the
@@ -14,7 +15,7 @@
 #
 # fintrack uploads the overview itself but only prints a failed upload and exits
 # 0, so it is silent. fintrack-publish.service repeats the upload after each
-# successful sync (`fintrack publish` exits non-zero) and alerts when it still
+# sync that imported something (`fintrack publish` exits non-zero) and alerts when it still
 # fails after four tries over 30 minutes. The retries matter after a boot: the
 # catch-up sync runs before the passphrase-protected SSH key is in the agent.
 # They spend no bank calls.
@@ -43,7 +44,10 @@ let
 
   gate = pkgs.writeShellApplication {
     name = "fintrack-sync-gate";
-    runtimeInputs = [ pkgs.coreutils ];
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.systemd
+    ];
     text = builtins.readFile ../files/scripts/fintrack-sync-gate.sh;
   };
 in
@@ -94,18 +98,17 @@ in
           Type = "oneshot";
           WorkingDirectory = "%h/finance-tracking";
           Environment = [ "MIN_GAP_HOURS=6" ];
+          RuntimeDirectory = "fintrack-sync"; # when this run started, for the gate
           # A catch-up run just before a scheduled slot would spend the bank's
           # daily calls twice; the gate skips it (exit 1 skips, never fails).
           ExecCondition = "${lib.getExe gate} check";
-          ExecStartPost = [
-            "${lib.getExe gate} done"
-            # Only after a sync that ran, not after one the gate skipped.
-            "${pkgs.systemd}/bin/systemctl --user start --no-block fintrack-publish.service"
-          ];
+          # Only after a sync that imported something: not one the gate skipped,
+          # nor an offline one, whose upload could only fail.
+          ExecStartPost = "${lib.getExe gate} publish";
           # --frozen: a sync never rewrites the project's lockfile.
           ExecStart = "${lib.getExe pkgs.uv} run --frozen fintrack sync --html";
-          # 75: a bank was unreachable once. The other banks imported and the next
-          # run catches up; fintrack exits 1 if the same bank fails again.
+          # 75: a bank was unreachable once, or the laptop was offline. The next run
+          # catches up; fintrack exits 1 if the same bank fails again.
           SuccessExitStatus = 75;
           TimeoutStartSec = "10min";
           Nice = 10;
