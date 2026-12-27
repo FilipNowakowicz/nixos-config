@@ -359,6 +359,7 @@ job, which posts to the public ntfy.sh fallback topic from the repository
 secret `NTFY_TOPIC_URL` (the same `topic_url` as
 `home/users/user/secrets/ntfy.yaml`; GitHub runners are not on the tailnet, so
 they cannot reach the homeserver's ntfy).
+The message names the checks that failed on the builder, or else which job did.
 `main` shows it as a desktop notification that links to the run. Without the
 secret, the job stays quiet.
 

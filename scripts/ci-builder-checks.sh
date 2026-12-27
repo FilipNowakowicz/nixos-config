@@ -108,6 +108,11 @@ keep_results() {
   done <"$1"
 }
 
+# The deploy build has already made room when it runs this.
+if [[ ${#names[@]} -gt 0 && ${BUILDER_SPACE_CHECKED:-0} != 1 ]]; then
+  bash scripts/builder-free-space.sh
+fi
+
 declare -A running=()
 failed=0
 # Wait for whichever check finishes first, so its slot is reused at once.
