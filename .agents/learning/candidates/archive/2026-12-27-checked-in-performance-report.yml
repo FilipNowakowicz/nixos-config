@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-27-checked-in-performance-report
+date: 2026-12-27
+expires: 2027-03-27
+status: rejected
+agent: miner-claude
+scope: "repo"
+type: "tooling-wish"
+route: "implement-fix"
+best_form: "test"
+dedupe_key: "performance:boot-shutdown-timing-rederived-by-hand"
+cost: "Two sessions with 291 tool calls and about 925k output tokens in total; several failed harness runs"
+observation: "Two sessions on boot, shutdown and CI speed rebuilt the measurements by hand. They parsed the previous boot's journal with awk to find slow unit stops, wrote one-off shell timing functions for eval and dev shell times, and built a throwaway nested-compositor harness to time the greeter. The harness failed repeatedly."
+proposed_upgrade: "Add a read-only scripts/perf-report.sh, with a fixture test for its journal parsing. It should print boot totals and critical chain, per-unit stop durations and SIGKILL timeouts from the previous shutdown, timed flake eval and dev shell entry, and recent CI job durations. It should save a baseline so a later run shows the difference. Point the repo's agent instructions at it for any speed work."
+evidence: ["d65e637ac35c: `journalctl -b -1 --no-pager -o short-precise --since ... | cut -c17-200 | awk '{split($1,a,\":\")...` to find `alloy.service: State 'stop-sigterm' timed out. Killing.`","d65e637ac35c: `cold1 [Errno 2] No such file or directory: '.../scratchpad/gr/m-cold1/start'` in the hand-built greeter timing harness, repeated across several calls","70e06f820a44: ad hoc `t(){ local s=$(date +%s.%N); timeout 50 \"$@\" ...` timing `nix develop -c true` and `nix eval ... toplevel.drvPath`"]
+targets: ["scripts/perf-report.sh"]
+resolved: 2026-12-27
+resolution: "The cited work was a finished optimisation round (#814, #819, #820), not a recurring task. The slow-stop journal query is already in docs/operations.md under 'Shutdown diagnostics', systemd-analyze covers boot totals and the critical chain, and the eval and dev shell timing was a one-line shell function. The costly failures came from the nested-compositor greeter harness, which the proposed script would not replace. A script with baselines and fixtures would cost more to maintain than it saves."

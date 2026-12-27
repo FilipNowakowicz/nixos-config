@@ -185,9 +185,10 @@ in
     profile-auto-update = import ../tests/nixos/profile-auto-update.nix {
       inherit nixpkgs system;
     };
-    quiet-shell-smoke = import ../tests/nixos/quiet-shell-smoke.nix {
-      inherit nixpkgs system;
-    };
+    inherit (import ../tests/nixos/quiet-shell-smoke.nix { inherit nixpkgs system; })
+      quiet-shell-smoke
+      quiet-shell-controls
+      ;
     graphical-boot = import ../tests/nixos/graphical-boot.nix {
       inherit nixpkgs system;
     };

@@ -9,6 +9,7 @@
 #        fleet-triage-query prom-range PROMQL [--since DUR] [--step DUR]
 #        fleet-triage-query prom-alerts | prom-rules
 #   DUR is Nm, Nh or Nd, at most 7d; N at most 1000 (default 200).
+#   A LOGQL priority is one of: emerg alert crit error warning notice info debug
 #
 # Environment: FLEET_TRIAGE_QUERY_URL, FLEET_TRIAGE_QUERY_USER,
 # FLEET_TRIAGE_QUERY_PASSWORD_FILE.
@@ -41,6 +42,28 @@ checked_query() {
   [[ $1 != *$'\n'* ]] || die "the query must be one line"
 }
 
+# Loki answers a selector for a value that does not exist with an empty result,
+# which reads as "nothing wrong". The priority label holds journald's keywords
+# (__journal_priority_keyword, observability/collectors.nix), so refuse any
+# other word: `err` hid every error line until 2026-12.
+checked_priorities() {
+  local rest=$1 value word
+  # shellcheck disable=SC2016 # literal backticks
+  local matcher='[{,][[:space:]]*priority[[:space:]]*(=~|!~|!=|=)[[:space:]]*("[^"]*"|`[^`]*`)'
+  while [[ $rest =~ $matcher ]]; do
+    rest=${rest#*"${BASH_REMATCH[0]}"}
+    value=${BASH_REMATCH[2]:1:-1}
+    # The alternatives of a regex; one with other regex syntax is left to Loki.
+    while IFS= read -r word; do
+      [[ $word =~ ^[A-Za-z0-9]+$ ]] || continue
+      case $word in
+      emerg | alert | crit | error | warning | notice | info | debug) ;;
+      *) die "no priority '$word' in Loki; use emerg, alert, crit, error, warning, notice, info or debug" ;;
+      esac
+    done < <(tr -d '()^$' <<<"$value" | tr '|' '\n')
+  done
+}
+
 get() { # API path, then name=value pairs to URL-encode
   local path=$1 pair
   shift
@@ -58,6 +81,7 @@ query=
 if [[ $kind == loki || $kind == prom || $kind == prom-range ]]; then
   query=${1:-}
   checked_query "$query"
+  [[ $kind != loki ]] || checked_priorities "$query"
   shift
 fi
 while [[ $# -gt 0 ]]; do

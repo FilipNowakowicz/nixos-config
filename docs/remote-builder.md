@@ -185,12 +185,19 @@ A minimal pinned-input Nix shell supplies Git and jq; a fresh local Git index
 lets Git-dependent preflight checks inspect the transferred snapshot. It has
 no remote and no push credentials.
 
+Before the first check, and before a deploy build, `builder-free-space.sh` looks
+at the disk: under 25 GiB free it collects garbage up to that, and if less than
+10 GiB is free even then, the run stops as `FAIL disk-space`.
+
 Only planned light checks, packages, hosts and VM tests run, with up to four
 commands in flight across those families. The slowest start first (a rough list
 in `ci-builder-checks.sh`), and a free slot is refilled at once. Each command calls
 `scripts/validate.sh` with `ON_BUILDER=1`, writes a separate temporary log and
 has its exact exit status joined. Failed logs are printed; successful commands
-print their name and duration. Every planned command is attempted even when
+print their name and duration. The outputs of passed checks, except host
+systems, stay as GC roots in `~/.local/state/ci-results` until no run has used
+them for two weeks, so an unchanged test is not repeated because the builder
+freed disk space. Every planned command is attempted even when
 another fails. The job fails if any check fails, or SSH/transfer is lost after
 the successful readiness probe. Logs and the temporary checkout are cleaned up
 afterward; the Nix store persists. Commands run under Bash with `-euo pipefail`;

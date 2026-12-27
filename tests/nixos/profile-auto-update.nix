@@ -6,6 +6,7 @@
 { nixpkgs, system }:
 let
   pkgs = import nixpkgs { inherit system; };
+  inherit (pkgs) lib;
 
   fakeBuild = pkgs.writeShellScript "fake-build" ''
     set -euo pipefail
@@ -93,6 +94,9 @@ in
       { nodes, ... }:
       let
         toplevel = nodes.machine.system.build.toplevel;
+        activate = lib.getExe (
+          import ../../modules/nixos/profiles/auto-update/activate.nix { inherit pkgs; }
+        );
       in
       ''
         def spec(name):
@@ -214,6 +218,31 @@ in
             assert "did not boot" in out, out
             machine.succeed(f"printf %s '{saved}' > /var/lib/nixos-auto-update/staged")
 
+        with subtest("a switch by hand after staging replaces the update, going back does not"):
+            state = "/var/lib/nixos-auto-update"
+            machine.succeed(f"cp -a {state}/staged /root/staged && echo '{spec('v3')} 1' > {state}/staged")
+            # v4 was never live through the updater; v2 was.
+            machine.succeed(f"${activate} {spec('v4')} switch")
+            out = machine.succeed("nixos-auto-update status 2>&1")
+            assert "did not boot" not in out, out
+            # The running commit decides now. A test system has none.
+            assert "no recorded commit" in out, out
+            machine.succeed(f"${activate} {spec('v2')} switch")
+            out = machine.succeed("nixos-auto-update status 2>&1")
+            assert "did not boot" in out, out
+            # An older generation the updater never had live, gone back to with
+            # the profile: its link is older than the staged update.
+            machine.succeed(f"${activate} {spec('v4')} switch")
+            link = "/nix/var/nix/profiles/$(readlink /nix/var/nix/profiles/system)"
+            machine.succeed(f"touch -h -d @0 {link}")
+            out = machine.succeed("nixos-auto-update status 2>&1")
+            assert "did not boot" in out, out
+            machine.succeed(
+                f"${activate} {spec('v2')} switch",
+                f"nix-env --profile /nix/var/nix/profiles/system --set {spec('v3')}",
+                f"cp -a /root/staged {state}/staged",
+            )
+
         with subtest("on battery it is staged too, even when away"):
             away()
             machine.succeed(
@@ -267,6 +296,21 @@ in
             assert version() == "dirty", version()
             assert "uncommitted changes" in machine.succeed("nixos-auto-update status")
 
+        with subtest("a hold is posted again after three days, not before"):
+            def held_posts():
+                posted = machine.succeed("curl -fsS 'http://127.0.0.1:2586/fleet/json?poll=1'")
+                return posted.count("uncommitted changes")
+
+            assert held_posts() == 1
+            machine.succeed("touch -d '2 days ago' /var/lib/nixos-auto-update/notified")
+            run()
+            assert held_posts() == 1
+            machine.succeed("touch -d '4 days ago' /var/lib/nixos-auto-update/notified")
+            run()
+            assert held_posts() == 2
+            run()
+            assert held_posts() == 2
+
         with subtest("so does an earlier generation picked by hand"):
             machine.succeed("nixos-auto-update release")
             run()
@@ -291,5 +335,22 @@ in
             )
             run()
             assert machine.succeed(f"nixos-auto-update contains {commit[:7]}").strip() == "yes"
+
+        # Last, because the test VM always boots its base system: the real thing,
+        # an update staged for boot and another generation booted.
+        with subtest("a staged update that did not boot holds"):
+            machine.succeed("nixos-auto-update release")
+            machine.succeed(
+                f"${activate} {spec('v4')} boot",
+                f"echo {spec('v4')} $(date +%s) > /var/lib/nixos-auto-update/staged",
+            )
+            machine.shutdown()
+            machine.start()
+            machine.wait_for_unit("multi-user.target")
+            assert version() == "1", version()
+            run()
+            assert "did not boot" in machine.succeed("nixos-auto-update status")
+            assert version() == "1", version()
+            assert staged() == spec("v4"), staged()
       '';
   }

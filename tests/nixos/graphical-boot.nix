@@ -23,59 +23,117 @@ in
   {
     name = "graphical-boot";
 
-    defaults.nixpkgs.overlays = [ (import ../lib/vm-disk-image-overlay.nix) ];
-
-    nodes.machine = {
-      imports = [
-        ../../modules/nixos/profiles/login-screen
-        ../../modules/nixos/profiles/boot-splash.nix
-      ];
-
-      virtualisation = {
-        memorySize = 2048;
-        emptyDiskImages = [ 512 ];
-        useBootLoader = true;
-        useEFIBoot = true;
-        mountHostNixStore = true;
-        qemu.options = [
-          "-vga none"
-          "-device virtio-gpu-pci"
+    nodes.machine =
+      { config, ... }:
+      {
+        imports = [
+          "${nixpkgs}/nixos/modules/image/repart.nix"
+          ../../modules/nixos/profiles/login-screen
+          ../../modules/nixos/profiles/boot-splash.nix
         ];
-      };
-      boot = {
-        loader.systemd-boot.enable = true;
-        consoleLogLevel = lib.mkForce 7;
-        # The test driver's serial console would switch the splash to text.
-        kernelParams = [ "plymouth.ignore-serial-consoles" ];
-      };
-      console.keyMap = "dvorak";
-      hardware.graphics.enable = true;
-      programs.hyprland.enable = true;
-      services.gnome.gnome-keyring.enable = true;
-      fonts.packages = [ pkgs.inter ];
-      environment.systemPackages = [ pkgs.cryptsetup ];
 
-      profiles.primaryUser = "user";
-      loginScreen = {
-        fingerprint = true;
-        fprintd = fakeFprintd;
-      };
-      users.users.user = {
-        isNormalUser = true;
-        password = "aoeu";
-      };
+        virtualisation = {
+          memorySize = 2048;
+          emptyDiskImages = [ 512 ];
+          # The machine starts from a small disk of its own (image.repart below)
+          # and mounts the host's store. useBootLoader would copy the whole 5 GB
+          # system onto the disk first, and the mounted store then hides it.
+          useEFIBoot = true;
+          directBoot.enable = false;
+          fileSystems."/boot" = {
+            device = "/dev/disk/by-partlabel/esp";
+            fsType = "vfat";
+          };
+          qemu.options = [
+            "-vga none"
+            "-device virtio-gpu-pci"
+          ];
+        };
+        boot = {
+          loader.systemd-boot.enable = true;
+          consoleLogLevel = lib.mkForce 7;
+          # The test driver's serial console would switch the splash to text.
+          kernelParams = [ "plymouth.ignore-serial-consoles" ];
+        };
+        # systemd-boot with one entry for this system, and an empty root. The test
+        # then installs the encrypted system with the real boot loader installer.
+        image.repart = {
+          enable = true;
+          name = "graphical-boot";
+          sectorSize = 512; # what OVMF reads
+          partitions = {
+            esp = {
+              contents = {
+                "/EFI/BOOT/BOOTX64.EFI".source =
+                  "${config.systemd.package}/lib/systemd/boot/efi/systemd-bootx64.efi";
+                "/EFI/systemd/systemd-bootx64.efi".source =
+                  "${config.systemd.package}/lib/systemd/boot/efi/systemd-bootx64.efi";
+                "/first/kernel.efi".source =
+                  "${config.system.build.kernel}/${config.system.boot.loader.kernelFile}";
+                "/first/initrd".source =
+                  "${config.system.build.initialRamdisk}/${config.system.boot.loader.initrdFile}";
+                "/loader/entries/nixos-first.conf".source = pkgs.writeText "nixos-first.conf" ''
+                  title First boot
+                  linux /first/kernel.efi
+                  initrd /first/initrd
+                  options init=${config.system.build.toplevel}/init ${toString config.boot.kernelParams}
+                '';
+              };
+              repartConfig = {
+                Type = "esp";
+                Format = "vfat";
+                Label = "esp";
+                SizeMinBytes = "512M";
+              };
+            };
+            root.repartConfig = {
+              Type = "root";
+              Format = "ext4";
+              Label = "root";
+              SizeMinBytes = "1G";
+            };
+          };
+        };
+        virtualisation.rootDevice = lib.mkDefault "/dev/disk/by-partlabel/root";
+        console.keyMap = "dvorak";
+        hardware.graphics.enable = true;
+        programs.hyprland.enable = true;
+        services.gnome.gnome-keyring.enable = true;
+        fonts.packages = [ pkgs.inter ];
+        environment.systemPackages = [ pkgs.cryptsetup ];
 
-      specialisation.encrypted.configuration = {
-        testing.initrdBackdoor = true;
-        boot.initrd.luks.devices = lib.mkVMOverride { cryptroot.device = "/dev/vdb"; };
-        virtualisation.rootDevice = "/dev/mapper/cryptroot";
+        profiles.primaryUser = "user";
+        loginScreen = {
+          fingerprint = true;
+          fprintd = fakeFprintd;
+        };
+        users.users.user = {
+          isNormalUser = true;
+          password = "aoeu";
+        };
+
+        specialisation.encrypted.configuration = {
+          testing.initrdBackdoor = true;
+          boot.initrd.luks.devices = lib.mkVMOverride { cryptroot.device = "/dev/vdb"; };
+          virtualisation.rootDevice = "/dev/mapper/cryptroot";
+        };
       };
-    };
 
     testScript =
       { nodes, ... }:
       ''
+        import os
+        import subprocess
         from datetime import timedelta
+
+        # The start script uses this disk instead of making an empty one.
+        disk = os.path.abspath("disk.qcow2")
+        subprocess.run(
+            ["${nodes.machine.virtualisation.qemu.package}/bin/qemu-img", "create", "-f", "qcow2",
+             "-b", "${nodes.machine.system.build.image}/${nodes.machine.image.filePath}", "-F", "raw", disk],
+            check=True,
+        )
+        os.environ["NIX_DISK_IMAGE"] = disk
 
         def keys(sent):
             for key in sent:
@@ -106,6 +164,8 @@ in
         machine.succeed("echo -n aoeu | cryptsetup luksFormat -q --iter-time=1 /dev/vdb -")
         machine.succeed("echo -n aoeu | cryptsetup luksOpen -q /dev/vdb cryptroot")
         machine.succeed("mkfs.ext4 /dev/mapper/cryptroot")
+        # The boot loader installer lists the system profile's generations.
+        machine.succeed("mkdir -p /nix/var/nix/profiles && ln -s ${nodes.machine.system.build.toplevel} /nix/var/nix/profiles/system-1-link && ln -s system-1-link /nix/var/nix/profiles/system")
         machine.succeed("${nodes.machine.specialisation.encrypted.configuration.system.build.toplevel}/bin/switch-to-configuration boot")
         machine.succeed("sync")
         machine.crash()

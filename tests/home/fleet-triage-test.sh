@@ -269,6 +269,41 @@ jq -se 'map(select(.kind == "alert" and .phase == "end")) | .[0] | .answered and
 jq -se 'map(select(.kind == "alert" and .phase == "start")) | .[0].reserved == 3' "$tstate/metrics.jsonl" >/dev/null ||
   fail "no budget reserved"
 
+# ---------------------------------------------------------------- query priorities
+# Loki returns nothing, not an error, for a priority that does not exist.
+query=${triage_sh%/*}/query.sh
+for q in '{priority="err"}' '{host="a", priority=~"err|crit"}' '{priority=~`crit|(err)`}' \
+  '{priority!="warn"}' 'sum(count_over_time({priority="error"}[1h])) / sum(count_over_time({priority="3"}[1h]))'; do
+  if bash "$query" loki "$q" 2>"$work/query.err"; then fail "query accepted $q"; fi
+  grep -q "no priority '" "$work/query.err" || fail "$q: $(cat "$work/query.err")"
+done
+for q in '{priority="error"}' '{host="a", priority=~"error|crit"}' '{priority=~"err.*|^crit$"}' '{priority=""}' \
+  '{host="a"} |= "priority=\"err\""' '{unit="err"}'; do
+  bash "$query" loki "$q" || fail "query refused $q"
+done
+# Every query the prompts give as an example is one it accepts.
+examples=$(grep -ohE '\{[^}`]*priority[^}`]*\}' "${triage_sh%/*}"/prompts/{sweep,triage}.md)
+[[ $(wc -l <<<"$examples") -ge 2 ]] || fail "no example queries found in the prompts"
+while IFS= read -r q; do
+  bash "$query" loki "$q" || fail "a prompt's example query is refused: $q"
+done <<<"$examples"
+
+# ---------------------------------------------------------------- lessons in status
+status=${triage_sh%/home/files/*}/agents/learning/scripts/status.sh
+mkdir -p "$tstate/lessons/read"
+echo 'lesson: old' >"$tstate/lessons/read/2026-01-01-old.yml"
+bash "$status" >"$work/status" || fail "agent-learning status"
+unread=$(find "$tstate/lessons" -maxdepth 1 -name '*.yml' | wc -l)
+if ((unread == 0)); then
+  if grep -q 'triage lessons' "$work/status"; then fail "status lists read lessons"; fi
+fi
+echo 'lesson: SECRETBODY' >"$tstate/lessons/2026-01-02-new.yml"
+bash "$status" >"$work/status" || fail "agent-learning status"
+grep -q "lessons nobody has read: $((unread + 1)) " "$work/status" || fail "status: $(cat "$work/status")"
+grep -qx '  2026-01-02-new.yml' "$work/status" || fail "status does not name the lesson"
+if grep -qE 'SECRETBODY|2026-01-01-old' "$work/status"; then fail "status shows a lesson's text or a read one"; fi
+rm -r "$tstate/lessons/2026-01-02-new.yml" "$tstate/lessons/read"
+
 # ---------------------------------------------------------------- 2. dedup and recurrence
 ntfy_message id2 "[FIRING:2] DiskAlmostFull on homeserver-gcp (+2 more)"
 triage drain
