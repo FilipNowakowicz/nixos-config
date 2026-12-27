@@ -149,6 +149,9 @@ in
         "${home}/trading/data/s004"
         "${home}/trading/data/s004-effort"
         "${home}/trading/data/astra"
+        "${home}/trading/data/s008"
+        "${home}/trading/data/s009"
+        "${home}/trading/data/s013"
         # anki-generator's card database lives outside Git (its docs/recovery.md).
         # Its workspace minus the live database, which prepareBackup copies safely.
         "${ankiLocal}/workspace"
