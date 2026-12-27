@@ -157,7 +157,7 @@ Important covered state:
   Bluetooth pairings, fingerprint enrollments, USBGuard state, Secure Boot PKI,
   machine-id, and SSH host identity.
 - Project work that exists only here: `~/trading/secrets`, the research
-  outputs in `~/trading/data/{s004,s004-effort,astra}`, and anki-generator's
+  outputs in `~/trading/data/{s004,s004-effort,astra,s008,s009,s013}`, and anki-generator's
   `local/` workspace, config, study profile, generation runs and reviews. Its live `state.sqlite3` is never read. The
   prepare step writes a verified SQLite copy to `local/restic-snapshot/`, and
   that copy is what gets backed up. To restore, place it as
