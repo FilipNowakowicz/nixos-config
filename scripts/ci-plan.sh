@@ -138,10 +138,11 @@ if [[ -n $changed_files ]]; then
   fi
 
   # The weekly update. main downloads and builds it itself (nixos-auto-update),
-  # so CI builds only the parts main would have to compile, not all of main.
-  if [[ $build_files == $'flake.lock\n' ]]; then
-    main_ci=false
+  # so CI builds the parts main would have to compile, some of which main-ci
+  # leaves out. When nothing else changed, that is enough without main-ci.
+  if grep -qx 'flake\.lock' <<<"$build_files"; then
     main_update=true
+    [[ $build_files != $'flake.lock\n' ]] || main_ci=false
   fi
 
   if grep -qE "${package_change}" <<<"$build_files"; then
