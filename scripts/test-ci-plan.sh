@@ -153,9 +153,14 @@ assert_contains "$flake_lock_output" "tests=true"
 assert_contains "$flake_lock_output" '{"name":"main-update"}'
 assert_not_contains "$flake_lock_output" '{"name":"main-ci"}'
 assert_contains "$flake_lock_output" '{"name":"homeserver-gcp"}'
-lock_and_more_output="$(run_plan $'flake.lock\nflake.nix')"
-assert_contains "$lock_and_more_output" '{"name":"main-ci"}'
-assert_not_contains "$lock_and_more_output" '{"name":"main-update"}'
+# A lock update pushed with fixes (as #812 was) needs both: main-ci leaves out
+# packages that only main compiles.
+for path in flake.nix hosts/homeserver-gcp/nginx.nix; do
+  lock_and_more_output="$(run_plan $'flake.lock\n'"$path")"
+  assert_contains "$lock_and_more_output" '{"name":"main-ci"}'
+  assert_contains "$lock_and_more_output" '{"name":"main-update"}'
+done
+assert_not_contains "$(run_plan $'flake.nix')" '{"name":"main-update"}'
 
 assert_contains "$flake_lock_output" '{"name":"quiet-shell-smoke","command":"smoke-quiet-shell","target":""}'
 
