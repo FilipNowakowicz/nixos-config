@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-28-brace-zsh-vars-before-colon
+date: 2026-12-28
+expires: 2027-03-28
+status: promoted
+agent: miner-claude
+scope: "global"
+type: "workflow-gotcha"
+route: "promote-hook"
+best_form: "hook"
+dedupe_key: "shell:zsh-colon-modifier-mangles-git-refspec"
+cost: "1 failed push in a compound command that also ran other steps"
+observation: "In zsh, an unbraced `$sha:refs/heads/branch` applies the `:r` modifier to the variable, leaving `<sha>efs/heads/branch`. The push then failed with a refspec that does not match anything."
+proposed_upgrade: "Add a PreToolUse Bash check that rejects an unbraced `$name:<modifier letter>` in git push or fetch refspecs and suggests `\"${name}:refs/...\"`. Also add one line under 'Shell commands' in agents/instructions.md: brace a variable that is followed by a colon."
+evidence: ["7d263b1f3e6e: `error: src refspec 70bf76c75d7a509eac015cb64676d30e80e667a0efs/heads/shots-1570 does not match any` / `failed to push some refs to 'github.com:FilipNowakowicz/tern.git'`"]
+targets: ["agents/instructions.md","the Nix module that manages Claude Code PreToolUse hooks"]
+resolved: 2026-12-28
+resolution: "Reproduced in zsh: `$c:refs/x` becomes `<c>efs/x`, and `:src/`, `:home/`, `:flake.nix`, `:agents/` and others are mangled too, inside double quotes as well. It is more common than the candidate says: saved Claude transcripts show it failing in seven sessions, mostly as `git show $rev:path`, several times reported as a success because a pipe hid the error. Added a deny to the global guard agents/hooks/agent-guard.sh, which both agents run: a git command with an unbraced `$name:` followed by a letter zsh treats as a modifier is stopped, and the message shows the braced form. Single-quoted text, letters zsh leaves alone (such as `$rev:docs`) and non-git commands pass. Self-test cases were added, and check-agent-sync.sh now also runs the self-tests in agents/hooks/, which CI did not run before. No prose was added to instructions.md, since the hook covers it. It takes effect on main after the next switch."

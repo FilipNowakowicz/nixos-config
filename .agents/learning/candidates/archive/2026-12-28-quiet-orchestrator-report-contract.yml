@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-28-quiet-orchestrator-report-contract
+date: 2026-12-28
+expires: 2027-03-28
+status: superseded
+agent: miner-claude
+scope: "global"
+type: "behavior-upgrade"
+route: "promote-skill"
+best_form: "skill"
+dedupe_key: "orchestration:verbose-progress-updates-and-subagent-reports"
+cost: "One session with 455 tool calls and about 845k output tokens; the user reported the orchestrator context as bloated"
+observation: "While orchestrating, the user asked for no progress updates, to be contacted only for approvals or questions, because the updates waste tokens and bloat context. They had also asked whether subagent output could be much less human-readable. This is about reporting format, separate from where project context is held."
+proposed_upgrade: "Add an orchestration skill with two rules. In orchestrator mode, stay silent except for approvals, questions and the final summary. Every subagent brief requires a short fixed-field report (status, PR or commit, verification run, blockers, decision needed), with long detail written to a file and only its path returned."
+evidence: ["7d263b1f3e6e: \"you don't have to update me on everything while you work i think that might also be wasting tokens right. just if you nede my approval or question do an mcp\"","7d263b1f3e6e: \"the output the agents give u can be way less human readable cause its only for your eyes\""]
+targets: ["agents/skills/"]
+resolved: 2026-12-28
+resolution: "Both halves already exist. The short fixed-field reports are built into agents/subagents/scout.md, builder.md and reviewer.md (#838), and a Stop hook checks the builder's report against GitHub (#839). The quiet rule is in the portfolio repo's AGENTS.md under 'Orchestrate by default' ('Stay quiet while working. No progress updates. Ask through the question tool'), which is where the user orchestrates, and in that project's memory. Another skill would duplicate them."
