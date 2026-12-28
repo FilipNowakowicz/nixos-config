@@ -13,6 +13,8 @@
 #   ResticRestoreCanaryStale — restore canary older than 2 d
 #   RestoreDrillStale — full-service restore drill older than ~100 d (quarterly + buffer)
 #   HeartbeatPingStale — external heartbeat ping older than 15 min
+#   EliaForecastStale — hourly capture older than 2 h, for 75 m, so that one
+#                       missed hour, or a boot after a long stop, stays quiet
 #
 # Note: CVE scanning is intentionally CI-only. vulnix loads the full NVD dataset
 # (~3 GB RSS) which OOMs the 3.8 GB homeserver-gcp host; the authoritative,
@@ -167,6 +169,18 @@ in
             annotations = {
               summary = "Heartbeat ping stale on {{ $labels.instance }}";
               description = "No successful external heartbeat ping has been recorded for more than 15 minutes.";
+            };
+          }
+          {
+            # hosts/homeserver-gcp/elia-forecast.nix. A wrong response fails
+            # its unit at once; this covers an outage and a timer that stopped.
+            alert = "EliaForecastStale";
+            expr = "(time() - elia_forecast_last_capture_timestamp_seconds) / 3600 > 2";
+            for = "75m";
+            labels.severity = "warning";
+            annotations = {
+              summary = "Elia's solar forecast is not being captured";
+              description = "The last good capture is {{ $value | printf \"%.1f\" }}h old. Every missed hour is lost for good. Check journalctl -u elia-forecast and elia-forecast.timer.";
             };
           }
           {

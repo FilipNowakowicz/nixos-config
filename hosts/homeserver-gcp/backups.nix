@@ -109,6 +109,7 @@ in
       # Only raw/: the refresh token beside it stays out of B2. After a restore,
       # connect the account again.
       "/var/lib/spotify-poller/raw"
+      "/var/lib/elia-forecast/raw"
     ];
     # Grafana keeps live SQLite state (grafana.db + WAL) in /var/lib/grafana/data.
     # Backing up the live file risks capturing a torn mid-write state, so emit a

@@ -45,6 +45,7 @@ in
     ./heartbeat.nix
     ./tailnet-presence.nix
     ./spotify-poller.nix
+    ./elia-forecast.nix
     ./fintrack-overview.nix
     ./phone-usage.nix
     ./audits.nix
@@ -199,6 +200,8 @@ in
       enable = true;
       ntfyTokenFile = config.sops.secrets.ntfy_token_homeserver.path;
     };
+
+    homeserverEliaForecast.enable = true;
 
     homeserverFintrackOverview = {
       enable = true;

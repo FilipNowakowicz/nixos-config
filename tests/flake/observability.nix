@@ -19,6 +19,7 @@ let
     "ResticCheckStale"
     "ResticRestoreCanaryStale"
     "HeartbeatPingStale"
+    "EliaForecastStale"
     "BlackboxProbeFailed"
     "TLSCertificateExpiresSoon"
     "BackupEvidenceMissing"
@@ -79,6 +80,7 @@ let
         job = "node";
         instance = "127.0.0.1:9100";
       };
+      eliaMetric = "elia_forecast_last_capture_timestamp_seconds";
       backupLabels = {
         job = "node";
         instance = "127.0.0.1:9100";
@@ -162,6 +164,36 @@ let
         input_series = [ ];
         alert_rule_test = [
           (alertTest "1m" "Watchdog" [ (expectAlert "Watchdog" { labels = { }; }) ])
+        ];
+      }
+      {
+        # One missed hour: the stamp of 0 m is replaced at 120 m, not at 60 m.
+        interval = "5m";
+        input_series = [ (series (lynisLabels // { __name__ = eliaMetric; }) "0x25 7800x11") ];
+        alert_rule_test = [
+          (alertTest "125m" "EliaForecastStale" [ ])
+          (alertTest "180m" "EliaForecastStale" [ ])
+        ];
+      }
+      {
+        # Never replaced: fires once it has been over 2 h old for 75 m.
+        interval = "5m";
+        input_series = [ (series (lynisLabels // { __name__ = eliaMetric; }) "0x60") ];
+        alert_rule_test = [
+          (alertTest "190m" "EliaForecastStale" [ ])
+          (alertTest "210m" "EliaForecastStale" [
+            {
+              exp_labels = lynisLabels // {
+                inherit (rulesByName.EliaForecastStale.labels) severity;
+              };
+              exp_annotations = {
+                inherit (rulesByName.EliaForecastStale.annotations) summary;
+                description =
+                  lib.replaceStrings [ "{{ $value | printf \"%.1f\" }}" ] [ "3.5" ]
+                    rulesByName.EliaForecastStale.annotations.description;
+              };
+            }
+          ])
         ];
       }
       {
