@@ -258,9 +258,10 @@ def report(repo, fetch, stale_days):
     return lines
 
 
+# Small pages: GitHub gives up on a query after about 10 seconds, and 50 of these took that long.
 OUTSIDE_QUERY = """query($after: String) {
   viewer { login }
-  search(query: "is:pr is:open archived:false author:@me -user:@me", type: ISSUE, first: 50, after: $after) {
+  search(query: "is:pr is:open archived:false author:@me -user:@me", type: ISSUE, first: 15, after: $after) {
     pageInfo { hasNextPage endCursor }
     nodes { ... on PullRequest {
       number title createdAt isDraft mergeable reviewDecision
