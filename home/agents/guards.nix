@@ -1,6 +1,7 @@
 # Guards for Claude Code and Codex in every repository, not only ~/nix: one
-# script (agents/hooks/agent-guard.sh) denies reading secret files and
-# commit, PR or issue texts with agent attribution. It is merged into each
+# script (agents/hooks/agent-guard.sh) denies reading secret files,
+# commit, PR or issue texts with agent attribution, and git arguments such as
+# $sha:refs/x that zsh would change. It is merged into each
 # CLI's user-level hook file, beside whatever hooks a repository adds.
 #
 # Both CLIs write those files themselves (permissions, trust state), so they

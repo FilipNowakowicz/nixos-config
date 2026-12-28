@@ -11,6 +11,9 @@
 #   deny  a commit, PR or issue text with agent attribution: a Co-Authored-By
 #         naming an agent or its vendor, Claude-Session:, "Generated with",
 #         or a claude.ai/code/session link. History stays single-author.
+#   deny  a git command with an unbraced $var:path or $var:refs/... whose first
+#         letter zsh reads as a modifier ($sha:refs/x becomes <sha>efs/x). The
+#         agents' shell is zsh; "${var}:path" means the same in bash and zsh.
 #   allow everything else (no output).
 #
 # Narrow on purpose: false silence beats nagging. It keys on the command name
@@ -64,6 +67,22 @@ check_attribution() { # $1=text
   emit "This commit, PR or issue text carries agent attribution (Co-Authored-By an agent, Claude-Session, \"Generated with\", or a claude.ai/code/session link). The user's rule is single-author history: remove those lines and run it again."
 }
 
+# The letters are those zsh applies as modifiers after `$name:`; others, such as
+# the d of $rev:docs, are left alone and pass. Single-quoted text never expands,
+# and only git is checked: elsewhere ($f:A in LaTeX) the text is rarely a mistake.
+zsh_modifier='\$[A-Za-z_][A-Za-z0-9_]*:[aAcefhlPqQrstuw]'
+
+check_zsh_modifier() { # $1=command
+  local text hit name
+  # Join continued lines, then drop single-quoted strings.
+  text=$(sed -E -e ':a' -e '/\\$/{N;s/\\\n/ /;ta' -e '}' <<<"$1" | sed -E "s/'[^']*'//g")
+  hit=$(grep -oE "(^|[;&|(\`[:space:]])git[[:space:]]([^;&|]*[^\\;&|])?$zsh_modifier" <<<"$text" | head -n 1) || true
+  if [[ -z $hit ]]; then return 0; fi
+  name=${hit##*\$}
+  name=${name%%:*}
+  emit "zsh reads the letter after \$$name: as a modifier and changes the value (\$sha:refs/x becomes <sha>efs/x), so git would get a wrong ref or path. Brace the variable: \"\${$name}:...\"."
+}
+
 check_bash() { # $1=command
   local cmd=$1 stmt word base i words file
   # Attribution: the whole text, heredoc bodies included, plus any message file.
@@ -73,6 +92,7 @@ check_bash() { # $1=command
       if [[ -n $file && $file != - && -r $file ]]; then check_attribution "$(head -c 200000 "$file")"; fi
     done < <(grep -oE '(-F|--file|--body-file)[ =][^ ;&|]+' <<<"$cmd" | sed -E 's/^(-F|--file|--body-file)[ =]//')
   fi
+  check_zsh_modifier "$cmd"
   # Secrets: each statement's command name and its plain-word arguments. Quoted
   # strings are dropped so that text mentioning a file is not a read of it.
   local dequoted
@@ -123,6 +143,8 @@ guard() {
   return 0
 }
 
+# The commands under test hold $variables on purpose.
+# shellcheck disable=SC2016
 self_test() {
   local script=$0 failed=0
   decision() { # $1=tool $2=tool_input json
@@ -174,6 +196,16 @@ self_test() {
   expect deny Bash "$(bash_ 'gh pr create --title T --body "🤖 Generated with [Claude Code](https://claude.com/claude-code)"')"
   expect allow Bash "$(bash_ 'git commit -m "Co-Authored-By: Jane Doe <jane@example.com>"')"
   expect allow Bash "$(bash_ 'git log --grep Claude-Session')"
+  expect deny Bash "$(bash_ 'git push -q origin HEAD:refs/heads/a $c:refs/heads/b 2>&1 | tail -1')"
+  expect deny Bash "$(bash_ 'cd ~/x; git show "$rev:src/a.py" | head')"
+  expect deny Bash "$(bash_ 'x=$(git show $r:flake.lock | jq .nodes)')"
+  expect deny Bash "$(bash_ $'git push origin \\\n  $sha:refs/heads/main')"
+  expect allow Bash "$(bash_ 'git push origin "${sha}:refs/heads/main"')"
+  expect allow Bash "$(bash_ 'git show $rev:docs/a.md')"
+  expect allow Bash "$(bash_ 'git show $rev:github/a.md')"
+  expect allow Bash "$(bash_ 'git log --format="$a:$b"')"
+  expect allow Bash "$(bash_ "bash -c 'git show \$rev:src/a.py'")"
+  expect allow Bash "$(bash_ 'git status; echo "a map $f:A to B"')"
   local tmp
   tmp=$(mktemp)
   printf 'Body\n\nCo-authored-by: Codex <codex@openai.com>\n' >"$tmp"

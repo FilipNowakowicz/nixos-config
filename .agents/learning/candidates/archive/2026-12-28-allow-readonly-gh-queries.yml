@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-28-allow-readonly-gh-queries
+date: 2026-12-28
+expires: 2027-03-28
+status: rejected
+agent: miner-claude
+scope: "global"
+type: "tooling-wish"
+route: "implement-fix"
+best_form: "hook"
+dedupe_key: "permissions:readonly-gh-queries-require-approval"
+cost: "10 rejected calls out of 22 tool calls in one session"
+observation: "A read-only question about CI and PR comments (\"post nothing ... Use gh\") had its gh calls rejected for approval, including `gh pr view`, `gh pr checks` and `gh api repos/...`. Compound and `for` loop variants were rejected too."
+proposed_upgrade: "First confirm which permission mode and settings that session ran under, in case the restriction was deliberate. If it was not, add allow rules for read-only gh subcommands (`gh pr view`, `gh pr checks`, `gh pr diff`, `gh issue view`, `gh run view`, `gh run list`) to the Nix-managed Claude settings. Do not allow `gh api` wholesale, since it can write. If a wrapper or hook is needed, make it permit only GET requests."
+evidence: ["c1f97601a62e: `gh pr view 414 -R marmotdata/marmot --json title,state,...` -> \"This command requires approval\"","c1f97601a62e: `gh pr checks 414 -R marmotdata/marmot` -> \"This command requires approval\"","c1f97601a62e: `for s in alexbelgium/hassio-addons:3468 ...` -> \"A variable in braces in this command can't be checked before it runs\""]
+targets: ["the Nix module that manages Claude Code settings (permissions.allow)"]
+resolved: 2026-12-28
+resolution: "The candidate asked to confirm the permission mode first, and that settles it. Session c1f97601a62e was a single non-interactive run (entrypoint sdk-cli) in permission mode `default`. The installed `claude` launcher (home/agents/claude.nix) always passes --dangerously-skip-permissions, and every other saved session in the agent-credits and portfolio projects ran in bypassPermissions. So this was one run started without the usual flag, not a gap in the managed settings, and normal sessions do not get these prompts. Allow rules would add configuration for a case seen once."
