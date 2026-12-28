@@ -85,6 +85,7 @@ let
           "/var/lib/restic-backup-canary"
           "/var/lib/restic-staging/adguardhome"
           "/var/lib/spotify-poller/raw"
+          "/var/lib/elia-forecast/raw"
         ])
         (require (
           lib.intersectLists tokenPaths backup.paths == [ ]
@@ -131,6 +132,12 @@ in
     homeserver-spotify-poller = pkgs.runCommand "homeserver-spotify-poller" { } ''
       cp ${./spotify-poller}/*.py .
       ${lib.getExe pkgs.python3} test_poll.py
+      touch "$out"
+    '';
+
+    homeserver-elia-forecast = pkgs.runCommand "homeserver-elia-forecast" { } ''
+      cp ${./elia-forecast}/*.py .
+      ${lib.getExe pkgs.python3} test_capture.py
       touch "$out"
     '';
 

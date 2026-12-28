@@ -20,9 +20,10 @@ Status: **active** — deployed on GCP and accessible via Tailscale.
 - **Attic binary cache** — `atticd` behind nginx on HTTPS port 8443
   (tailnet-only), chunks in GCS; see [Binary cache](#binary-cache)
 - **Spotify poller** — keeps Spotify's recently played tracks for fintrack (see [Spotify poller](#spotify-poller))
+- **Elia forecast** — keeps every hourly version of Belgium's solar forecast (see [Elia forecast](#elia-forecast))
 - **fintrack overview** — serves the finance overview page fintrack uploads, tailnet-only on HTTPS port 8444 (see [fintrack overview](#fintrack-overview))
 - **Phone usage records** — takes uploads from the owner's phone on the same port, for fintrack to collect (see [Phone usage records](#phone-usage-records))
-- **Restic/B2** — off-site backups to Backblaze B2 (`/var/lib/grafana`, staged AdGuard state, raw Spotify responses, and a restore canary)
+- **Restic/B2** — off-site backups to Backblaze B2 (`/var/lib/grafana`, staged AdGuard state, raw Spotify responses, Elia forecast captures, and a restore canary)
 - **GCE snapshots** — daily 7-day boot disk snapshots for fast provider-local rollback
 
 ## Architecture
@@ -226,6 +227,28 @@ the last 50 plays. The laptop side is fintrack in
   but the daily GCE boot-disk snapshots cover the whole disk, so it is in those.
 - **Check** — `systemctl start spotify-poller` runs it now;
   `journalctl -u spotify-poller` shows refusals and skipped outages.
+
+## Elia forecast
+
+`elia-forecast` (`elia-forecast.nix`, `elia-forecast/capture.py`) saves Elia's
+near-real-time solar forecast for Belgium (open data `ods210`, no login) at
+xx:12 UTC. Elia overwrites it and nobody keeps the old versions, so a missed
+hour is lost for good.
+
+- **Files** — `/var/lib/elia-forecast/raw/<UTC time>.json.gz`, never changed or
+  deleted, 20 to 35 KB each (about 250 MB a year). The first line is JSON with
+  `captured_at` (this host's clock), `server_date` and `url`; the rest is the
+  response body unchanged: the national total from 6 hours back to about 10
+  days ahead. `zcat FILE | tail -n +2 | jq .` shows the rows.
+- **Access** — `user` is in the `elia-forecast` group and can copy `raw/` with
+  rsync, no sudo.
+- **Alerts** — each run tries up to four times within 20 minutes, until a
+  response has every expected field and row. Incomplete ones are stored too; if
+  no good one follows, the unit fails (`SystemdUnitFailed`). An outage, or a
+  timer that stopped, raises `EliaForecastStale` when the last good capture is
+  over 3 hours old; one missed hour stays quiet.
+- **Check** — `systemctl start elia-forecast` captures now;
+  `journalctl -u elia-forecast` shows each file.
 
 ## fintrack overview
 
