@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-30-codex-sandbox-network-github-loopback
+date: 2026-12-30
+expires: 2027-03-30
+status: rejected
+agent: miner-claude
+scope: "repo"
+type: "policy-gap"
+route: "implement-fix"
+best_form: "invariant"
+dedupe_key: "codex-sandbox:network-policy-blocks-github-api-and-loopback"
+cost: "At least 7 failed compound calls across 7 Codex sessions, plus escalation helpers rebuilt in each"
+observation: "Codex's default sandbox blocks api.github.com and 127.0.0.1. Six OSS-preparation sessions, whose task requires reading GitHub, each had a compound command fail on the first gh call, so the local reads chained with it were lost too. A repair session could not run its server tests over loopback and had to build an escalation helper. This is a sandbox domain block, which is distinct from the known approval prompts for read-only gh."
+proposed_upgrade: "In the Nix-managed Codex config, decide the sandbox network policy explicitly. Allow GitHub API reads and loopback for local test servers, if Codex's policy can express that without opening general network access or GitHub writes, and add a check on the generated config. If it cannot, add one line to agents/instructions.md telling Codex to request escalation for gh and loopback tests up front, and to keep those calls separate from local reads."
+evidence: ["939092dee06b: 'Network access to \"api.github.com\" was blocked: domain is not on the allowlist for the current sandbox mode.'","1b541c118f2d, a4562a72196c, 079f17bd30a4, 4bf6b1ce3671, f3eb6c9e62ce: the same api.github.com block","5871e6f251c1: 'Network access to \"127.0.0.1\" was blocked: local/private network addresses are blocked by the sandbox policy.'"]
+targets: ["Codex config module in the nix flake","agents/instructions.md"]
+resolved: 2026-12-30
+resolution: "The block is real in the four sessions read in detail (939092dee06b, f3eb6c9e62ce, 4bf6b1ce3671, 5871e6f251c1), but it is not the default the candidate describes. The nix wrapper runs Codex unsandboxed unless a caller passes -s; these runs came from one session's own launcher with `-s workspace-write`. Nix manages no Codex network policy to put an invariant on. Each session lost about one call, then got GitHub or loopback access through an escalation request. The remedy belongs in that launcher's prompt, not in config or global prose for every repo."

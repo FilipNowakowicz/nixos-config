@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-30-codex-commit-signing-passphrase
+date: 2026-12-30
+expires: 2027-03-30
+status: rejected
+agent: miner-claude
+scope: "repo"
+type: "repo-fix"
+route: "implement-fix"
+best_form: "doc"
+dedupe_key: "codex-sandbox:ssh-commit-signing-cannot-reach-agent"
+cost: "Blocked commits in 2 sessions"
+observation: "Two Codex sessions finished and tested fixes, then `git commit` failed because signing tried to load the passphrase-protected SSH key with no askpass or usable agent. The finished work could not be committed at that step. This is on the local workstation, not the known gcp-agent signing problem."
+proposed_upgrade: "Find out why Codex commands cannot use the loaded signing agent (SSH_AUTH_SOCK not passed, socket blocked by the sandbox, or key not loaded). Fix that in the Nix-managed config. If signing from the sandbox should not be possible, document the required path (request escalation for the commit) in agents/instructions.md. Do not let agents disable signing."
+evidence: ["4bf6b1ce3671: 'ssh_askpass: exec(): No such file or directory? Load key \"/home/user/.ssh/id_ed25519\": incorrect passphrase supplied to decrypt private key? fatal: failed to write commit object'","f3eb6c9e62ce: the same error on committing in h-yasna.rs"]
+targets: ["Codex config module in the nix flake","agents/instructions.md"]
+resolved: 2026-12-30
+resolution: "The errors reproduce in the logs, but the premise does not hold. There is no Nix-managed sandbox setting to fix: home/agents/codex.nix runs Codex without a sandbox unless the caller passes -s, and one orchestrating session launched these runs with `-s workspace-write`. The work was not stuck either: in 4bf6b1ce3671 and f3eb6c9e62ce the same commits were signed on an escalated retry (92d75fb, a33d799, 3741fd9). Keeping sandboxed code away from the signing agent is reasonable, and saving one retry in an opt-in mode does not justify a line in the global instructions every session loads."

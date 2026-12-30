@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2026-12-30-codex-sandbox-uv-cache-writable
+date: 2026-12-30
+expires: 2027-03-30
+status: rejected
+agent: miner-claude
+scope: "repo"
+type: "repo-fix"
+route: "implement-fix"
+best_form: "invariant"
+dedupe_key: "codex-sandbox:uv-cache-read-only"
+cost: "Failed uv runs and per-session workarounds in 2 projects"
+observation: "Inside the Codex sandbox ~/.cache/uv is read-only, so `uv run` fails to take its lock, even with --offline --no-project. The global instructions require uv for all Python commands. One agent worked around it with UV_CACHE_DIR=$PWD/.uv-cache, which leaves a cache inside the worktree; another probed writability first."
+proposed_upgrade: "Make the uv cache usable under the Nix-managed Codex sandbox, either by adding it as a writable root or by setting UV_CACHE_DIR to a sandbox-writable location outside the checkout. Check the generated config for it. A shared writable cache lets sandboxed code affect later unsandboxed runs, so a separate Codex-only cache directory is the safer choice."
+evidence: ["f4112788c0cc: 'error: Could not acquire lock ... Read-only file system (os error 30) at path \"/home/user/.cache/uv/.tmpCdSbuQ\"'","5871e6f251c1: 'test -w ~/.cache/uv && echo writable' followed by 'env UV_CACHE_DIR=$PWD/.uv-cache ... uv run'"]
+targets: ["Codex config module in the nix flake"]
+resolved: 2026-12-30
+resolution: "The error is real, but the main evidence (f4112788c0cc) is a run launched with `-s read-only`, where no path is writable, so neither proposed fix would help. In workspace-write runs the caller chose the sandbox and can grant or redirect a cache itself; 5871e6f251c1 set UV_CACHE_DIR in its first command and carried on. Forcing a separate cache in the wrapper would also give escalated uv runs a cold cache, and one under /tmp would use RAM. Not worth that for a few opt-in runs from one orchestrating session."
