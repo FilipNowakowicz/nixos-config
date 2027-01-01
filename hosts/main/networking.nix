@@ -248,7 +248,16 @@ in
     # start job. Whichever starts second, the rule-order check above
     # (tailscaled's postStart, or tailscale-bypass-routing) reconnects Mullvad
     # if its rules landed behind tailscaled's.
-    mullvad-daemon.postStart = lib.mkAfter "${tailscaleBypassRules} || true";
+    #
+    # Only with tailscale0 already up, as on a later restart of Mullvad: at
+    # boot tailscaled waits for this unit (through network-online.target), so
+    # the script's wait for the interface could only run out, holding up
+    # tailscaled and everything behind it for 5 s.
+    mullvad-daemon.postStart = lib.mkAfter ''
+      if ${pkgs.iproute2}/bin/ip link show tailscale0 >/dev/null 2>&1; then
+        ${tailscaleBypassRules} || true
+      fi
+    '';
 
     # The early-boot blocker puts Mullvad's firewall in its blocking state. At
     # boot the daemon replaces that once it starts; run against a live daemon
