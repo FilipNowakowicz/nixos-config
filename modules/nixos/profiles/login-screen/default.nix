@@ -75,13 +75,22 @@ let
       );
   defaultTheme = (import ../../../../home/theme/active.nix).name;
 
+  keepScreen = pkgs.runCommandCC "keep-screen" { } ''
+    mkdir -p $out/bin
+    $CC -O2 -Wall -Wextra -Werror ${./keep-screen.c} -o $out/bin/keep-screen
+  '';
+
   loginUi = pkgs.writeShellScript "login-ui" ''
     echo "$LOGIN_THEME" >${shownFlag}
     ${pkgs.quickshell}/bin/qs -p ${quietShell}/share/quiet-shell/greeter.qml
     # Hyprland switches the panel off when it exits, a second of black with the
     # backlight flashing. After a login the desktop takes over the picture, so
     # end it without that. Its launcher goes too, or it would start it again.
+    # keep-screen does both and keeps the picture up; the rest is in case it fails.
     if [[ -e ${launchedFlag} ]]; then
+      ${pkgs.util-linux}/bin/kill -USR1 \
+        -q "$(${pkgs.procps}/bin/pgrep -n -u "$UID" '^[.]?Hyprland')" "$KEEP_SCREEN_PID" &&
+        ${pkgs.coreutils}/bin/sleep 1
       exec ${pkgs.procps}/bin/pkill -KILL -u "$UID" '^[.]?(start-hyprland|Hyprland)'
     fi
     exec ${pkgs.hyprland}/bin/hyprctl dispatch 'hl.dsp.exit()'
@@ -121,7 +130,7 @@ let
       # belongs to one (portals, Sunshine) while the screen is trying to draw.
       export HYPRLAND_NO_SD_TARGET=1
       # The shell would report on the tty that it was killed (loginUi).
-      { systemd-cat -t login-screen start-hyprland -- -c ${./greeter.lua} || true; } 2>/dev/null
+      { systemd-cat -t login-screen ${keepScreen}/bin/keep-screen start-hyprland -- -c ${./greeter.lua} || true; } 2>/dev/null
 
       # Leaving without a login means the screen broke. greetd would give up for
       # good then, so ask for the password in text instead.

@@ -152,6 +152,8 @@ in
             # The login screen is killed: nothing of it may stay or start again.
             machine.wait_until_fails("pgrep -u greeter '[Hh]yprland'", timeout=timedelta(seconds=20))
             machine.fail("journalctl -b -t login-screen | grep 'exit not-cleanly'")
+            # Else a black frame shows before the desktop's first one.
+            machine.succeed("journalctl -b -t login-screen | grep 'keeping the screen: [1-9]'")
 
         def log_out():
             # As the shell's menu does it, once the desktop answers: a session

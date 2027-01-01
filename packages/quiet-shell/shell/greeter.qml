@@ -52,7 +52,8 @@ ShellRoot {
         command: ["touch", root.launchedFlag]
         onExited: Greetd.launch([Quickshell.env("LOGIN_SESSION"), ">/dev/null", "2>&1"])
     }
-    Timer { id: fade; interval: 260; onTriggered: leave.running = true }
+    // Past the fade below: the last picture drawn stays up until the desktop is there.
+    Timer { id: fade; interval: 360; onTriggered: leave.running = true }
 
     Connections {
         target: Greetd
