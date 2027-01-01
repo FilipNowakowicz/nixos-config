@@ -16,6 +16,7 @@ let
   stateDir = "/run/login-screen";
   passwordFlag = "${stateDir}/password";
   launchedFlag = "${stateDir}/launched";
+  shownFlag = "${stateDir}/shown";
   themeFile = "/run/login-theme/name";
   startSession = "${pkgs.hyprland}/bin/start-hyprland";
 
@@ -49,6 +50,7 @@ let
   defaultTheme = (import ../../../../home/theme/active.nix).name;
 
   loginUi = pkgs.writeShellScript "login-ui" ''
+    ${pkgs.coreutils}/bin/touch ${shownFlag}
     ${pkgs.quickshell}/bin/qs -p ${quietShell}/share/quiet-shell/greeter.qml
     # Hyprland switches the panel off when it exits, a second of black with the
     # backlight flashing. After a login the screen has already faded to black, so
@@ -226,6 +228,21 @@ in
           script = "xargs -a ${preloadFiles} cat > /dev/null";
         };
 
+        # After a login the kernel shows its console until the desktop draws, about
+        # a second. The splash is still in there and would flash up again: blank it
+        # once the login screen covers it.
+        login-screen-blank-console = {
+          description = "Blank the console behind the login screen";
+          unitConfig.StartLimitIntervalSec = 0;
+          serviceConfig.Type = "oneshot";
+          script = ''
+            [ -e /dev/fb0 ] || exit 0
+            sleep 1
+            IFS=, read -r _ height </sys/class/graphics/fb0/virtual_size
+            head -c $((height * $(cat /sys/class/graphics/fb0/stride))) /dev/zero >/dev/fb0
+          '';
+        };
+
         # Runs as the user: nothing privileged reads a file they control.
         login-theme = {
           description = "Tell the login screen which theme is in use";
@@ -245,10 +262,18 @@ in
           '';
         };
       };
-      paths.login-theme = {
-        description = "Follow theme switches for the login screen";
-        wantedBy = [ "multi-user.target" ];
-        pathConfig.PathChanged = themeState;
+      paths = {
+        login-theme = {
+          description = "Follow theme switches for the login screen";
+          wantedBy = [ "multi-user.target" ];
+          pathConfig.PathChanged = themeState;
+        };
+        login-screen-blank-console = {
+          description = "Wait for the login screen to cover the console";
+          wantedBy = [ "greetd.service" ];
+          before = [ "greetd.service" ];
+          pathConfig.PathChanged = shownFlag;
+        };
       };
     };
   };

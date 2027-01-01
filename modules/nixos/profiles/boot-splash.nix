@@ -24,6 +24,23 @@ let
       -e 's|^WatermarkVerticalAlignment=.*|WatermarkVerticalAlignment=.44|' \
       ${pkgs.plymouth}/share/plymouth/themes/spinner/spinner.plymouth > "$dir/quiet.plymouth"
   '';
+
+  # The splash without its spinner, as raw pixels for a 1920x1080 console.
+  # Plymouth puts an image at a share of the space left around it.
+  still =
+    let
+      at = share: size: toString (builtins.floor (share * (size - 128)));
+    in
+    pkgs.runCommandLocal "splash-still" { nativeBuildInputs = [ pkgs.imagemagick ]; } ''
+      magick -size 1920x1080 xc:black \
+        ${theme}/share/plymouth/themes/quiet/watermark.png \
+        -geometry +${at 0.5 1920}+${at 0.44 1080} -composite -depth 8 BGRA:$out
+    '';
+  showStill = pkgs.writeShellScript "show-splash-still" ''
+    fb=/sys/class/graphics/fb0
+    [[ $(<$fb/virtual_size) == 1920,1080 && $(<$fb/stride) == 7680 ]] || exit 0
+    ${pkgs.coreutils}/bin/cat ${still} >/dev/fb0
+  '';
 in
 {
   boot = {
@@ -58,11 +75,15 @@ in
   };
 
   systemd.services = {
-    # Leave the last frame up until the login screen draws over it.
-    plymouth-quit.serviceConfig.ExecStart = [
-      ""
-      "-${lib.getExe' config.boot.plymouth.package "plymouth"} quit --retain-splash"
-    ];
+    # Between the splash and the login screen nothing draws for about a second, and
+    # the kernel shows its console again, whatever it holds. Put the splash there.
+    plymouth-quit.serviceConfig = {
+      ExecStartPre = "-${showStill}";
+      ExecStart = [
+        ""
+        "-${lib.getExe' config.boot.plymouth.package "plymouth"} quit --retain-splash"
+      ];
+    };
     # Started by a path unit for every password question, however many there are.
     systemd-ask-password-plymouth.unitConfig.StartLimitIntervalSec = 0;
   };
