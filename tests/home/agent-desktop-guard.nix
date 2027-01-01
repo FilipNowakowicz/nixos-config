@@ -98,7 +98,7 @@ pkgs.runCommand "agent-desktop-guard-tests"
     ${pkgs.lib.getExe merge} "$s" "$g" ${filter}
     ${pkgs.lib.getExe merge} "$s" "$g" ${filter}
     jq -e '
-      .env == {KEEP: "1", AGENT_DESKTOP_HOST_APPROVAL: "client-takeover"}
+      .env == {KEEP: "1", AGENT_DESKTOP_HOST_APPROVAL: "client-takeover", AGENT_DESKTOP_SYSTEMD_SCOPE: "1"}
       and .model == "opus"
       and .hooks.Stop[0].hooks[0].command == "keep-awake stop"
       and ([.hooks.PreToolUse[] | select(.matcher == "Edit")] | length) == 1
