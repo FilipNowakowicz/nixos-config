@@ -73,6 +73,8 @@ if [[ ${1:-} == --self-test ]]; then
     echo "mine.sh self-test: no reason logged" >&2; exit 1
   }
   expect "out of usage for too long" 1 80 1 "$limit"
+  expect "offline" 75 30 1 '{"is_error":true,"api_error_status":null,"result":"API Error: Can'"'"'t reach the API server (EAI_AGAIN)"}'
+  expect "out of time" 75 30 124 ''
   expect "another error" 1 30 1 '{"is_error":true,"api_error_status":401,"result":"Invalid token"}'
   expect "no output" 1 30 1 ''
   # last-mined is when the pass began, so what a session writes while the miner
@@ -186,7 +188,7 @@ system="You read a digest of coding-agent sessions and file learning candidates 
 printf '%s\n' "$system" >"$run/miner-system.md"
 tokens_in=null tokens_out=null cost=null
 mine_codex() {
-  codex exec ${miner_model:+-m "$miner_model"} -s read-only --ephemeral \
+  timeout 10m codex exec ${miner_model:+-m "$miner_model"} -s read-only --ephemeral \
     --skip-git-repo-check -C "$run" --json \
     -c "model_instructions_file=\"$run/miner-system.md\"" \
     --output-schema "$prompts/miner-schema.json" -o "$run/miner.json" - \
@@ -196,12 +198,14 @@ mine_codex() {
   tokens_in=$(jq '.input_tokens // null' <<<"${usage:-null}")
   tokens_out=$(jq '.output_tokens // null' <<<"${usage:-null}")
 }
+# Returns the CLI's status: 124 when it ran out of time. A pass takes about a
+# minute, but offline Claude Code keeps trying for 24 before it gives up.
 mine_claude() {
   use_claude_token
-  claude -p --model "${AGENT_LEARNING_CLAUDE_MINER_MODEL:-sonnet}" --tools "" \
+  timeout 10m claude -p --model "${AGENT_LEARNING_CLAUDE_MINER_MODEL:-sonnet}" --tools "" \
     --disable-slash-commands --strict-mcp-config --system-prompt "$system" \
     --no-session-persistence --output-format json --json-schema "$(cat "$prompts/miner-schema.json")" \
-    <"$run/miner-prompt.md" 2>"$run/miner-claude.log" >"$run/miner-claude.json" || return 1
+    <"$run/miner-prompt.md" 2>"$run/miner-claude.log" >"$run/miner-claude.json" || return
   claude_structured <"$run/miner-claude.json" >"$run/miner.json" || return 1
   tokens_in=$(jq '.usage | (.input_tokens + .cache_read_input_tokens + .cache_creation_input_tokens)' "$run/miner-claude.json")
   tokens_out=$(jq '.usage.output_tokens' "$run/miner-claude.json")
@@ -220,11 +224,14 @@ if [[ $miner == codex ]] && command -v codex >/dev/null && mine_codex; then
   agent=codex
 else
   [[ $miner != codex ]] || log "codex miner failed (see $run); falling back to claude. codex: $(codex_error)"
-  if ! mine_claude; then
+  rc=0
+  mine_claude || rc=$?
+  if ((rc)); then
     log "claude miner failed (see $run). claude: $(claude_error)"
     if [[ -z $replay ]] && (($(date +%s) - since < 3 * 86400)) &&
-      jq -e '.api_error_status == 429' "$run/miner-claude.json" >/dev/null 2>&1; then
-      log "out of usage; the same sessions are mined on the next try"
+      { ((rc == 124)) || jq -e '.api_error_status == 429 or ((.result | strings) | test("reach the API server"))' \
+        "$run/miner-claude.json" >/dev/null 2>&1; }; then
+      log "out of usage or offline; the same sessions are mined on the next try"
       # The reason is logged; hourly tries must not push out the kept runs.
       rm -rf "$run"
       trap - EXIT
