@@ -55,6 +55,11 @@
   programs.zsh.enable = lib.mkDefault true;
   users.defaultUserShell = pkgs.zsh;
 
+  # Where a host runs unpatched binaries (programs.nix-ld), manylinux wheels may
+  # expect libexpat from the system (rasterio's GDAL does), and the NixOS default
+  # set leaves it out.
+  programs.nix-ld.libraries = [ pkgs.expat ];
+
   # ── System Packages ────────────────────────────────────────────────────────
   environment.systemPackages = with pkgs; [
     curl

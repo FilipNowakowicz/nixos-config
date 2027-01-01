@@ -225,6 +225,20 @@ in
       ) "Give the writer its own directory outside the owner's managed one: ${formatList violations}";
   };
 
+  # Without it `import rasterio` from a PyPI wheel fails on libexpat.so.1, and an
+  # agent hunts for a store path to put in LD_LIBRARY_PATH (2027-01-01).
+  nixLdProvidesExpat = {
+    name = "nix-ld provides libexpat to Python wheels";
+    check =
+      cfg:
+      let
+        nixLd = cfg.programs.nix-ld;
+      in
+      require (
+        !nixLd.enable || lib.any (p: lib.getName p == "expat") nixLd.libraries
+      ) "programs.nix-ld.libraries must include expat (set in modules/nixos/profiles/base.nix)";
+  };
+
   # A path unit fails for good once the unit it starts hits its start limit
   # (default: five starts in ten seconds), and nothing starts it again until a
   # reset-failed or reboot. A burst of writes does that to a quick oneshot: on
