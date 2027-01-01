@@ -1,13 +1,19 @@
 import QtQuick
 import QtQuick.Layouts
+import Quickshell
 import Quickshell.Services.Pipewire
 
 Item {
     id: root
     // The unsaved network waiting for a password, if any.
-    property string asking: ""
+    property var asked: null
+    // A weak network can miss a scan, and its password field must outlive that.
+    readonly property var networks: {
+        const found = kind === "wifi" && Sys.state.wifi ? Sys.state.wifi.networks : [];
+        return asked && !found.some(n => n.name === asked.name) ? found.concat([asked]) : found;
+    }
     onKindChanged: {
-        asking = "";
+        asked = null;
         if (kind === "wifi") Sys.rescanWifi();
         if (kind === "bluetooth") Sys.scanBluetooth();
         if (kind === "mullvad") Sys.loadCountries();
@@ -131,47 +137,51 @@ Item {
 
         // Wi-Fi
         Repeater {
-            model: root.kind === "wifi" && Sys.state.wifi ? Sys.state.wifi.networks : []
+            // Keyed by name, so a new signal reading updates a row instead of rebuilding
+            // it, which would throw away a half-typed password.
+            model: ScriptModel { values: root.networks.map(n => n.name) }
             ColumnLayout {
                 id: network
-                required property var modelData
-                readonly property bool enterprise: modelData.security.includes("802.1X")
-                readonly property bool joining: Sys.joining === modelData.name
-                readonly property bool needsPassword: !modelData.known && modelData.security !== ""
+                required property string modelData
+                readonly property var info: root.networks.find(n => n.name === modelData)
+                    ?? { name: modelData, active: false, signal: 0, security: "", known: false }
+                readonly property bool enterprise: info.security.includes("802.1X")
+                readonly property bool joining: Sys.joining === info.name
+                readonly property bool needsPassword: !info.known && info.security !== ""
                 Layout.fillWidth: true
                 spacing: 0
                 DetailRow {
                     Layout.fillWidth: true
-                    name: network.modelData.name
-                    title: network.modelData.name
+                    name: network.info.name
+                    title: network.info.name
                     note: network.joining ? "Joining…"
-                        : network.modelData.active ? "Connected"
+                        : network.info.active ? "Connected"
                         : network.needsPassword && network.enterprise ? "Needs setup"
-                        : network.modelData.signal + "%"
+                        : network.info.signal + "%"
                     locked: network.needsPassword
-                    selected: network.modelData.active
+                    selected: network.info.active
                     busy: network.joining
                     // One join at a time, so the rest wait for it to finish.
                     opacity: Sys.joining === "" || network.joining ? 1 : 0.5
                     onClicked: {
-                        if (network.modelData.active || Sys.joining !== "") return;
+                        if (network.info.active || Sys.joining !== "") return;
                         if (network.needsPassword && network.enterprise) {
                             Sys.openNetworkSettings();
                         } else if (network.needsPassword) {
-                            root.asking = network.modelData.name;
+                            root.asked = network.info;
                             password.ask();
                         } else {
-                            Sys.joinWifi(network.modelData.name);
+                            Sys.joinWifi(network.info.name);
                         }
                     }
                 }
                 PasswordRow {
                     id: password
-                    visible: root.asking === network.modelData.name
+                    visible: root.asked !== null && root.asked.name === network.info.name
                     Layout.fillWidth: true
-                    network: network.modelData.name
-                    onCancelled: { root.asking = ""; Ui.refocus(); }
-                    onSubmitted: value => { root.asking = ""; Ui.refocus(); Sys.joinWifi(network.modelData.name, value); }
+                    network: network.info.name
+                    onCancelled: { root.asked = null; Ui.refocus(); }
+                    onSubmitted: value => { root.asked = null; Ui.refocus(); Sys.joinWifi(network.info.name, value); }
                 }
             }
         }
