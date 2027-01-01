@@ -112,8 +112,9 @@ hl.config({ render = { cm_auto_hdr = 0 } })
 hl.config({ misc = {
 	vrr = 2,
 	-- Before the wallpaper unit draws, or while a theme switch restarts it, show the
-	-- theme's background instead of a random default wallpaper.
-	disable_hyprland_logo = true,
+	-- theme's background instead of a random default wallpaper. After a login that is
+	-- the wallpaper itself (modules/nixos/profiles/login-screen).
+	disable_hyprland_logo = os.getenv("HYPRLAND_BACKGROUND") == nil,
 	force_default_wallpaper = 0,
 	disable_splash_rendering = true,
 	background_color = colors.background,

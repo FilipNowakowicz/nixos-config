@@ -1,0 +1,112 @@
+--- a/src/output/Monitor.cpp
++++ b/src/output/Monitor.cpp
+@@ -27,6 +27,8 @@
+ #include "../protocols/core/Compositor.hpp"
+ #include "../protocols/core/DataDevice.hpp"
+ #include "../render/Renderer.hpp"
++#include "../render/OpenGL.hpp"
++#include "../render/Renderbuffer.hpp"
+ #include "../ipc/s2/S2.hpp"
+ #include "../managers/screenshare/ScreenshareManager.hpp"
+ #include "../animation/AnimationManager.hpp"
+@@ -119,6 +121,11 @@
+ 
+     m_zoomAnimProgress->setValueAndWarp(0.F);
+     m_zoomAnimFrameCounter = 0;
++    // The screen does not zoom in on a picture that is already there
++    if (const char* path = std::getenv("HYPRLAND_BACKGROUND"); path && *path) {
++        m_zoomAnimProgress->setValueAndWarp(1.F);
++        m_zoomAnimFrameCounter = 5;
++    }
+ 
+     g_pEventLoopManager->doLater([] {
+         State::Workspace::placementController()->ensurePersistentWorkspacesPresent(
+@@ -2582,6 +2589,56 @@
+     ;
+ }
+ 
++// The first buffer goes on screen empty, a quarter of a second before the first
++// frame. Put the picture the login screen ended on into it.
++static void paintHandover(SP<Aquamarine::IBuffer> buffer, uint32_t format) {
++    const char* path = std::getenv("HYPRLAND_BACKGROUND");
++    if (!path || !*path || !buffer || !g_pHyprRenderer || !Render::GL::g_pHyprOpenGL)
++        return;
++
++    const auto SURFACE = cairo_image_surface_create_from_png(path);
++    const int  W = cairo_image_surface_get_width(SURFACE), H = cairo_image_surface_get_height(SURFACE);
++    const auto RB = W > 0 && H > 0 ? g_pHyprRenderer->getOrCreateRenderbuffer(buffer, format) : nullptr;
++    if (!RB) {
++        cairo_surface_destroy(SURFACE);
++        return;
++    }
++
++    // cairo has blue first, GLES takes red first
++    const auto            DATA   = cairo_image_surface_get_data(SURFACE);
++    const auto            STRIDE = cairo_image_surface_get_stride(SURFACE);
++    std::vector<uint32_t> pixels(sc<size_t>(W) * H);
++    for (int y = 0; y < H; ++y) {
++        const auto* row = rc<const uint32_t*>(DATA + sc<size_t>(y) * STRIDE);
++        for (int x = 0; x < W; ++x) {
++            pixels[sc<size_t>(y) * W + x] = 0xFF000000U | ((row[x] & 0xFFU) << 16) | (row[x] & 0xFF00U) | ((row[x] >> 16) & 0xFFU);
++        }
++    }
++    cairo_surface_destroy(SURFACE);
++
++    Render::GL::CFramebufferBindingGuard bindings{Render::GL::g_pHyprOpenGL};
++    RB->bind();
++
++    GLuint     tex = 0, fb = 0;
++    GLint      oldTex   = 0;
++    const bool SCISSORS = glIsEnabled(GL_SCISSOR_TEST);
++    glGetIntegerv(GL_TEXTURE_BINDING_2D, &oldTex);
++    glGenTextures(1, &tex);
++    glBindTexture(GL_TEXTURE_2D, tex);
++    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, W, H, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
++    glGenFramebuffers(1, &fb);
++    glBindFramebuffer(GL_READ_FRAMEBUFFER, fb);
++    glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
++    glDisable(GL_SCISSOR_TEST);
++    glBlitFramebuffer(0, 0, W, H, 0, 0, sc<int>(buffer->size.x), sc<int>(buffer->size.y), GL_COLOR_BUFFER_BIT, GL_LINEAR);
++    glFinish();
++    if (SCISSORS)
++        glEnable(GL_SCISSOR_TEST);
++    glBindTexture(GL_TEXTURE_2D, oldTex);
++    glDeleteFramebuffers(1, &fb);
++    glDeleteTextures(1, &tex);
++}
++
+ void CMonitorState::ensureBufferPresent() {
+     const auto& STATE = m_owner->m_output->state->state();
+     if (!STATE.enabled) {
+@@ -2599,6 +2656,7 @@
+     LOG(Log::DEBUG, "CMonitorState::ensureBufferPresent: no buffer or mismatched format, attaching one from the swapchain for modeset being possible");
+     m_owner->m_output->state->setBuffer(m_owner->m_output->swapchain->next(nullptr));
+     m_owner->m_output->swapchain->rollback(); // restore the counter, don't advance the swapchain
++    paintHandover(m_owner->m_output->state->state().buffer, m_owner->m_drmFormat);
+ }
+ 
+ bool CMonitorState::commit() {
+--- a/src/render/Renderer.cpp
++++ b/src/render/Renderer.cpp
+@@ -1391,6 +1391,20 @@
+ 
+ SP<ITexture> IHyprRenderer::getBackground(CRenderContext& ctx, PHLMONITOR pMonitor) {
+ 
++    // The login screen hands over on this picture. Load it here and now, so that
++    // the very first frame has it: the path below draws a few plain frames first.
++    if (const char* path = std::getenv("HYPRLAND_BACKGROUND"); path && *path && !m_backgroundResourceFailed) {
++        const auto   SURFACE = cairo_image_surface_create_from_png(path);
++        SP<ITexture> texture = cairo_surface_status(SURFACE) == CAIRO_STATUS_SUCCESS ? createTexture(SURFACE) : nullptr;
++        cairo_surface_destroy(SURFACE);
++        if (texture && texture->ok()) {
++            pMonitor->m_backgroundOpacity->setValueAndWarp(1.F);
++            return texture;
++        }
++        LOG(Log::ERR, "HYPRLAND_BACKGROUND: cannot load {}", path);
++        m_backgroundResourceFailed = true;
++    }
++
+     if (m_backgroundResourceFailed)
+         return nullptr;
+ 
+Only in b/src/render: Renderer.cpp.orig

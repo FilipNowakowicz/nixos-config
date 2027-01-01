@@ -152,6 +152,8 @@ in
             # The login screen is killed: nothing of it may stay or start again.
             machine.wait_until_fails("pgrep -u greeter '[Hh]yprland'", timeout=timedelta(seconds=20))
             machine.fail("journalctl -b -t login-screen | grep 'exit not-cleanly'")
+            # Else a black frame shows before the desktop's first one.
+            machine.succeed("journalctl -b -t login-screen | grep 'keeping the screen: [1-9]'")
 
         def log_out():
             # As the shell's menu does it, once the desktop answers: a session
@@ -183,7 +185,7 @@ in
             greeter_ready()
             machine.screenshot("login")
             # Else the splash flashes up again between the login and the desktop.
-            machine.succeed("journalctl -b -u login-screen-blank-console | grep 'Finished Blank the console'")
+            machine.succeed("journalctl -b -u login-screen-console | grep 'Finished Put the wallpaper'")
             machine.succeed("test -z \"$(systemctl --failed --no-legend 'login-screen-*')\"")
             # Nothing that belongs to a desktop runs before anyone logs in.
             machine.succeed("systemctl --user -M greeter@ is-active default.target")

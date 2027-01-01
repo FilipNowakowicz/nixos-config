@@ -50,9 +50,13 @@ ShellRoot {
     Process {
         id: leave
         command: ["touch", root.launchedFlag]
-        onExited: Greetd.launch([Quickshell.env("LOGIN_SESSION"), ">/dev/null", "2>&1"])
+        onExited: Greetd.launch([Quickshell.env("LOGIN_SESSION"), ">/dev/null", "2>&1"], [], false)
     }
-    Timer { id: fade; interval: 260; onTriggered: leave.running = true }
+    // Ends the compositor and this with it, so that this picture is its last one.
+    Process { id: end; command: [Quickshell.env("LOGIN_END")]; onExited: Qt.quit() }
+    // The last picture drawn stays up until the desktop is there, so the fade below
+    // starts this once it is done, with time to draw. Else it runs out by itself.
+    Timer { id: fade; onTriggered: leave.running = true }
 
     Connections {
         target: Greetd
@@ -75,9 +79,11 @@ ShellRoot {
             root.leaving = false;
             root.failed("Login failed, try again");
         }
+        function onLaunched() { end.running = true; }
         function onReadyToLaunch() {
             root.note = "";
             root.leaving = true;
+            fade.interval = 1000;
             fade.start();
         }
     }
@@ -101,7 +107,7 @@ ShellRoot {
             Item {
                 id: scene
                 anchors.fill: parent
-                opacity: ready && !root.leaving ? 1 : 0
+                opacity: ready ? 1 : 0
                 property bool ready: wallpaper.status !== Image.Loading
                 Behavior on opacity { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
 
@@ -112,6 +118,25 @@ ShellRoot {
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
                 }
+                // The wallpaper as the desktop shows it, which starts on this picture.
+                Image {
+                    anchors.fill: parent
+                    source: "file://" + Quickshell.env("LOGIN_DESKTOP")
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                    opacity: root.leaving ? 1 : 0
+                    onOpacityChanged: if (opacity === 1 && win.main && fade.running) {
+                        fade.interval = 50;
+                        fade.restart();
+                    }
+                    Behavior on opacity { NumberAnimation { duration: 240; easing.type: Easing.InOutQuad } }
+                }
+            }
+
+            Item {
+                anchors.fill: parent
+                opacity: root.leaving ? 0 : scene.opacity
+                Behavior on opacity { enabled: root.leaving; NumberAnimation { duration: 160 } }
 
                 Label {
                     visible: win.main
