@@ -80,19 +80,23 @@ let
     $CC -O2 -Wall -Wextra -Werror ${./keep-screen.c} -o $out/bin/keep-screen
   '';
 
+  # Hyprland switches the panel off when it exits, a second of black with the
+  # backlight flashing. After a login the desktop takes over the picture, so end
+  # it without that, and while the login screen still draws: without it, Hyprland
+  # would draw its own black background last. Its launcher goes too, or it would
+  # start it again. keep-screen does both and keeps the picture up; the rest is
+  # in case it fails.
+  loginEnd = pkgs.writeShellScript "login-end" ''
+    ${pkgs.util-linux}/bin/kill -USR1 \
+      -q "$(${pkgs.procps}/bin/pgrep -n -u "$UID" '^[.]?Hyprland')" "$KEEP_SCREEN_PID" &&
+      ${pkgs.coreutils}/bin/sleep 1
+    exec ${pkgs.procps}/bin/pkill -KILL -u "$UID" '^[.]?(start-hyprland|Hyprland)'
+  '';
+
   loginUi = pkgs.writeShellScript "login-ui" ''
     echo "$LOGIN_THEME" >${shownFlag}
     ${pkgs.quickshell}/bin/qs -p ${quietShell}/share/quiet-shell/greeter.qml
-    # Hyprland switches the panel off when it exits, a second of black with the
-    # backlight flashing. After a login the desktop takes over the picture, so
-    # end it without that. Its launcher goes too, or it would start it again.
-    # keep-screen does both and keeps the picture up; the rest is in case it fails.
-    if [[ -e ${launchedFlag} ]]; then
-      ${pkgs.util-linux}/bin/kill -USR1 \
-        -q "$(${pkgs.procps}/bin/pgrep -n -u "$UID" '^[.]?Hyprland')" "$KEEP_SCREEN_PID" &&
-        ${pkgs.coreutils}/bin/sleep 1
-      exec ${pkgs.procps}/bin/pkill -KILL -u "$UID" '^[.]?(start-hyprland|Hyprland)'
-    fi
+    [[ ! -e ${launchedFlag} ]] || exec ${loginEnd}
     exec ${pkgs.hyprland}/bin/hyprctl dispatch 'hl.dsp.exit()'
   '';
 
@@ -121,6 +125,7 @@ let
       export LOGIN_BACKGROUND=${themes}/$theme/background.jpg
       export LOGIN_DESKTOP=${themes}/$theme/desktop.png
       export LOGIN_UI=${loginUi}
+      export LOGIN_END=${loginEnd}
       export LOGIN_USER=${user}
       export LOGIN_SESSION=${startSession}
       export LOGIN_PASSWORD_FLAG=${passwordFlag}

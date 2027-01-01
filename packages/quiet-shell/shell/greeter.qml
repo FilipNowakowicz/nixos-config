@@ -50,8 +50,10 @@ ShellRoot {
     Process {
         id: leave
         command: ["touch", root.launchedFlag]
-        onExited: Greetd.launch([Quickshell.env("LOGIN_SESSION"), ">/dev/null", "2>&1"])
+        onExited: Greetd.launch([Quickshell.env("LOGIN_SESSION"), ">/dev/null", "2>&1"], [], false)
     }
+    // Ends the compositor and this with it, so that this picture is its last one.
+    Process { id: end; command: [Quickshell.env("LOGIN_END")]; onExited: Qt.quit() }
     // The last picture drawn stays up until the desktop is there, so the fade below
     // starts this once it is done, with time to draw. Else it runs out by itself.
     Timer { id: fade; onTriggered: leave.running = true }
@@ -77,6 +79,7 @@ ShellRoot {
             root.leaving = false;
             root.failed("Login failed, try again");
         }
+        function onLaunched() { end.running = true; }
         function onReadyToLaunch() {
             root.note = "";
             root.leaving = true;
