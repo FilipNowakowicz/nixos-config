@@ -150,7 +150,6 @@ def notice(text, *flags):
 
 glyph = "--hint=string:x-quiet-shell-glyph:mouse"
 nothing = notice(["Nothing here to click"], "--urgency=low", glyph, "--transient")
-no_links = notice(["No links here"], "--urgency=low", glyph, "--transient")
 failure = notice(["Click hints failed", "Could not ask the apps what can be clicked"], "--urgency=normal", glyph)
 
 check("an empty desktop", press(), (nothing, []))
@@ -161,7 +160,7 @@ check("no answer in time", press(slow=True), (failure, []))
 check("no notifications either", press(broken=["notify-send"]), (nothing, []))
 
 said, ran = press(KITTY)
-check("a terminal without links", (said, [c[0] for c in ran]), (no_links, ["kitten"]))
+check("a terminal without links", (said, [c[0] for c in ran]), (nothing, ["kitten"]))
 said, ran = press(KITTY, links="see https://example.org")
 check("a terminal with links", (said, [c[0] for c in ran]), ([], ["kitten", "hyprctl"]))
 said, ran = press(KITTY, broken=["kitten"])

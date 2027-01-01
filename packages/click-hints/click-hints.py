@@ -358,7 +358,7 @@ def kitty_links(pid):
             [*kitty, "get-text"], capture_output=True, text=True, check=True, timeout=3
         )
         if not LINK.search(reply.stdout):
-            return tell("No links here")
+            return tell("Nothing here to click")
     except (OSError, subprocess.SubprocessError) as error:
         print(f"click-hints: {error!r}", file=sys.stderr)
     keys = 'hl.dsp.send_shortcut({ mods = "CTRL SHIFT", key = "e" })'
