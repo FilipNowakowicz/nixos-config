@@ -709,6 +709,35 @@ def wifi_password_joins_without_leaking():
 
 
 @test
+def a_scan_keeps_a_half_typed_password():
+    set_fake(ssid="Harbour 5G", known=["Harbour 5G", "Harbour 2.4G"])
+    before = fake()["networks"]
+    open_controls()
+    click(*WIFI_LABEL)
+    wait(lambda: ui()["detail"] == "wifi", "wifi detail")
+    time.sleep(1.2)
+    click(1700, 169)
+    time.sleep(0.3)
+    try:
+        typed("correct")
+        # New signals and a new order, then a scan that misses the network altogether.
+        moved = [[n, {"Open Cafe": 60, "Kavarna Guest": 35}.get(n, s), *rest] for n, s, *rest in before]
+        for nets in (moved, [n for n in moved if n[0] != "Kavarna Guest"]):
+            set_fake(networks=nets)
+            want = {n[0]: max(m[1] for m in nets if m[0] == n[0]) for n in nets}
+            wait(lambda: {n["name"]: n["signal"] for n in ui()["sys"]["wifi"]["networks"]} == want, "the new scan", timeout=70)
+            time.sleep(0.3)
+        typed(" horse")
+        shot("wifi-password-after-scan")
+        key("Return")
+        wait(lambda: fake()["ssid"] == "Kavarna Guest", "join", timeout=8)
+        set_fake(networks=before)
+        wait(lambda: not ui()["writes"], "write to confirm")
+    finally:
+        set_fake(networks=before, ssid="Harbour 5G", known=["Harbour 5G", "Harbour 2.4G"])
+
+
+@test
 def app_icons_choose_colour_or_monochrome():
     # nested.sh keeps the shell's state in the run.
     icons = run / "state/quiet-shell/icons"
