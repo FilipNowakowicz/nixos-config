@@ -31,6 +31,21 @@ what a click does; Up, k, m or the menu key open its menu, where Up and Down wal
 windows and Escape comes back; n opens a new window and q closes the app. The digits
 1–9, or SUPER+ALT+1–9 from anywhere, go straight to that app, counted from the left.
 
+## Spotify devices
+
+The device button on the now-playing card, or D in the control centre, lists the
+Spotify devices that are awake, and a click moves playback there, playing or paused as
+it was. `scripts/spotify.py` asks the Web API when the list opens, never on a timer, and
+a switch counts only once Spotify lists the device as active. It needs Premium.
+
+Sign in once with `quiet-spotify connect`. It takes the Spotify app's client ID from
+its argument, the last login, or `[spotify]` in fintrack's config, whose redirect
+address it also uses. The login is separate from fintrack's: another grant, kept in
+`~/.local/state/quiet-shell/spotify.json` (mode 0600, in no restic backup). Spotify
+ends it after 180 days, and the card then asks you to connect again. Spotify's docs do
+not say whether a second grant for the same app ends the first; removing the app in
+the Spotify account ends both.
+
 ## Agents
 
 `AgentStatus.qml` reads every running Claude Code and Codex session from

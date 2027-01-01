@@ -121,6 +121,9 @@ stdenvNoCC.mkDerivation {
     makeWrapper ${python3}/bin/python3 $out/bin/quiet-buds \
       --add-flags "$out/share/quiet-shell/scripts/buds.py" \
       --suffix PATH : ${lib.makeBinPath [ bluez ]}
+    # For `quiet-spotify connect`, which its owner runs once in a terminal.
+    makeWrapper ${python3}/bin/python3 $out/bin/quiet-spotify \
+      --add-flags "$out/share/quiet-shell/scripts/spotify.py"
     makeWrapper ${lib.getExe bash} $out/bin/quiet-timer-ring \
       --add-flags "$out/share/quiet-shell/scripts/timer-ring.sh" \
       --set PATH ${

@@ -151,7 +151,21 @@ Item {
         anchors.rightMargin: 16
         anchors.top: parent.top
         anchors.topMargin: 11
-        text: "J ␣ K"
+        text: "D  J ␣ K"
+    }
+    // Where Spotify plays. Its own backing keeps it readable over a bright cover.
+    Press {
+        id: playOn
+        visible: Sys.player !== null
+        x: 12
+        y: 8
+        implicitWidth: 26
+        implicitHeight: 22
+        radius: 9
+        name: "Play on another device (D)"
+        rest: root.showsCover ? Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, 0.72) : "transparent"
+        onClicked: Ui.showDetail("spotify")
+        Icon { anchors.centerIn: parent; name: "monitor-speaker"; size: 14 }
     }
     Icon { anchors.horizontalCenter: parent.horizontalCenter; y: 26; visible: root.media !== null && !root.showsCover; name: "music"; size: 20; color: Theme.dim }
     Column {

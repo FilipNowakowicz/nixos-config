@@ -782,6 +782,46 @@ Singleton {
             player.previous();
     }
 
+    // Where Spotify plays (scripts/spotify.py), asked for when the list opens and never
+    // on a timer. `spotify` is its last answer, null while the first one is on its way.
+    property var spotify: null
+    property string spotifyTarget: ""    // The device being switched to.
+    readonly property bool spotifyBusy: spotifyCall.running
+    function loadSpotify() {
+        if (spotifyCall.running)
+            return;
+        spotify = null;
+        askSpotify(["list"]);
+    }
+    // The answer arrives once Spotify itself lists the device as active.
+    function playOn(device) {
+        if (spotifyCall.running || device.active || device.restricted)
+            return;
+        spotifyTarget = device.id;
+        spotify = Object.assign({}, spotify, { message: "" });
+        askSpotify(["switch", device.id]);
+    }
+    function askSpotify(args) {
+        spotifyCall.command = ["python3", Qt.resolvedUrl("scripts/spotify.py").toString().replace("file://", "")].concat(args);
+        spotifyCall.running = true;
+    }
+    Process {
+        id: spotifyCall
+        stdout: StdioCollector {
+            onStreamFinished: {
+                let answer = { status: "error", message: "The Spotify command failed." };
+                try {
+                    answer = JSON.parse(text);
+                } catch (e) {
+                    console.warn("quiet-shell: bad spotify output", e);
+                }
+                // A switch that failed early has no new list, so the old one stays.
+                root.spotify = Object.assign({ devices: root.spotify ? root.spotify.devices : [] }, answer);
+                root.spotifyTarget = "";
+            }
+        }
+    }
+
     FileView {
         id: focusFile
         property bool loaded: false

@@ -103,7 +103,7 @@ let
         # Qt hides a window whose frame callback takes over 100 ms, then redraws it
         # when the callback arrives. Software compositing on a slow VM takes longer
         # than that every frame, so each redraw would cause the next one forever.
-        machine.succeed("su user -c '${inSession} env QT_WAYLAND_FRAME_CALLBACK_TIMEOUT=5000 QUIET_TOUCHPAD_EC=/tmp/ec QUIET_AGENTS=\"python3 ${./quiet-shell-agents/fake.py}\" setsid quiet-shell > /tmp/shell.log 2>&1 &'")
+        machine.succeed("su user -c '${inSession} env QT_WAYLAND_FRAME_CALLBACK_TIMEOUT=5000 QUIET_TOUCHPAD_EC=/tmp/ec QUIET_SPOTIFY_ACCOUNTS=http://127.0.0.1:18080 QUIET_SPOTIFY_API=http://127.0.0.1:18080 QUIET_AGENTS=\"python3 ${./quiet-shell-agents/fake.py}\" setsid quiet-shell > /tmp/shell.log 2>&1 &'")
         machine.wait_until_succeeds("su user -c '${inSession} quiet-shell-ipc state' | grep -q panel", timeout=timedelta(seconds=90))
 
     with subtest("the shell starts and answers IPC"):
@@ -424,6 +424,44 @@ in
           assert seen and seen[-1] != before, f"the track never changed: {seen}"
           machine.sleep(timedelta(seconds=2))
           machine.screenshot("cover-after-skip")
+          session("quiet-shell-ipc close")
+
+      with subtest("the device list moves Spotify's playback once Spotify confirms"):
+          session("setsid ${pkgs.python3}/bin/python3 ${../quiet-shell/fakes/spotify.py} 18080 >/dev/null 2>&1 &")
+          def spotify():
+              return state()["spotify"] or {}
+          def active():
+              return [d["id"] for d in spotify().get("devices", []) if d["active"]]
+
+          session("quiet-shell-ipc controls")
+          wait_for(lambda s: s["panel"] == "controls" and s["media"], "spotify-button")
+          # Dvorak: D is the QWERTY h key, J is c.
+          machine.send_key("h")
+          wait_for(lambda s: s["detail"] == "spotify" and (s["spotify"] or {}).get("status") == "not-connected", "spotify-not-connected")
+          login = json.dumps({"client_id": "app", "refresh_token": "r-1", "access_token": "a-1", "expires_at": 9999999999})
+          machine.succeed(f"install -m 600 -o user /dev/stdin /home/user/.local/state/quiet-shell/spotify.json <<< '{login}'")
+          # Try again is the only row.
+          machine.send_key("c")
+          machine.send_key("ret")
+          retry(lambda _: active() == ["laptop"], timeout=timedelta(seconds=10))
+          # By name: the car, the kitchen speaker.
+          machine.send_key("c")
+          machine.send_key("c")
+          retry(lambda _: state()["cursor"] == "spotify kitchen", timeout=timedelta(seconds=10))
+          machine.sleep(timedelta(seconds=1))
+          machine.screenshot("spotify-devices")
+          machine.send_key("ret")
+          retry(lambda _: active() == ["kitchen"], timeout=timedelta(seconds=15))
+          machine.sleep(timedelta(seconds=1))
+          machine.screenshot("spotify-switched")
+          machine.succeed("${pkgs.curl}/bin/curl -sf -d '{\"devices\": []}' http://127.0.0.1:18080/test")
+          session("quiet-shell-ipc close")
+          session("quiet-shell-ipc detail spotify")
+          wait_for(lambda s: (s["spotify"] or {}).get("message", "").startswith("No devices"), "spotify-no-devices")
+          machine.succeed("pkill -u user -f fakes/spotify.py || pkill -u user -f spotify.py")
+          session("quiet-shell-ipc close")
+          session("quiet-shell-ipc detail spotify")
+          wait_for(lambda s: (s["spotify"] or {}).get("status") == "offline", "spotify-offline")
           session("quiet-shell-ipc close")
 
       with subtest("sound details list each playing app"):

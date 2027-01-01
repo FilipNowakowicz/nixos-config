@@ -23,6 +23,7 @@ Item {
             l: () => volume.nudge(5),
             v: () => Ui.detail = "vpn",
             t: () => Ui.detail = "theme",
+            d: () => { if (Sys.player) Ui.detail = "spotify"; },
             f: () => Sys.focusMode = !Sys.focusMode,
             n: () => Sys.toggleNight(),
             a: () => Sys.toggleAwake(),
