@@ -112,8 +112,9 @@ hl.config({ render = { cm_auto_hdr = 0 } })
 hl.config({ misc = {
 	vrr = 2,
 	-- Before the wallpaper unit draws, or while a theme switch restarts it, show the
-	-- theme's background instead of a random default wallpaper.
-	disable_hyprland_logo = true,
+	-- theme's background instead of a random default wallpaper. After a login that is
+	-- the wallpaper itself (modules/nixos/profiles/login-screen).
+	disable_hyprland_logo = os.getenv("HYPRLAND_BACKGROUND") == nil,
 	force_default_wallpaper = 0,
 	disable_splash_rendering = true,
 	background_color = colors.background,
@@ -144,6 +145,8 @@ hl.animation({ leaf = "fadeOut", enabled = true, speed = 2.5, bezier = "smooth" 
 hl.animation({ leaf = "workspaces", enabled = true, speed = 3.0, bezier = "smooth", style = "slidefade 12%" })
 hl.animation({ leaf = "specialWorkspace", enabled = true, speed = 3.0, bezier = "momentum", style = "slidevert" })
 hl.animation({ leaf = "layers", enabled = true, speed = 3.0, bezier = "smooth", style = "fade" })
+-- No zoom when a screen appears: the login screen hands over on a still picture.
+hl.animation({ leaf = "monitorAdded", enabled = false })
 -- Pinch zoom (gestures above) eases in and out.
 hl.animation({ leaf = "zoomFactor", enabled = true, speed = 3, bezier = "smooth" })
 -- Desktop mode (SUPER+D) makes windows float, as on macOS or Windows. New windows open

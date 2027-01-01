@@ -101,7 +101,7 @@ ShellRoot {
             Item {
                 id: scene
                 anchors.fill: parent
-                opacity: ready && !root.leaving ? 1 : 0
+                opacity: ready ? 1 : 0
                 property bool ready: wallpaper.status !== Image.Loading
                 Behavior on opacity { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
 
@@ -112,6 +112,21 @@ ShellRoot {
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
                 }
+                // The wallpaper as the desktop shows it, which starts on this picture.
+                Image {
+                    anchors.fill: parent
+                    source: "file://" + Quickshell.env("LOGIN_DESKTOP")
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                    opacity: root.leaving ? 1 : 0
+                    Behavior on opacity { NumberAnimation { duration: 240; easing.type: Easing.InOutQuad } }
+                }
+            }
+
+            Item {
+                anchors.fill: parent
+                opacity: root.leaving ? 0 : scene.opacity
+                Behavior on opacity { enabled: root.leaving; NumberAnimation { duration: 160 } }
 
                 Label {
                     visible: win.main
