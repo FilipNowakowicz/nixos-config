@@ -6,6 +6,7 @@ The trees are cut down from what the toolkits really describe.
 import fcntl
 import importlib.util
 import os
+import subprocess
 import sys
 import tempfile
 
@@ -90,6 +91,85 @@ check("the scratchpad over a floating window", order(client("float", floating=Tr
 
 check("a control under a window", hints.uncovered(BUTTON, [(0, 0, 60, 60)]), False)
 check("a control beside a window", hints.uncovered(BUTTON, [(60, 0, 60, 60)]), True)
+
+# What is said when there is nothing to label, and that a failure says something else.
+SCREEN = {**monitor, "focused": True, "x": 0, "y": 0, "width": 800, "height": 600, "transform": 0, "scale": 1}
+APP = client("app", at=(0, 0), size=(800, 600), pid=3, title="App")
+KITTY = {**APP, "class": "kitty"}
+
+
+class FakeApps:
+    controls, registry, slow = [], True, False
+
+    def window(self, *_):
+        if self.slow:
+            raise TimeoutError
+        return "window"
+
+    def tree(self, _):
+        return [{"role": "button", "state": FOCUS, "rect": rect, "parent": None} for rect in self.controls]
+
+    def running(self):
+        return self.registry
+
+
+def no_bus():
+    raise LookupError("no accessibility bus")
+
+
+def press(focused=None, everything=False, apps=FakeApps, broken=(), links="", **answers):
+    """The notifications and the other commands that came of pressing the keys."""
+    state = {"activewindow": focused or {}, "monitors": [SCREEN], "clients": [], "layers": layers, "cursorpos": 1}
+    said, ran = [], []
+
+    def fake_run(command, **options):
+        (said if command[0] == "notify-send" else ran).append(command)
+        if command[0] in broken:
+            raise OSError(f"no {command[0]}")
+        # wl-kbptr ends with 1 when nothing is chosen.
+        return subprocess.CompletedProcess(command, command[0] == "wl-kbptr", links, "")
+
+    hints.Apps = type("Apps", (apps,), answers) if answers else apps
+    hints.hyprland = state.get
+    real, subprocess.run = subprocess.run, fake_run
+    stdin = os.dup(0)  # the labels are handed over on it
+    try:
+        with open(os.devnull, "w") as lock:
+            hints.hint("left", everything, lock)
+    finally:
+        subprocess.run = real
+        os.dup2(stdin, 0)
+    return said, [c for c in ran if c[:2] != ["hyprctl", "eval"]]
+
+
+def notice(text, *flags):
+    return [["notify-send", "--app-name=Click hints", *flags, "--", *text]]
+
+
+glyph = "--hint=string:x-quiet-shell-glyph:mouse"
+nothing = notice(["Nothing here to click"], "--urgency=low", glyph, "--transient")
+no_links = notice(["No links here"], "--urgency=low", glyph, "--transient")
+failure = notice(["Click hints failed", "Could not ask the apps what can be clicked"], "--urgency=normal", glyph)
+
+check("an empty desktop", press(), (nothing, []))
+check("nothing in any window", press(everything=True), (nothing, []))
+check("no accessibility bus", press(apps=no_bus), (failure, []))
+check("no accessibility registry", press(registry=False), (failure, []))
+check("no answer in time", press(slow=True), (failure, []))
+check("no notifications either", press(broken=["notify-send"]), (nothing, []))
+
+said, ran = press(KITTY)
+check("a terminal without links", (said, [c[0] for c in ran]), (no_links, ["kitten"]))
+said, ran = press(KITTY, links="see https://example.org")
+check("a terminal with links", (said, [c[0] for c in ran]), ([], ["kitten", "hyprctl"]))
+said, ran = press(KITTY, broken=["kitten"])
+check("a terminal that does not answer", (said, [c[0] for c in ran]), ([], ["kitten", "hyprctl"]))
+
+said, ran = press(APP, controls=[BUTTON])
+check("controls", (said, [(c[0], c[-1]) for c in ran]), ([], [("wl-kbptr", "mode_floating.source=stdin")]))
+for name, answers in {"describes nothing": {}, "cannot be asked": {"apps": no_bus}}.items():
+    said, ran = press(APP, **answers)
+    check(f"an app that {name}", (said, [(c[0], c[-1]) for c in ran]), ([], [("wl-kbptr", "mode_floating.source=detect")]))
 
 # The cursor stays hidden after a click until the mouse moves, and always comes back.
 os.environ["XDG_RUNTIME_DIR"] = tempfile.mkdtemp()
