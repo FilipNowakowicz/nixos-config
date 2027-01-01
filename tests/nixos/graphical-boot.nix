@@ -182,6 +182,9 @@ in
         with subtest("the login screen comes up"):
             greeter_ready()
             machine.screenshot("login")
+            # Else the splash flashes up again between the login and the desktop.
+            machine.succeed("journalctl -b -u login-screen-blank-console | grep 'Finished Blank the console'")
+            machine.succeed("test -z \"$(systemctl --failed --no-legend 'login-screen-*')\"")
             # Nothing that belongs to a desktop runs before anyone logs in.
             machine.succeed("systemctl --user -M greeter@ is-active default.target")
             machine.fail("systemctl --user -M greeter@ is-active graphical-session.target")

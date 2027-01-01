@@ -66,12 +66,50 @@
  static bool
  ply_renderer_head_set_scan_out_buffer (ply_renderer_backend_t *backend,
                                         ply_renderer_head_t    *head,
-@@ -724,6 +783,8 @@
-                 head->gamma = NULL;
-         }
+@@ -712,6 +771,11 @@
+         ply_trace ("Setting scan out buffer of %ldx%ld head to our buffer",
+                    head->area.width, head->area.height);
  
++        /* Before the gamma table: the first change after the firmware's setup
++         * always takes a full modeset, and this way there is only the one below.
++         */
 +        ply_renderer_head_limit_color_depth (backend, head);
 +
-         /* Tell the controller to use the allocated scan out buffer on each connectors
-          */
-         if (drmModeSetCrtc (backend->device_fd, head->controller_id, buffer_id,
+         /* Set gamma table, do this only once */
+         if (head->gamma) {
+                 drmModeCrtcSetGamma (backend->device_fd,
+@@ -996,8 +1060,6 @@
+ 
+         backend->device_fd = device_fd;
+ 
+-        drmDropMaster (device_fd);
+-
+         return true;
+ }
+ 
+@@ -1027,8 +1089,10 @@
+         if (!load_driver (backend))
+                 return false;
+ 
+-        if (backend->terminal == NULL)
++        if (backend->terminal == NULL) {
++                drmDropMaster (backend->device_fd);
+                 return true;
++        }
+ 
+         if (!ply_terminal_open (backend->terminal)) {
+                 ply_trace ("could not open terminal: %m");
+@@ -1046,6 +1110,13 @@
+                                                  on_active_vt_changed,
+                                                  backend);
+ 
++        /* Opening the device made us its master. Stay it if we are about to draw:
++         * without a master, the kernel's console resets the output as soon as it has
++         * probed the connectors, just before we do.
++         */
++        if (!ply_terminal_is_active (backend->terminal))
++                drmDropMaster (backend->device_fd);
++
+         return true;
+ }
+ 
