@@ -52,8 +52,9 @@ ShellRoot {
         command: ["touch", root.launchedFlag]
         onExited: Greetd.launch([Quickshell.env("LOGIN_SESSION"), ">/dev/null", "2>&1"])
     }
-    // Past the fade below: the last picture drawn stays up until the desktop is there.
-    Timer { id: fade; interval: 360; onTriggered: leave.running = true }
+    // The last picture drawn stays up until the desktop is there, so the fade below
+    // starts this once it is done, with time to draw. Else it runs out by itself.
+    Timer { id: fade; onTriggered: leave.running = true }
 
     Connections {
         target: Greetd
@@ -79,6 +80,7 @@ ShellRoot {
         function onReadyToLaunch() {
             root.note = "";
             root.leaving = true;
+            fade.interval = 1000;
             fade.start();
         }
     }
@@ -120,6 +122,10 @@ ShellRoot {
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
                     opacity: root.leaving ? 1 : 0
+                    onOpacityChanged: if (opacity === 1 && win.main && fade.running) {
+                        fade.interval = 50;
+                        fade.restart();
+                    }
                     Behavior on opacity { NumberAnimation { duration: 240; easing.type: Easing.InOutQuad } }
                 }
             }
