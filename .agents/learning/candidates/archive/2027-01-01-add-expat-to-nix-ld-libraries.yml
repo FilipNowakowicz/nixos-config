@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2027-01-01-add-expat-to-nix-ld-libraries
+date: 2027-01-01
+expires: 2027-04-01
+status: promoted
+agent: miner-claude
+scope: "repo"
+type: "repo-fix"
+route: "implement-fix"
+best_form: "invariant"
+dedupe_key: "nix-ld:expat-missing-for-uv-python-wheels"
+cost: "A manual store-path lookup and a non-portable workaround that breaks after garbage collection or an update."
+observation: "To run tests in an outside Python project, a subagent exported LD_LIBRARY_PATH to a hardcoded /nix/store expat path before `uv run pytest`. This points to a native library missing from the workstation's nix-ld set, which the global instructions say to fix centrally rather than with per-command linker paths."
+proposed_upgrade: "Reproduce which wheel fails to load libexpat under uv-managed Python. If nix-ld does not provide it, add pkgs.expat to programs.nix-ld.libraries on the workstation and assert its presence with an invariant, so agents no longer have to hunt for store paths."
+evidence: ["session 15e9ff9983df, subagent 'odc' call: `cd ~/.local/share/worktrees/oss/odc-algo && export LD_LIBRARY_PATH=/nix/store/00ljymidkpv026716fw44qjv7hksf250-expat-2.11.0/lib` followed by `uv run --quiet pytest -q tests/test_percentile.py`"]
+targets: ["hosts/main"]
+resolved: 2027-01-01
+resolution: "Reproduced: in the odc-algo venv, `import rasterio` fails with 'libexpat.so.1: cannot open shared object file' because rasterio's bundled libgdal expects the system libexpat and the NixOS nix-ld default set has none. With the expat this change adds on NIX_LD_LIBRARY_PATH, the same import works. Set programs.nix-ld.libraries = [ pkgs.expat ] once in modules/nixos/profiles/base.nix, which covers main and gcp-builder (on-worker jobs) and does nothing on homeserver-gcp, where nix-ld is off. Added the fleet invariant nixLdProvidesExpat; it passes on main-ci's real list and fails when expat is removed. validate.sh docs, light and host main-ci pass."

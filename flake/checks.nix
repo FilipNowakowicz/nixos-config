@@ -66,6 +66,7 @@ let
     invariants.tailscaleStateIsPersisted
     invariants.noUnitWritesIntoForeignStateDirectory
     invariants.pathTriggeredUnitsHaveNoStartLimit
+    invariants.nixLdProvidesExpat
     invariants.tailscaleAutoconnectNormalizesPrefs
     (invariants.nixpkgsRegistryPinnedTo inputs.nixpkgs)
     invariants.rollbackRootInitrdToolsAvailable
