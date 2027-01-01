@@ -202,6 +202,10 @@ class Apps:
             for r in replies
         ]
 
+    def running(self):
+        """Whether the registry answers: without it every app seems to have no controls."""
+        return self.ask([(ROOT, ACCESSIBLE, "GetChildren", None, ())])[0] is not None
+
     def window(self, pid, title, size):
         """The accessible window that is this one, among those of its process."""
         apps = self.children([ROOT])[0]
@@ -354,15 +358,24 @@ def kitty_links(pid):
             [*kitty, "get-text"], capture_output=True, text=True, check=True, timeout=3
         )
         if not LINK.search(reply.stdout):
-            return tell("No links here")
+            return tell("Nothing here to click")
     except (OSError, subprocess.SubprocessError) as error:
         print(f"click-hints: {error!r}", file=sys.stderr)
     keys = 'hl.dsp.send_shortcut({ mods = "CTRL SHIFT", key = "e" })'
     subprocess.run(["hyprctl", "dispatch", keys], capture_output=True)
 
 
-def tell(text):
-    subprocess.run(["hyprctl", "notify", "-1", "1500", "0", text], capture_output=True)
+def tell(*text, urgency="low", passing=True):
+    """Say it in a notification: a banner that is not kept, unless it is a failure.
+    The shell shows one banner at a time, so pressing the keys again does not stack
+    them. (A replaced id would not bring back a banner that has gone.)"""
+    command = ["notify-send", "--app-name=Click hints", f"--urgency={urgency}"]
+    command += ["--hint=string:x-quiet-shell-glyph:mouse"]
+    command += ["--transient"] if passing else []
+    try:
+        subprocess.run([*command, "--", *text], check=True, timeout=3)
+    except (OSError, subprocess.SubprocessError) as error:
+        print(f"click-hints: {error!r}", file=sys.stderr)
 
 
 def show_cursor(shown):
@@ -419,7 +432,8 @@ def hint(button, everything, lock):
     clients = hyprland("clients") if everything else [focused] if focused else []
     wanted = surfaces(monitor, clients, hyprland("layers"))
     screen = screen_of(monitor)
-    areas, above = [], []
+    areas, above, failed = [], [], False
+    nothing_else = everything or not focused  # no window to look for links or shapes in
     try:
         apps = Apps()
         for surface in wanted:
@@ -435,7 +449,10 @@ def hint(button, everything, lock):
                 above += found  # the rest of its surface is see-through
             else:
                 above.append(box)
+        if not areas and nothing_else and not apps.running():
+            raise LookupError("no accessibility registry")
     except (OSError, LookupError, TimeoutError) as error:
+        failed = True
         print(f"click-hints: {error!r}", file=sys.stderr)
     if lock is None:
         print("\n".join("{2}x{3}+{0}+{1}".format(*a) for a in areas))
@@ -449,7 +466,10 @@ def hint(button, everything, lock):
         listed.seek(0)
         os.dup2(listed.fileno(), 0)
         command += ["-o", "mode_floating.source=stdin"]
-    elif everything or not focused:
+    elif nothing_else and failed:
+        what = "Could not ask the apps what can be clicked"
+        return tell("Click hints failed", what, urgency="normal", passing=False)
+    elif nothing_else:
         return tell("Nothing here to click")
     elif focused["class"] == "kitty":
         return kitty_links(focused["pid"])

@@ -3,6 +3,7 @@
 {
   lib,
   hyprland,
+  libnotify,
   makeWrapper,
   python3Packages,
   symlinkJoin,
@@ -29,6 +30,7 @@ symlinkJoin {
       --suffix PATH : ${
         lib.makeBinPath [
           hyprland
+          libnotify
           wl-kbptr
         ]
       }
