@@ -2,8 +2,12 @@
 let
   pythonShim =
     name:
+    # With another HOME or XDG_CONFIG_HOME uv does not read uv.toml. Without the
+    # flag it would then search PATH, find this shim and start it again without
+    # end. uv refuses the flag while these variables are set.
     pkgs.writeShellScriptBin name ''
-      exec ${lib.getExe pkgs.uv} run --no-project --quiet python "$@"
+      unset UV_PYTHON_PREFERENCE UV_NO_MANAGED_PYTHON
+      exec ${lib.getExe pkgs.uv} run --managed-python --no-project --quiet python "$@"
     '';
 in
 {

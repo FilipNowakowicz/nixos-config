@@ -7,6 +7,10 @@ let
     ".codex/AGENTS.md"
     ".gemini/GEMINI.md"
   ];
+  shims = map (name: lib.findFirst (p: lib.getName p == name) null hm.home.packages) [
+    "python3"
+    "python"
+  ];
   enabledFile = name: builtins.hasAttr name files && files.${name}.enable;
   configFile = name: "${hm.xdg.configHome}/uv/${name}";
   policySources = map (name: toString files.${name}.source) targets;
@@ -51,6 +55,24 @@ pkgs.runCommand "python-development-rendered-files"
         assert tomllib.load(config).get("python-preference") == "only-managed", "uv must use managed Python"
     assert Path(os.environ["pythonPin"]).read_text().strip() == "3.12", "expected the global Python 3.12 pin"
     PY
+    # Without uv.toml or a managed Python, a shim must fail instead of trying the
+    # python on PATH: on main that is the shim itself, which would loop forever.
+    # UV_LIBC, because uv cannot detect the libc in the build sandbox.
+    mkdir home path
+    for name in python python3; do
+      printf '#!%s\nexit 1\n' "$SHELL" > "path/$name"
+      chmod +x "path/$name"
+    done
+    for shim in ${lib.concatMapStringsSep " " lib.getExe shims}; do
+      for preference in "" UV_PYTHON_PREFERENCE=only-managed; do
+        if env -i HOME="$PWD/home" PATH="$PWD/path" UV_PYTHON_DOWNLOADS=never UV_LIBC=gnu $preference \
+          "$shim" -c "" 2> err || ! grep -q 'managed installations' err; then
+          echo "$shim $preference must use only uv's managed Python:" >&2
+          cat err >&2
+          exit 1
+        fi
+      done
+    done
     for term in 'uv sync' 'uv run' 'Do not add `flake.nix`' '~/.local/share/worktrees/<repo>/<name>'; do
       grep -Fq -- "$term" "$instructions" || { echo "Missing global policy: $term" >&2; exit 1; }
     done
