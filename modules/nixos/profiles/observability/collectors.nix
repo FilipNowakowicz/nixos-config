@@ -196,6 +196,10 @@ let
           endpoint = gen.nestedBlock (
             {
               url = cfg.collectors.logs.pushURL;
+              # Retry without end. The default of 10 tries lasts about 8 minutes, after
+              # which lines are dropped: main lost two hours of logs while offline.
+              # Meanwhile reading stops, and the journal keeps the backlog.
+              max_backoff_retries = 0;
             }
             // lib.optionalAttrs shouldUseIngestAuth {
               basic_auth = gen.nestedBlock {
