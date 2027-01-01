@@ -529,6 +529,10 @@ let
               && (services.fintrack-consent.Service.RestartMode or null) == "direct"
             ) "consent check must retry before it alerts, or an offline boot reports valid consents as ending")
             (require (
+              (services.fintrack-renewals.Service.Restart or null) == "on-failure"
+              && (services.fintrack-renewals.Service.RestartMode or null) == "direct"
+            ) "the renewal reminder must retry before it alerts: it also runs after an offline sync")
+            (require (
               hm.xdg.configFile ? "systemd/user/notify-failure@fintrack-consent.service.d/message.conf"
             ) "the consent alert's message must be a drop-in for the notifier instance OnFailure starts")
             (require (
