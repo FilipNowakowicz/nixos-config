@@ -92,6 +92,8 @@ check("the scratchpad over a floating window", order(client("float", floating=Tr
 check("a control under a window", hints.uncovered(BUTTON, [(0, 0, 60, 60)]), False)
 check("a control beside a window", hints.uncovered(BUTTON, [(60, 0, 60, 60)]), True)
 
+os.environ["XDG_RUNTIME_DIR"] = tempfile.mkdtemp()
+
 # What is said when there is nothing to label, and that a failure says something else.
 SCREEN = {**monitor, "focused": True, "x": 0, "y": 0, "width": 800, "height": 600, "transform": 0, "scale": 1}
 APP = client("app", at=(0, 0), size=(800, 600), pid=3, title="App")
@@ -172,7 +174,6 @@ for name, answers in {"describes nothing": {}, "cannot be asked": {"apps": no_bu
     check(f"an app that {name}", (said, [(c[0], c[-1]) for c in ran]), ([], [("wl-kbptr", "mode_floating.source=detect")]))
 
 # The cursor stays hidden after a click until the mouse moves, and always comes back.
-os.environ["XDG_RUNTIME_DIR"] = tempfile.mkdtemp()
 hints.CURSOR_TIMEOUT = 0.3
 shown, positions = [], []
 hints.show_cursor = shown.append
