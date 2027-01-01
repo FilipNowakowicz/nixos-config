@@ -29,8 +29,9 @@ in
   boot = {
     plymouth = {
       enable = true;
-      # Without the patch the panel switches off and on, a second of black, when
-      # the login screen takes over from the splash.
+      # Every switch of the panel off and on is a second of black. The patch leaves
+      # one, when the GPU driver takes over from the firmware. Without it there are
+      # two in a row there, or one more when the login screen takes over.
       package =
         (pkgs.plymouth.override { systemd = config.boot.initrd.systemd.package; }).overrideAttrs
           (old: {
@@ -38,9 +39,6 @@ in
           });
       theme = "quiet";
       themePackages = [ theme ];
-      # Draw on the firmware's framebuffer straight away. The default waits up
-      # to eight seconds for the real GPU driver, which only loads in stage 2.
-      extraConfig = "UseSimpledrm=1";
     };
 
     # Hold Space while the machine starts to get the boot menu.
