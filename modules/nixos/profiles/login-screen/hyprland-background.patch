@@ -9,7 +9,19 @@
  #include "../ipc/s2/S2.hpp"
  #include "../managers/screenshare/ScreenshareManager.hpp"
  #include "../animation/AnimationManager.hpp"
-@@ -2582,6 +2584,56 @@
+@@ -119,6 +121,11 @@
+ 
+     m_zoomAnimProgress->setValueAndWarp(0.F);
+     m_zoomAnimFrameCounter = 0;
++    // The screen does not zoom in on a picture that is already there
++    if (const char* path = std::getenv("HYPRLAND_BACKGROUND"); path && *path) {
++        m_zoomAnimProgress->setValueAndWarp(1.F);
++        m_zoomAnimFrameCounter = 5;
++    }
+ 
+     g_pEventLoopManager->doLater([] {
+         State::Workspace::placementController()->ensurePersistentWorkspacesPresent(
+@@ -2582,6 +2589,56 @@
      ;
  }
  
@@ -66,7 +78,7 @@
  void CMonitorState::ensureBufferPresent() {
      const auto& STATE = m_owner->m_output->state->state();
      if (!STATE.enabled) {
-@@ -2599,6 +2651,7 @@
+@@ -2599,6 +2656,7 @@
      LOG(Log::DEBUG, "CMonitorState::ensureBufferPresent: no buffer or mismatched format, attaching one from the swapchain for modeset being possible");
      m_owner->m_output->state->setBuffer(m_owner->m_output->swapchain->next(nullptr));
      m_owner->m_output->swapchain->rollback(); // restore the counter, don't advance the swapchain

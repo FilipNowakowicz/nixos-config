@@ -145,8 +145,6 @@ hl.animation({ leaf = "fadeOut", enabled = true, speed = 2.5, bezier = "smooth" 
 hl.animation({ leaf = "workspaces", enabled = true, speed = 3.0, bezier = "smooth", style = "slidefade 12%" })
 hl.animation({ leaf = "specialWorkspace", enabled = true, speed = 3.0, bezier = "momentum", style = "slidevert" })
 hl.animation({ leaf = "layers", enabled = true, speed = 3.0, bezier = "smooth", style = "fade" })
--- No zoom when a screen appears: the login screen hands over on a still picture.
-hl.animation({ leaf = "monitorAdded", enabled = false })
 -- Pinch zoom (gestures above) eases in and out.
 hl.animation({ leaf = "zoomFactor", enabled = true, speed = 3, bezier = "smooth" })
 -- Desktop mode (SUPER+D) makes windows float, as on macOS or Windows. New windows open
