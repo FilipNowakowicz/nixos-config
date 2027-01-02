@@ -454,6 +454,12 @@ in
           retry(lambda _: active() == ["kitchen"], timeout=timedelta(seconds=15))
           machine.sleep(timedelta(seconds=1))
           machine.screenshot("spotify-switched")
+          # With nothing in use, a list starts at its first row.
+          idle = json.dumps({"devices": [{"id": i, "name": i, "type": "Speaker", "is_active": False} for i in ("b", "a")]})
+          machine.succeed(f"${pkgs.curl}/bin/curl -sf -d '{idle}' http://127.0.0.1:18080/test")
+          session("quiet-shell-ipc close")
+          session("quiet-shell-ipc detail spotify")
+          retry(lambda _: state()["cursor"] == "spotify a", timeout=timedelta(seconds=10))
           machine.succeed("${pkgs.curl}/bin/curl -sf -d '{\"devices\": []}' http://127.0.0.1:18080/test")
           session("quiet-shell-ipc close")
           session("quiet-shell-ipc detail spotify")
@@ -650,9 +656,10 @@ in
           machine.sleep(timedelta(seconds=1))
           machine.send_key("o")
           wait_for(lambda s: s["detail"] == "sound" and "SmokeTone" in s["streams"], "sound-from-letter")
-          # The output, then the app's slider, which can't go past the end of the list.
-          for letter in ("j", "j"):
-              machine.send_key(letter)
+          # The cursor starts on the output in use; the app's slider is next.
+          retry(lambda _: state()["cursor"] not in ("", None), timeout=timedelta(seconds=10))
+          assert not state()["cursor"].startswith("stream "), state()["cursor"]
+          machine.send_key("j")
           retry(lambda _: state()["cursor"].startswith("stream "), timeout=timedelta(seconds=10))
           machine.sleep(timedelta(seconds=1))
           machine.screenshot("sound-slider-cursor")
@@ -664,13 +671,16 @@ in
           machine.sleep(timedelta(seconds=1))
           machine.send_key("t")
           wait_for(lambda s: s["detail"] == "theme", "theme-from-letter")
-          assert state()["cursor"] == "", "the cursor outlived its menu"
-          # Enter means nothing until j has picked a row.
+          retry(lambda _: state()["cursor"].startswith("theme "), timeout=timedelta(seconds=10))
+          running = state()["cursor"]
+          machine.sleep(timedelta(seconds=1))
+          machine.screenshot("theme-running")
+          # Enter on the running theme has nothing to change.
           machine.send_key("ret")
           machine.sleep(timedelta(seconds=1))
-          assert "theme" not in state()["writes"], "Enter acted with no row picked"
+          assert "theme" not in state()["writes"], "Enter switched to the running theme"
           machine.send_key("j")
-          retry(lambda _: state()["cursor"] != "", timeout=timedelta(seconds=10))
+          retry(lambda _: state()["cursor"] not in ("", running), timeout=timedelta(seconds=10))
           machine.sleep(timedelta(seconds=1))
           machine.screenshot("theme-cursor")
           machine.send_key("ret")

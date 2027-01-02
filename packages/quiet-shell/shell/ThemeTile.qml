@@ -68,7 +68,8 @@ Press {
             }
         }
 
-        // The ring and tick mark the running theme.
+        // The ring and tick mark the running theme. The keyboard's own ring replaces this
+        // one, as two around the same tile look like a mistake.
         Rectangle {
             anchors.fill: parent
             anchors.margins: -3
@@ -76,7 +77,7 @@ Press {
             color: "transparent"
             border.width: 2
             border.color: Theme.accent
-            opacity: root.selected ? 1 : 0
+            opacity: root.selected && !root.marked && !root.activeFocus ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: Theme.motion } }
         }
         Rectangle {
