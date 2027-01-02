@@ -8,7 +8,7 @@ Singleton {
     id: root
 
     property string panel: ""            // "", controls, notifications, agents, system, battery
-    property string detail: ""           // "", wifi, bluetooth, vpn, sound, theme
+    property string detail: ""           // "", wifi, bluetooth, vpn, sound, theme, spotify
     property string detailCursor: ""     // Which row or slider j and k are on.
     property bool spotlight: false
     property bool overview: false
@@ -269,6 +269,12 @@ Singleton {
         panel = panel === name ? "" : name;
         if (panel === "")
             topRevealed = false;
+    }
+    // One control's details, from anywhere.
+    function showDetail(kind) {
+        if (panel !== "controls")
+            open("controls");
+        detail = kind;
     }
     function toggleSpotlight() {
         const want = !spotlight;

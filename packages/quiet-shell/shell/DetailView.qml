@@ -17,11 +17,24 @@ Item {
         if (kind === "wifi") Sys.rescanWifi();
         if (kind === "bluetooth") Sys.scanBluetooth();
         if (kind === "mullvad") Sys.loadCountries();
+        if (kind === "spotify") Sys.loadSpotify();
     }
     implicitHeight: body.implicitHeight + 16
     readonly property string kind: Ui.detail
     readonly property var exitNodes: Sys.state.vpn ? Sys.state.vpn.exitNodes : []
-    readonly property string title: ({ wifi: "Wi-Fi", bluetooth: "Bluetooth", vpn: "VPN", sound: "Sound", theme: "Theme", mullvad: "Mullvad location" })[kind] || ""
+    readonly property string title: ({ wifi: "Wi-Fi", bluetooth: "Bluetooth", vpn: "VPN", sound: "Sound", theme: "Theme", mullvad: "Mullvad location", spotify: "Play on" })[kind] || ""
+
+    function spotifyKey(device) { return "spotify " + (device.id || device.name); }
+    // j and k start from the device that is playing, not from the top.
+    Connections {
+        target: Sys
+        function onSpotifyChanged() {
+            if (root.kind !== "spotify" || !Sys.spotify || Sys.spotify.devices.some(d => root.spotifyKey(d) === Ui.detailCursor))
+                return;
+            const playing = Sys.spotify.devices.find(d => d.active);
+            Ui.detailCursor = playing ? root.spotifyKey(playing) : "";
+        }
+    }
 
     // Everything j and k stop on, top to bottom. Hidden rows don't count.
     function cursorStops(item, found) {
@@ -131,7 +144,7 @@ Item {
             KeyHint { Layout.rightMargin: 9; text: root.kind === "" ? "" : root.kind === "sound" || root.kind === "theme" ? "J K  H L  Enter" : "J K  Enter" }
             Spinner {
                 Layout.rightMargin: 9
-                visible: Sys.scanning && (root.kind === "wifi" || root.kind === "bluetooth")
+                visible: Sys.scanning && (root.kind === "wifi" || root.kind === "bluetooth") || root.kind === "spotify" && Sys.spotifyBusy
             }
         }
 
@@ -387,6 +400,42 @@ Item {
             }
         }
         FailRow { Layout.fillWidth: true; writeKey: "device-source" }
+
+        // Spotify's devices
+        Repeater {
+            model: root.kind === "spotify" && Sys.spotify ? Sys.spotify.devices : []
+            DetailRow {
+                required property var modelData
+                Layout.fillWidth: true
+                name: "Play on " + modelData.name
+                cursorKey: root.spotifyKey(modelData)
+                title: modelData.name
+                icon: ({ computer: "monitor", smartphone: "smartphone", tablet: "tablet", tv: "tv", stb: "tv", cast_video: "tv", game_console: "tv" })[modelData.type] || "speaker"
+                note: modelData.restricted ? "Can't switch" : busy ? "Switching…" : modelData.active ? "Active" : ""
+                selected: modelData.active
+                busy: modelData.id !== "" && Sys.spotifyTarget === modelData.id
+                // One switch at a time, so the rest wait for it to finish.
+                opacity: modelData.restricted || Sys.spotifyTarget !== "" && !busy ? 0.5 : 1
+                onClicked: Sys.playOn(modelData)
+            }
+        }
+        Label {
+            visible: root.kind === "spotify" && text !== ""
+            Layout.fillWidth: true
+            Layout.margins: 10
+            text: Sys.spotify ? Sys.spotify.message : "Looking for devices…"
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            font.pixelSize: 12
+            color: Theme.dim
+        }
+        DetailRow {
+            visible: root.kind === "spotify" && Sys.spotify !== null && Sys.spotify.message !== "" && !Sys.spotifyBusy
+            Layout.fillWidth: true
+            name: "Try again"
+            title: "Try again"
+            onClicked: Sys.loadSpotify()
+        }
 
         // Theme
         GridLayout {
