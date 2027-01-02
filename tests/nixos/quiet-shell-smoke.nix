@@ -435,7 +435,7 @@ in
 
           session("quiet-shell-ipc controls")
           wait_for(lambda s: s["panel"] == "controls" and s["media"], "spotify-button")
-          # Dvorak: D is the QWERTY h key, J is c.
+          # Dvorak: D is the QWERTY h key, J is c, K is v.
           machine.send_key("h")
           wait_for(lambda s: s["detail"] == "spotify" and (s["spotify"] or {}).get("status") == "not-connected", "spotify-not-connected")
           login = json.dumps({"client_id": "app", "refresh_token": "r-1", "access_token": "a-1", "expires_at": 9999999999})
@@ -444,9 +444,9 @@ in
           machine.send_key("c")
           machine.send_key("ret")
           retry(lambda _: active() == ["laptop"], timeout=timedelta(seconds=10))
-          # By name: the car, the kitchen speaker.
-          machine.send_key("c")
-          machine.send_key("c")
+          # By name: the car, the kitchen speaker, the laptop. The list starts on the one playing.
+          retry(lambda _: state()["cursor"] == "spotify laptop", timeout=timedelta(seconds=10))
+          machine.send_key("v")
           retry(lambda _: state()["cursor"] == "spotify kitchen", timeout=timedelta(seconds=10))
           machine.sleep(timedelta(seconds=1))
           machine.screenshot("spotify-devices")

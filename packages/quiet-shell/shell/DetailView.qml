@@ -24,6 +24,18 @@ Item {
     readonly property var exitNodes: Sys.state.vpn ? Sys.state.vpn.exitNodes : []
     readonly property string title: ({ wifi: "Wi-Fi", bluetooth: "Bluetooth", vpn: "VPN", sound: "Sound", theme: "Theme", mullvad: "Mullvad location", spotify: "Play on" })[kind] || ""
 
+    function spotifyKey(device) { return "spotify " + (device.id || device.name); }
+    // j and k start from the device that is playing, not from the top.
+    Connections {
+        target: Sys
+        function onSpotifyChanged() {
+            if (root.kind !== "spotify" || !Sys.spotify || Sys.spotify.devices.some(d => root.spotifyKey(d) === Ui.detailCursor))
+                return;
+            const playing = Sys.spotify.devices.find(d => d.active);
+            Ui.detailCursor = playing ? root.spotifyKey(playing) : "";
+        }
+    }
+
     // Everything j and k stop on, top to bottom. Hidden rows don't count.
     function cursorStops(item, found) {
         for (const child of item.children) {
@@ -396,7 +408,7 @@ Item {
                 required property var modelData
                 Layout.fillWidth: true
                 name: "Play on " + modelData.name
-                cursorKey: "spotify " + (modelData.id || modelData.name)
+                cursorKey: root.spotifyKey(modelData)
                 title: modelData.name
                 icon: ({ computer: "monitor", smartphone: "smartphone", tablet: "tablet", tv: "tv", stb: "tv", cast_video: "tv", game_console: "tv" })[modelData.type] || "speaker"
                 note: modelData.restricted ? "Can't switch" : busy ? "Switching…" : modelData.active ? "Active" : ""
