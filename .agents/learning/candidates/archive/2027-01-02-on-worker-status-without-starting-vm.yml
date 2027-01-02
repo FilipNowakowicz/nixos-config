@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2027-01-02-on-worker-status-without-starting-vm
+date: 2027-01-02
+expires: 2027-04-02
+status: promoted
+agent: miner-claude
+scope: "repo"
+type: "repo-fix"
+route: "implement-fix"
+best_form: "test"
+dedupe_key: "on-worker:status-query-boots-stopped-vm"
+cost: "An unneeded VM boot (billed until idle shutdown), one failed call and follow-up probing"
+observation: "A read-only `on-worker status` check started the stopped gcp-builder VM and then exited 1. The agent went on to probe the host with ping and ps."
+proposed_upgrade: "Make `on-worker status` check the instance state first. If the VM is off, print that it is off, so no jobs are running, and exit 0 without starting it. Offer an explicit flag if stored job history is wanted. Add a test with a stubbed gcloud that fails if a start is attempted."
+evidence: ["claude session ea5a9eb77da2: `timeout 100 on-worker status 2>&1 | head -8; ...` -> 'Exit code 1 remote builder: starting gcp-builder ...'","claude session ea5a9eb77da2: follow-up `ping -c1 -W2 100.106.144.121` -> '100% packet loss'"]
+targets: ["on-worker script (locate with rg 'starting gcp-builder')","its tests"]
+resolved: 2027-01-02
+resolution: "The stated cause was wrong, but there was a real fault next to it. status already answers for a powered-off VM without booting it, and that is tested. In the cited session gcloud showed the VM RUNNING but it was not answering SSH, so status went through the start path, printed 'starting gcp-builder' and hung until its 100 s timeout. status now never starts the VM: if the VM is up but silent, or its state is unknown, it exits 1 at once and gives the GCE status. The new case in scripts/test-on-worker.sh fails against the old script and passes now. It takes effect on main after the next switch."

@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2027-01-02-skip-codex-approval-reviewer-sessions
+date: 2027-01-02
+expires: 2027-04-02
+status: promoted
+agent: miner-claude
+scope: "repo"
+type: "repo-fix"
+route: "implement-fix"
+best_form: "test"
+dedupe_key: "learning-digest:codex-approval-reviewer-transcripts-counted-as-sessions"
+cost: "3 of 8 sessions in this digest were reviewer noise, which the miner reads and which inflates the Codex session count"
+observation: "The digest lists Codex approval-reviewer transcripts as ordinary sessions. Their 'User said' text is the reviewer prompt replaying another session's history, and they have no tool calls. In this digest they were 3 of the 6 Codex sessions."
+proposed_upgrade: "In the learning digest collector, detect approval-assessment sessions and leave them out, for example by session source metadata or by the opening text 'The following is the Codex agent history'. Add a fixture test with one reviewer transcript and one real session."
+evidence: ["codex session 35c556c4b020: tool calls 0; 'The following is the Codex agent history whose request action you are assessing...'","codex session ba5aa89742df: tool calls 0; same reviewer prompt plus 'TRANSCRIPT DELTA START' turns","codex session 8d79380a31ce: tool calls 0; same reviewer prompt"]
+targets: ["learning digest collector script (locate from .agents/learning/README.md)","its fixture tests"]
+resolved: 2027-01-02
+resolution: "Confirmed: all three cited transcripts have thread_source guardian_review and source.subagent.other guardian. Of the 46 Codex transcripts from the last 25 days, 12 are such reviewers. digest.py now drops them by that metadata, not by prompt text. The fixture test adds one reviewer transcript, which must be left out, and one ordinary Codex subagent, which must be kept. It fails against the old digest.py and passes now. The loop README says so too."
