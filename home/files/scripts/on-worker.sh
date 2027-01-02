@@ -20,7 +20,7 @@ usage: on-worker <command> [args]
       -i, --include PATH       also sync PATH (repeatable; e.g. gitignored data)
       -t, --max-runtime DUR    stop the job after DUR (systemd time, default 24h)
       -w, --wait               follow the log and exit with the job's status
-  status                     List jobs and their state (does not boot a powered-off VM)
+  status                     List jobs and their state (never starts the VM)
   logs [-f] [NAME]           Show a job's log (default: the newest job)
   wait [NAME]                Follow a job until it ends; exit with its status
   stop NAME                  Stop a running job
@@ -94,10 +94,16 @@ vm_status() {
 }
 
 # True when the VM is powered off. Jobs keep it up, so off means none is
-# running, and status/stop can answer without booting it.
+# running, and status/stop can answer without booting it. Leaves what it found
+# in vm_state: "reachable", or the GCE status of a VM that does not answer.
+vm_state=""
 vm_is_off() {
-  reachable && return 1
-  case $(vm_status) in
+  if reachable; then
+    vm_state=reachable
+    return 1
+  fi
+  vm_state=$(vm_status)
+  case $vm_state in
   TERMINATED | STOPPED | SUSPENDED) return 0 ;;
   *) return 1 ;;
   esac
@@ -328,7 +334,10 @@ status)
     off_notice
     exit 0
   fi
-  start_vm
+  # Only asks: a VM that is up but silent (booting, overloaded, or this laptop
+  # off the tailnet) is reported, not started and waited for.
+  [[ $vm_state == reachable ]] ||
+    die "$builder_name does not answer over SSH (GCE status: ${vm_state:-unknown}), so its jobs can't be listed; it may be booting, stopping or overloaded, or this machine is off the tailnet"
   remote_script "$status_script"
   ;;
 logs)

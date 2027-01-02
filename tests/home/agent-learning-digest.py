@@ -31,10 +31,10 @@ def claude(path, cwd, prompt, failures=0):
     path.write_text("\n".join(json.dumps(r) for r in recs) + "\n")
 
 
-def codex(path, cwd, prompt):
+def codex(path, cwd, prompt, **meta):
     path.parent.mkdir(parents=True, exist_ok=True)
     recs = [
-        {"type": "session_meta", "payload": {"cwd": cwd}},
+        {"type": "session_meta", "payload": {"cwd": cwd, **meta}},
         {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": prompt}]}},
     ]
     path.write_text("\n".join(json.dumps(r) for r in recs) + "\n")
@@ -80,6 +80,12 @@ with tempfile.TemporaryDirectory() as tmp:
     claude(cp / "-home-state" / "i.jsonl", f"{home}/.local/state/agent-learning/runs/x", "HIDDEN-DIR")
     codex(home / ".codex" / "sessions" / "2026" / "j.jsonl", f"{home}/trading", "codex trading")
     codex(home / ".codex" / "sessions" / "2026" / "k.jsonl", "/tmp/x", "CODEX-TMP")
+    # Codex's approval reviewer quotes another session and does no work itself;
+    # an ordinary Codex subagent is read.
+    codex(home / ".codex" / "sessions" / "2026" / "l.jsonl", f"{home}/nix", "CODEX-REVIEWER",
+          source={"subagent": {"other": "guardian"}}, thread_source="guardian_review")
+    codex(home / ".codex" / "sessions" / "2026" / "m.jsonl", f"{home}/nix", "codex subagent work",
+          source={"subagent": {"thread_spawn": {"depth": 1}}}, thread_source="subagent")
     # Too old for this week.
     claude(cp / "-home-nix" / "old.jsonl", f"{home}/nix", "OLD-SESSION")
     old = time.time() - 30 * 86400
@@ -89,9 +95,9 @@ with tempfile.TemporaryDirectory() as tmp:
     found = projects(digest)
     check(found[0] == "nix", "this repo comes first", digest)
     check(set(found) == {"nix", "trading", "internship-applications", "academic/algebra3"}, f"projects: {found}", digest)
-    for skipped in ("SCRATCH-DIR", "TMP-CWD", "HIDDEN-DIR", "CODEX-TMP", "OLD-SESSION"):
+    for skipped in ("SCRATCH-DIR", "TMP-CWD", "HIDDEN-DIR", "CODEX-TMP", "CODEX-REVIEWER", "OLD-SESSION"):
         check(skipped not in digest, f"{skipped} is left out", digest)
-    for kept in ("nix worktree work", "trading worktree", "codex trading", "cover letter", "algebra sheet"):
+    for kept in ("nix worktree work", "trading worktree", "codex trading", "codex subagent work", "cover letter", "algebra sheet"):
         check(kept in digest, f"{kept} is read", digest)
     check("(3 sessions" in digest.split("# Project trading")[1].splitlines()[0], "trading has 3 sessions", digest)
 

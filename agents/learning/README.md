@@ -105,7 +105,8 @@ Two sources feed the inbox:
   every Codex session), not only `~/nix`: user prompts and corrections, failed
   tool calls, commands repeated three or more times, hook blocks, and session
   size. Sessions under `/tmp` (scratch and test runs, the `-tmp-*` project
-  directories) and in hidden directories of `~` are skipped. Each session is
+  directories) and in hidden directories of `~` are skipped, and so are
+  Codex's approval-reviewer transcripts, which only quote another session. Each session is
   filed under its git checkout, linked worktrees under their repo, and the
   digest is grouped by project with this repo first. To keep it bounded, this
   repo may fill 90k characters, any other project 30k, and the whole digest

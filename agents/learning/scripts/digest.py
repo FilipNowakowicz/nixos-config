@@ -7,7 +7,8 @@ usage: python3 -I digest.py --repo PATH [--worktrees DIR] [--since EPOCH]
 Sessions from every project the agents worked in are read: each project
 directory under ~/.claude/projects and every Codex session, except those
 started under /tmp (scratch and test sessions) or in a hidden directory of
-the home folder. Each session is filed under its project: the git checkout
+the home folder, and Codex's approval-reviewer transcripts, which only quote
+another session. Each session is filed under its project: the git checkout
 its working directory is in, with linked worktrees
 (~/.local/share/worktrees/<repo>/<name>) counted as their repo. --repo is
 this repo; its sessions and those in --worktrees are labelled with its name.
@@ -225,6 +226,16 @@ def claude_session(path, inherited):
     return s
 
 
+def is_codex_reviewer(meta):
+    """Codex's automatic approval reviewer files a transcript of its own per
+    reviewed session: a prompt quoting that session, and no work."""
+    source = meta.get("source")
+    subagent = source.get("subagent") if isinstance(source, dict) else None
+    return meta.get("thread_source") == "guardian_review" or (
+        isinstance(subagent, dict) and subagent.get("other") == "guardian"
+    )
+
+
 def codex_session(path, wanted, inherited):
     s = Session("codex", path)
     last, root = "?", None
@@ -233,6 +244,8 @@ def codex_session(path, wanted, inherited):
         if kind == "session_meta":
             # A fork repeats its parent's session_meta; the first one is its own.
             if root is None:
+                if is_codex_reviewer(p):
+                    return None
                 root = p.get("session_id") or p.get("id") or str(path)
                 s.cwd = p.get("cwd", "")
             if not wanted(s.cwd):

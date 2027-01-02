@@ -89,6 +89,19 @@ if grep -q 'instances start' "$CLOUD.log"; then
   exit 1
 fi
 
+# status on a VM that is up but silent says so at once; it does not start it.
+reset_cloud europe-west2-b
+touch "$CLOUD.running" "$CLOUD.unreachable"
+if on-worker status 2>"$test_dir/err"; then
+  echo 'status succeeded without an answer from the VM' >&2
+  exit 1
+fi
+grep -q 'GCE status: RUNNING' "$test_dir/err"
+if grep -q 'instances start' "$CLOUD.log"; then
+  echo 'status started a VM that does not answer' >&2
+  exit 1
+fi
+
 # start finds the VM's zone, starts it there and logs in as jobs only.
 reset_cloud europe-west2-b
 on-worker start 2>/dev/null

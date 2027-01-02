@@ -65,10 +65,19 @@ in
         name = ${config.sops.placeholder.git_user_name}
         email = ${config.sops.placeholder.git_user_email}
       '';
+
+      # Whose SSH signatures git trusts: without it `git log --show-signature`
+      # and %G? report the user's own signed commits as unsigned.
+      templates."git-allowed-signers".content = lib.concatMapStrings (
+        key: "${config.sops.placeholder.git_user_email} namespaces=\"git\" ${key}\n"
+      ) (import ../../../lib/pubkeys.nix);
     };
 
-    programs.git.includes = [
-      { path = config.sops.templates."git-identity.gitconfig".path; }
-    ];
+    programs.git = {
+      includes = [
+        { path = config.sops.templates."git-identity.gitconfig".path; }
+      ];
+      settings.gpg.ssh.allowedSignersFile = config.sops.templates."git-allowed-signers".path;
+    };
   };
 }

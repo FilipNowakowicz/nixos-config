@@ -1,0 +1,18 @@
+schema: learning-candidate/v2
+id: 2027-01-02-configure-ssh-allowed-signers
+date: 2027-01-02
+expires: 2027-04-02
+status: promoted
+agent: miner-claude
+scope: "repo"
+type: "repo-fix"
+route: "implement-fix"
+best_form: "invariant"
+dedupe_key: "git:ssh-allowed-signers-file-unconfigured"
+cost: "Seen once; signature status cannot be verified on this machine until it is configured"
+observation: "Commits are SSH-signed, but git cannot verify them locally: a log command that asked for signature status printed an allowedSignersFile error and status N, so an agent cannot tell a signed commit from an unsigned one."
+proposed_upgrade: "In the Home Manager git configuration, set gpg.ssh.allowedSignersFile to a generated file holding the user's public signing key, and assert that it is set whenever SSH commit signing is enabled."
+evidence: ["codex session 5e2980868dfc: '7ab2f09a3bfe6d61cad0e23c7a749ec0a9996679 Filip Nowakowicz N error: gpg.ssh.allowedSignersFile needs to be configured and exist for ssh signature verification'"]
+targets: ["Home Manager git module (locate with rg 'gpg.format|signByDefault')"]
+resolved: 2027-01-02
+resolution: "Reproduced: git prints the allowedSignersFile error and %G? = N for 7ab2f09a, an SSH-signed commit by the user. With an equivalent signers file, the same commit reports G. home/users/user/secrets.nix now renders a git-allowed-signers sops template (the email stays a placeholder, the key comes from lib/pubkeys.nix) and sets gpg.ssh.allowedSignersFile to it. I left out the proposed assertion because it would only restate the setting beside it. The evaluated template and path are right, and docs, light and host main-ci pass. It takes effect on main after the next switch. This repo's recent commits on main are PGP-signed, so this does not verify those."
