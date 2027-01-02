@@ -454,6 +454,12 @@ in
           retry(lambda _: active() == ["kitchen"], timeout=timedelta(seconds=15))
           machine.sleep(timedelta(seconds=1))
           machine.screenshot("spotify-switched")
+          # With nothing in use, a list starts at its first row.
+          idle = json.dumps({"devices": [{"id": i, "name": i, "type": "Speaker", "is_active": False} for i in ("b", "a")]})
+          machine.succeed(f"${pkgs.curl}/bin/curl -sf -d '{idle}' http://127.0.0.1:18080/test")
+          session("quiet-shell-ipc close")
+          session("quiet-shell-ipc detail spotify")
+          retry(lambda _: state()["cursor"] == "spotify a", timeout=timedelta(seconds=10))
           machine.succeed("${pkgs.curl}/bin/curl -sf -d '{\"devices\": []}' http://127.0.0.1:18080/test")
           session("quiet-shell-ipc close")
           session("quiet-shell-ipc detail spotify")

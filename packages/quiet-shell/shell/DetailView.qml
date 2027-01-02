@@ -26,10 +26,11 @@ Item {
     readonly property string title: ({ wifi: "Wi-Fi", bluetooth: "Bluetooth", vpn: "VPN", sound: "Sound", theme: "Theme", mullvad: "Mullvad location", spotify: "Play on" })[kind] || ""
 
     function spotifyKey(device) { return "spotify " + (device.id || device.name); }
-    // The row in use, where the keyboard starts: the network, device or theme that is on.
+    // The row in use, where the keyboard starts: the network, device or theme that is on,
+    // or else the first.
     // The VPN menu is a list of switches, so it has none, and Mullvad's list keeps its own.
     readonly property string current: {
-        const key = (list, test, name) => { const found = (list || []).find(test); return found ? name(found) : ""; };
+        const key = (list, test, name) => { const row = (list || []).find(test) || (list || [])[0]; return row ? name(row) : ""; };
         if (kind === "wifi") return key(networks, n => n.active, n => n.name);
         if (kind === "bluetooth") return key(Sys.btDevices, d => d.connected, d => d.name);
         if (kind === "sound") return key(Sys.state.devices && Sys.state.devices.sinks, d => d.active, d => d.desc);
