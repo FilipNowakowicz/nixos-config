@@ -18,6 +18,7 @@ Item {
         if (kind === "bluetooth") Sys.scanBluetooth();
         if (kind === "mullvad") Sys.loadCountries();
         if (kind === "spotify") Sys.loadSpotify();
+        Qt.callLater(startCursor);
     }
     implicitHeight: body.implicitHeight + 16
     readonly property string kind: Ui.detail
@@ -25,15 +26,24 @@ Item {
     readonly property string title: ({ wifi: "Wi-Fi", bluetooth: "Bluetooth", vpn: "VPN", sound: "Sound", theme: "Theme", mullvad: "Mullvad location", spotify: "Play on" })[kind] || ""
 
     function spotifyKey(device) { return "spotify " + (device.id || device.name); }
-    // j and k start from the device that is playing, not from the top.
-    Connections {
-        target: Sys
-        function onSpotifyChanged() {
-            if (root.kind !== "spotify" || !Sys.spotify || Sys.spotify.devices.some(d => root.spotifyKey(d) === Ui.detailCursor))
-                return;
-            const playing = Sys.spotify.devices.find(d => d.active);
-            Ui.detailCursor = playing ? root.spotifyKey(playing) : "";
-        }
+    // The row in use, where the keyboard starts: the network, device or theme that is on.
+    // The VPN menu is a list of switches, so it has none, and Mullvad's list keeps its own.
+    readonly property string current: {
+        const key = (list, test, name) => { const found = (list || []).find(test); return found ? name(found) : ""; };
+        if (kind === "wifi") return key(networks, n => n.active, n => n.name);
+        if (kind === "bluetooth") return key(Sys.btDevices, d => d.connected, d => d.name);
+        if (kind === "sound") return key(Sys.state.devices && Sys.state.devices.sinks, d => d.active, d => d.desc);
+        if (kind === "theme") return "theme " + Theme.name;
+        if (kind === "spotify") return key(Sys.spotify && Sys.spotify.devices, d => d.active, spotifyKey);
+        return "";
+    }
+    // Later, because opening a menu also clears the cursor, in no fixed order.
+    onCurrentChanged: Qt.callLater(startCursor)
+    function startCursor() {
+        // Try again is gone once the devices are there.
+        const lost = kind === "spotify" && !cursorStops(body, []).some(s => s.cursorKey === Ui.detailCursor);
+        if (current !== "" && (Ui.detailCursor === "" || lost))
+            Ui.detailCursor = current;
     }
 
     // Everything j and k stop on, top to bottom. Hidden rows don't count.
@@ -60,7 +70,7 @@ Item {
 
     // A letter does what a click on its row does, as on the main panel. Holding one
     // down must not flip a tunnel back and forth. Every list moves Vim-style, and h and
-    // l move a slider. Enter does nothing until j or k has picked a row.
+    // l move a slider. Enter acts on the row with the cursor, if there is one.
     function pressKey(event) {
         const letter = event.text.toLowerCase();
         const enter = event.key === Qt.Key_Return || event.key === Qt.Key_Enter;
@@ -77,12 +87,9 @@ Item {
         }
         if (kind !== "mullvad") {
             // In the theme grid, h and l move across and j and k a whole row.
-            if (kind === "theme" && (Ui.detailCursor === "" || Ui.detailCursor.startsWith("theme "))) {
+            if (kind === "theme" && Ui.detailCursor.startsWith("theme ")) {
                 const across = letter === "h" || event.key === Qt.Key_Left ? -1 : letter === "l" || event.key === Qt.Key_Right ? 1 : 0;
                 if (across || step) {
-                    // The first move starts from the running theme, not the first tile.
-                    if (Ui.detailCursor === "")
-                        Ui.detailCursor = "theme " + Theme.name;
                     moveCursor(across || step * themeGrid.columns);
                     return true;
                 }
@@ -312,7 +319,10 @@ Item {
             clip: true
             model: root.kind === "mullvad" ? Sys.countries : []
             boundsBehavior: Flickable.StopAtBounds
-            onModelChanged: currentIndex = 0
+            onModelChanged: {
+                currentIndex = Math.max(0, Sys.countries.findIndex(c => Sys.state.vpn && Sys.state.vpn.country === c.code));
+                positionViewAtIndex(currentIndex, ListView.Contain);
+            }
             delegate: DetailRow {
                 required property var modelData
                 width: ListView.view.width
